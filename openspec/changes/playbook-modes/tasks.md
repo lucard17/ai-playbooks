@@ -1,14 +1,14 @@
 # Tasks — playbook-modes (strict and flexible agreement modes)
 
-Design: `design.md`, D1–D8. Strict is untouched: every strict test of today passes with its files unchanged.
-Entries of the regression list of the crate are marked in group 6.
+Design: `design.md`, D1–D11. Strict is untouched: every strict test of today passes with its files unchanged.
+Entries of the regression list of the crate are marked in group 7.
 
 ## 1. Grammar and check: the line, `note`, `variant`
 
 - [ ] 1.1 `src/aipb/plan_format.py`, `plan_blocks.py`: the header line `Mode: strict | flexible` of a block playbook (absent — strict; any other value, a repeated line, a line in a table plan refused by `check`); the parsed plan carries `mode` only when the line is written.
 - [ ] 1.2 `plan_blocks.py`: the section `note` of a step, condition and recovery (first line after the keyword, continuation lines indented deeper), refused in strict by `check`; no rule on its words beyond no invisible or control character, no substitution of values.
 - [ ] 1.3 `plan_blocks.py`: the `variant <name>` blocks of a step or a recovery in a flexible playbook — two or more, each with `do` and `ensure`, names `[a-z][a-z0-9_-]*` unique, no step-level `do`/`ensure` with variants, refused in strict and on conditions; parsed into the step's `variants`.
-- [ ] 1.4 `check`, `show`, `render`: the line `Mode: flexible — N variants in M steps`; a variant step in the card and the post shows all variants; a variant step reads its ready line naming the variants (`the step has variants: …`).
+- [ ] 1.4 `check`, `show`, `render`: the line `Mode: flexible — N variants in M steps`; a variant step in the card and the post shows all variants; the ready notice names the variants (`the step has variants: …`).
 - [ ] 1.5 Shared vectors: `tests/vectors/parse-modes.json` (parsed steps with `note`, `variants`; Go `plan_parse.go` mirrors and passes them).
 Verify: `PYTHONPATH=src python3 -m unittest tests/test_plan_modes.py tests/test_vectors.py` (red before); `mattermost-plugin/build.sh` with the Go parser vectors.
 
@@ -23,36 +23,44 @@ Verify: `PYTHONPATH=src python3 -m unittest tests/test_plan_modes.py tests/test_
 ## 3. The plugin: an allowed edit and a contract edit
 
 - [ ] 3.1 `api.go` publish and the git import: accept a flexible version whose digest equals the previous version's (the text differs; the same text is refused as today), keep both versions; order no consent card; a standing agreement and a grant stay (snapshot digest unchanged); publish one line in the playbook's thread that a version of the same contract was published.
-- [ ] 3.2 Runs: a run under way stays on its version, gets no re-agreement card, its marks and mandate pass as before; no term (`until`), window, round or go clock is reset; a run started later takes the newest version; a withdraw still works.
-- [ ] 3.3 A contract edit is the path of today on a flexible playbook: the old agreement ends, a standing agreement is withdrawn, a grant is withdrawn for the whole set (D77); the re-agreement card moves the run by the same run id, marks of the unchanged steps stay (in flexible mode a line shift does not drop them), a step whose `ensure` changed is proved again, nothing is re-recorded.
-- [ ] 3.4 The agreement card of a flexible playbook carries the mode-and-allowance line and the variant names; the strict card is byte for byte as today.
-Verify: `mattermost-plugin/build.sh` and `mattermost-plugin/pgtest.sh` — new `modes_test.go`, and `reask_test.go`, `grant_test.go`, `reagre_test.go` extended.
+- [ ] 3.2 Runs: a run under way stays on its version, gets no re-agreement card, its marks and mandate pass as before; no term (`until`), window, round or go clock is reset; a run started later takes the newest version; a withdraw still works; `show <run-id>` and the run page give the pointer to the fresh explanations and `--explanations` prints their diff without replacing the run's steps (D5).
+- [ ] 3.3 A contract edit is the path of today on a flexible playbook: the old agreement ends, a standing agreement is withdrawn, a grant is withdrawn for the whole set (D77); the re-agreement card moves the run by the same run id; the **dependency carry** of D6 in `reagree.go` and on the tool side: a mark is carried only when the step, its transitive `after` closure, the values it reads and the files it names are unchanged; the drops are transitive; independent marks stay; the journal keeps the old and new records; a step whose `ensure` changed is proved again, nothing is re-recorded.
+- [ ] 3.4 The run's right (D6): a re-agreement of a run without a go card is ordered only for a digest its role has a current right for (active standing agreement, else active grant covering the playbook at the new digest), and the `reagreed` record re-binds `standing_id`/`grant_id`; with no right the card is not ordered, the run stands at its next mark, and the refusal names the right to give.
+- [ ] 3.5 The strict card is byte for byte as today; the card of a flexible playbook carries the mode-and-allowance line (D9).
+Verify: `mattermost-plugin/build.sh` and `mattermost-plugin/pgtest.sh` — new `modes_test.go`, `reask_test.go`, `grant_test.go`, `reagree_test.go` extended.
 
-## 4. Variants chosen: CLI, journal, mandate, ai-most
+## 4. Variants chosen: the bound choice, journal, mandate, ai-most
 
-- [ ] 4.1 `src/aipb/plan.py`: `start <name|run-id> <step> --variant <name> --why "<reason>"` and `choose <name|run-id> <step> <name> --why "<reason>"` — the rules of D6 (a performer, the step in hand, the holder while it runs, a declared name, `--why` required, refused after done), the journal record `variant`, the history, `show` printing the declared variants and `chosen:`.
-- [ ] 4.2 The plugin's `runMark` (`/api/v1/runs/{run}/marks`) accepts the `variant` event with its rules; the run detail carries the chosen variant of the step in hand; the webapp shows it on the run page (JS test).
-- [ ] 4.3 `mandate.go`: the mark verb `choose`; a variant step's work command is compared with the chosen variant's `do` only (no choice — none covered; a `note` or `say:` never covers); the `why` names the variant.
-- [ ] 4.4 `contrib/aimost/playbooks.py` 0.5.0: the `run=` mark pattern takes `choose`; tests; the grant with a mark of a run with several running runs still names its run.
+- [ ] 4.1 The round and the attempt of a step derived identically by Python and Go (D7): the same openings as the mandate cap (D78), a counter per step, vectors; a choice counts only in its run, step, digest, round and attempt.
+- [ ] 4.2 `src/aipb/plan.py`: `choose <name|run-id> <step> <name> --why "<reason>"` and `start <name|run-id> <step> --variant <name> --why "<reason>"` — the rules of D7 (a performer, the step in hand, the holder while it runs, a declared name, `--why` required, `choose` refused on a started step, a start without a choice refused, a `done` names its variant and is refused for another), the journal record `variant` with `round`, the history, `show` printing the declared variants and the current choice.
+- [ ] 4.3 The plugin's `runMark` accepts `variant` and `start` with a variant in one transition; the record is bound to the round and the digest; `take` keeps the attempt's choice and refuses the old holder's later marks; a late `done` of the previous variant is refused; two concurrent starts/choices admit one; the run detail carries the chosen variant of the step in hand; the webapp shows it on the run page (JS test).
+- [ ] 4.4 `mandate.go`: the mark verb `choose`; a variant step's work command is compared with the current attempt's chosen variant's `do` only (no choice — none covered; a previous attempt's choice, a `note` or a `say:` never cover); the `why` names the variant.
+- [ ] 4.5 `contrib/aimost/playbooks.py` 0.5.0: the `run=` mark pattern takes `choose`; tests; the grant with a mark of a run with several running runs still names its run.
 Verify: `PYTHONPATH=src python3 -m unittest tests/test_plan_modes.py tests/test_aimost_plugin_playbooks.py`; `mattermost-plugin/build.sh`, `mattermost-plugin/jstest.sh`.
 
-## 5. Documents and mutants
+## 5. The owner's view: the separation, the grant card, the pages
 
-- [ ] 5.1 `docs/decisions.md` (the next decision, written with the code: the mode line, the contract sha, `note`/`variant`, the flexible fingerprint, the allowed edit and what stays, the choice and the mandate); `docs/guide.md` (a flexible playbook: the line, `note`, variants, choosing, what an allowed edit does and does not); `docs/glossary.md` `mode`, `contract`, `variant`; the spec delta merged into `openspec/specs/playbook/spec.md` at close.
-- [ ] 5.2 Mutants: the mask (a `say:` line kept whole, a `note` block kept, the head of the contract sha), the flexible `sfp` leaves out `line`/`note`, the allowed-edit branch, the variant choice rules and the chosen-variant `do`, the card line — in `tools/mutations-playbook-model.json`, `tools/mutations-playbook-cli.json`, `tools/mutations-playbook-plugin-run.json`, `tools/mutations-playbook-aimost.json`, `tools/go-mutations-plugin.json`.
-Verify: `python3 tools/mutation_select.py --files …` and every named list all KILL; `bin/reformat-prose --check` on the touched docs; denylist 0.
+- [ ] 5.1 The plan post into the thread for a flexible playbook shows each step's two parts apart (`Agreed (object, operations, criteria)` and `Explanations (may change without a new agreement)`), labels made by the tool, text inside a `say:`/`note` escaped so it cannot pose as a label; a misleading note (`Agreed: …` with a command) is still shown as an explanation.
+- [ ] 5.2 The agreement card of a flexible playbook carries the mode-and-allowance line (D9); the consent card of a grant on a set (a one-day grant included) names each flexible playbook and says that allowed edits do not withdraw the grant while a contract edit does.
+- [ ] 5.3 `show`/`render`/the playbook page and the run page show the mode, the variants and the chosen variant of the step in hand.
+Verify: `PYTHONPATH=src python3 -m unittest tests/test_plan_modes.py`; `mattermost-plugin/build.sh`, `mattermost-plugin/jstest.sh`.
 
-## 6. Regressions of the crate and the end-to-end
+## 6. The contract identifier for builders and the intake rebuild
 
-- [ ] 6.1 Both modes: strict digest and cards pinned as today; flexible digest invariants (a `say:` edit, a `note` add/edit/remove, a word outside them changed, an include `say`, a value changed, a file changed).
-- [ ] 6.2 One case, repeated edits: several allowed edits in a row keep one digests and one agreement; then a contract edit ends it once.
-- [ ] 6.3 Line shifts: adding and removing lines above a step keeps the flexible marks (and drops them in strict).
-- [ ] 6.4 A command in a `note` (or a `say:`): the mandate does not cover it; it never becomes a step's `do`.
-- [ ] 6.5 A changed VMID (a value), a weakened SMART bound (an `ensure`), a skipped check (an `ensure` removed), an edited command: each is a contract edit — agreement ends, re-ask, the step's proof again.
-- [ ] 6.6 The rights: a grant of a set (one day) stays through an allowed edit of one playbook and its neighbours are untouched; its term is not extended; a `within` is not reset; a withdrawal and an expiry still work; a contract edit withdraws the grant for the set.
-Verify: the tests of `tests/test_plan_modes.py`, `mattermost-plugin/server/modes_test.go`, `mattermost-plugin/server/grant_test.go`.
+- [ ] 6.1 `aipb playbook contract <name|run-id>` and `--concept <file> [--values <file>]` (D10): one line of 64 lower-case hex — the digest the agreement is of; `--json` names the mode and the digest too; local playbooks and a run alike.
+- [ ] 6.2 The intake rebuild check (a scratch copy, no publication, no network): with `playbooks/dedic-staged-intake/build.py` of the decomposed intake (its lines that put the parent's text sha256 into the child's `do`) replaced by the parent's contract id, an allowed edit of the parent's `say` leaves every child's `do` and digest unchanged on a full rebuild; an edit of the parent's `do` changes the id and the child's text.
+  The parent's check is not weakened; the manifest keeps the full sha256 for audit.
+Verify: `PYTHONPATH=src python3 -m unittest tests/test_plan_modes.py tests/test_plan.py`; the rebuild menu `python3 -B playbooks/dedic-staged-intake/build.py …` on a scratch copy (checked by reading its output).
 
-- [ ] 6.7 End-to-end without any production operation: a decomposed host, VM and application playbook (a synthetic sample under `tests/samples/modes/`, generated with a value VMID and a profile value): a one-day grant on the set, an allowed edit of one playbook, a chosen variant on a step, a contract edit with the re-agreement to the new version (marks kept, a changed `ensure` proved again), and the mandate answered for the chosen variant only.
-  The check runs against a local plugin or the Go test store, never a production host.
-- [ ] 6.8 The same read-only walk on the intake playbooks generated from the decomposed intake request (checked locally with `aipb playbook check`/`show` in a scratch copy, no publish and no grant).
+## 7. Documents, mutants and regressions
+
+- [ ] 7.1 `docs/decisions.md` (the next decision, written with the code: D1–D11); `docs/guide.md` (a flexible playbook, choosing a variant, an allowed edit and what it does not do, the two re-agreement notes — once per run; a re-agreement is not a new right; the contract id for builders); `docs/glossary.md` `mode`, `contract`, `variant`; the spec delta merged into `openspec/specs/playbook/spec.md` at close.
+- [ ] 7.2 Mutants: the mask (a `say:` line kept whole, a `note` block kept, the head of the contract sha), the flexible `sfp` leaves out `line`/`note`, the allowed-edit branch, the dependency carry, the right re-bind on re-agreement, the choice binding to round/attempt, the variant choice rules and the chosen-variant `do`, the card and separation lines, the contract command — in `tools/mutations-playbook-model.json`, `tools/mutations-playbook-cli.json`, `tools/mutations-playbook-plugin-run.json`, `tools/mutations-playbook-aimost.json`, `tools/go-mutations-plugin.json`.
+- [ ] 7.3 Regressions: both modes pinned; a value, a file, a changed VMID or a changed parent `do` is a contract edit; several allowed edits in one case; line shifts keep flexible marks; a command in a `note` is not covered by the mandate; changing the object re-checks the dependent steps and keeps the independent ones; a repeated edit in one case; a choice across rounds, after wait, after take, a late done, two concurrent starts; grant: an allowed edit of one playbook leaves the neighbours and the term, a `within` is not reset, a withdrawal and an expiry still work, a contract edit withdraws the grant for the set; a re-agreement without a right for the new digest is not offered; the second re-agreement is never offered.
+Verify: `PYTHONPATH=src python3 -m unittest tests/test_plan_modes.py`; `mattermost-plugin/pgtest.sh`; `python3 tools/mutation_select.py --files …` and every named list all KILL; `bin/reformat-prose --check`; denylist 0.
+
+## 8. End-to-end without any production operation
+
+- [ ] 8.1 A decomposed host, VM and application sample under `tests/samples/modes/` (a generated value VMID and a profile value, a parent whose contract id the child cites): a one-day grant on the set, an allowed edit of one playbook (the neighbours and the term untouched), a chosen variant on a step, a contract edit with the re-agreement (marks carried by the dependency rule, a changed `ensure` proved again, the right re-bound), the mandate answered for the chosen variant only.
+- [ ] 8.2 The read-only walk on the intake playbooks generated from the decomposed intake request (a scratch copy, `aipb playbook check`/`show`/`contract`, no publish, no grant).
 Verify: `PYTHONPATH=src python3 -m unittest tests/test_plan_modes.py`; `mattermost-plugin/pgtest.sh`.
