@@ -8271,8 +8271,8 @@
  },
  {
   "file": "mattermost-plugin/server/gocard.go",
-  "old": "\"place\": place, \"life_s\": cardLifeS(o.Spec)}, o.TeamID)",
-  "new": "\"place\": place}, o.TeamID)",
+  "old": "if life, ok := cardLifeS(o.Spec); ok {",
+  "new": "if life, ok := cardLifeS(o.Spec); ok && false {",
   "why": "a confirm card request carries no life_s: the edge draws its default 15 minutes"
  },
  {

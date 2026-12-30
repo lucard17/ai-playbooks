@@ -484,8 +484,9 @@ func (p *Plugin) orderStand(runID, step, cause string) error {
 	if ch, appErr := p.API.GetChannel(run.Channel); appErr == nil && ch != nil {
 		team = ch.TeamId
 	}
+	life := p.standTTL(rc, step)
 	card, err := p.orderer().Order(CardOrder{Channel: run.Channel, Root: run.Thread, TeamID: team, ID: newConfirmID(),
-		Spec: standSpecLang(p.lang(), run, step, cause, standLine(run.ID, step, cause), p.runLink(run.ID), rc.plan.Steps), To: to, Mention: to, TTL: p.standTTL(rc, step)})
+		Spec: standSpecLang(p.lang(), run, step, cause, standLine(run.ID, step, cause), p.runLink(run.ID), rc.plan.Steps), To: to, Mention: to, TTL: life})
 	if err != nil {
 		return err
 	}
@@ -497,7 +498,7 @@ func (p *Plugin) orderStand(runID, step, cause string) error {
 		}
 		next := ctx.Run
 		next.StandCard = card
-		return Transition{Events: []RunEvent{stamp(p.now(), "stand-card", "ai-playbooks", card, "", "", "")}, Next: &next}, nil
+		return Transition{Events: []RunEvent{stamp(p.now(), "stand-card", "ai-playbooks", card, strconv.Itoa(life), "", "")}, Next: &next}, nil
 	})
 	if err != nil || lost {
 		_ = p.orderer().Close(card)
@@ -513,6 +514,7 @@ func (p *Plugin) standPress(card, record string, follow bool) {
 	}
 	var step, cause string
 	var cardAt float64
+	var orderedLife int
 	world := func(c *pressCtx) *pressShape {
 		evs, err := p.store.RunEvents(run.ID)
 		if err != nil {
@@ -527,6 +529,9 @@ func (p *Plugin) standPress(card, record string, follow bool) {
 			}
 			if e.Ev == "stand-card" && e.Value == card {
 				cardAt = e.TS
+				if n, err := strconv.Atoi(e.Why); err == nil && n > 0 {
+					orderedLife = n
+				}
 			}
 		}
 		rc, err := p.runCtxOf(run)
@@ -538,7 +543,10 @@ func (p *Plugin) standPress(card, record string, follow bool) {
 			return nil
 		}
 		approvers := p.approvers(rc.version, rc.owner)
-		life := p.standTTL(rc, step)
+		life := orderedLife
+		if life <= 0 { // a card ordered before its life was kept in the event
+			life = p.standTTL(rc, step)
+		}
 		expired := cardAt > 0 && p.now().Unix() >= int64(cardAt)+int64(life)
 		return &pressShape{
 			confirm: edgeCheck{owner: rc.owner, denied: "the decision", line: standLine(run.ID, step, cause),

@@ -9,9 +9,9 @@ import (
 	"github.com/mattermost/mattermost/server/public/model"
 )
 
-// The life of a confirm card is one number: the edge reads it from the card request's life_s (D97), not from the description's ttl.
-// The plugin sends life_s equal to the clamped spec ttl on every confirm request, none on an ask request, and refuses a stand press
-// read after the life it ordered the card with.
+// The life of a confirm card is one number: the card request carries it as life_s (D97), and the edge draws that number on the
+// card. The plugin sends life_s equal to the clamped spec ttl on every confirm request, none on an ask request, and refuses a
+// stand press read after the life it ordered the card with, whatever the plan says now.
 
 // requestBody posts one order through the real orderer (ttlOrderer over edgeOrderer) with the fake slash command answering a card,
 // and returns the card request body the edge receives.
@@ -39,7 +39,7 @@ func TestCardLifeTheConfirmRequestBodyCarriesLifeSEqualToTheTTL(t *testing.T) {
 		want     int
 	}{
 		{"a stand card (its step's within)", nil, CardOrder{TTL: 3600, Spec: map[string]any{"do": "x"}}, 3600},
-		{"a go card (GoWithin)", map[string]any{"GoWithin": "45m"}, CardOrder{TTL: 45 * 60, Spec: map[string]any{"do": "x"}}, 45 * 60},
+		{"a go card (GoWithin)", map[string]any{"GoWithin": "45m"}, CardOrder{Spec: map[string]any{"do": "x"}}, 45 * 60},
 		{"an agreement or grant card (CardTTLHours)", map[string]any{"CardTTLHours": "3"}, CardOrder{Agreement: true, Spec: map[string]any{"do": "x"}}, 3 * 3600},
 		{"clamped at a week", nil, CardOrder{TTL: 8 * 86400, Spec: map[string]any{"do": "x"}}, maxCardTTL},
 		{"down to a second", nil, CardOrder{TTL: 1, Spec: map[string]any{"do": "x"}}, 1},
@@ -49,6 +49,9 @@ func TestCardLifeTheConfirmRequestBodyCarriesLifeSEqualToTheTTL(t *testing.T) {
 			e.srv.settings[k] = v
 		}
 		o := tc.o
+		if o.TTL == 0 && !o.Agreement { // the go card's life comes from GoWithin, as orderGo reads it
+			o.TTL = int(e.p.clockSettings().forPlan(nil).GoWithin / time.Second)
+		}
 		o.Channel, o.ID, o.To, o.Mention = "c", "0123abcd", []string{"alice"}, []string{"alice"}
 		body := requestBody(t, e, o)
 		spec, _ := body["spec"].(map[string]any)
@@ -73,12 +76,14 @@ func TestCardLifeAnAskRequestCarriesNoLifeS(t *testing.T) {
 	}
 }
 
-func TestCardLifeTheEdgeOrdererClampsLifeSDefensively(t *testing.T) {
+func TestCardLifeTheEdgeOrdererClampsLifeSAndOmitsItWithoutATTL(t *testing.T) {
 	for _, tc := range []struct {
 		ttl  any
 		want int
+		has  bool
 	}{
-		{0, 1}, {-5, 1}, {3600, 3600}, {int64(1200), 1200}, {float64(7200), 7200}, {maxCardTTL + 1, maxCardTTL},
+		{0, 0, false}, {-5, 0, false}, {1, 1, true}, {3600, 3600, true}, {int64(1200), 1200, true},
+		{float64(7200), 7200, true}, {maxCardTTL + 1, maxCardTTL, true},
 	} {
 		e := newTrigEnv(t)
 		e.p.cards = nil
@@ -91,9 +96,23 @@ func TestCardLifeTheEdgeOrdererClampsLifeSDefensively(t *testing.T) {
 			t.Fatal(err)
 		}
 		body := mapProp(e.srv.sent[before], "aimost_card_request")
-		if got, ok := body["life_s"].(int); !ok || got != tc.want {
-			t.Fatalf("spec ttl %v (%T): life_s %v (%T), want %d", tc.ttl, tc.ttl, body["life_s"], body["life_s"], tc.want)
+		got, ok := body["life_s"].(int)
+		if ok != tc.has || tc.has && got != tc.want {
+			t.Fatalf("spec ttl %v (%T): life_s %v (present %v), want %d (present %v)", tc.ttl, tc.ttl, body["life_s"], ok, tc.want, tc.has)
 		}
+	}
+	e := newTrigEnv(t)
+	e.p.cards = nil
+	e.srv.slash = func(*model.CommandArgs) (*model.CommandResponse, error) {
+		return &model.CommandResponse{Text: "card c1"}, nil
+	}
+	before := len(e.srv.sent)
+	if _, err := (edgeOrderer{e.p}).Order(CardOrder{Channel: "c", ID: "0123abcd", To: []string{"alice"}, Mention: []string{"alice"},
+		Spec: map[string]any{"do": "x"}}); err != nil {
+		t.Fatal(err)
+	}
+	if v, has := mapProp(e.srv.sent[before], "aimost_card_request")["life_s"]; has {
+		t.Fatalf("a description with no ttl sends no life_s: %v", v)
 	}
 }
 
@@ -119,11 +138,17 @@ step 1500-result
 ` + "```" + `
 `
 
-// stoodAtResult returns the env with a run that stands at step 1500-result at 08:10 UTC; its stand card was ordered then.
-func stoodAtResult(t *testing.T) (*clkEnv, string) {
+// resultPlan is rollResult with the step's within set to within.
+func resultPlan(within string) string {
+	return fmt.Sprintf(rollResult, "", window3to5+"  within: "+within+"\n")
+}
+
+// stoodAtResultWithin returns the env with a run that stands at step 1500-result at 08:10 UTC; its stand card was ordered then
+// with the step's within.
+func stoodAtResultWithin(t *testing.T, within string) (*clkEnv, string) {
 	t.Helper()
 	c := newClkEnv(t)
-	c.shareTwoOf(fmt.Sprintf(rollResult, "", window3to5+"  within: 1h\n"))
+	c.shareTwoOf(resultPlan(within))
 	c.at("2026-12-20T08:00:00Z")
 	id := c.asked()
 	c.at("2026-12-20T08:10:00Z")
@@ -132,15 +157,23 @@ func stoodAtResult(t *testing.T) (*clkEnv, string) {
 	if r.Phase != PhaseStood || r.StandCard == "" {
 		t.Fatalf("the run stands at 1500-result with its card: %+v", r)
 	}
+	if st := lastStood(c, id); st.Step != "1500-result" || st.Value != CauseWindow {
+		t.Fatalf("the reason the run stood: %+v", st)
+	}
+	return c, id
+}
+
+// stoodAtResult returns the env with a run that stands at 1500-result with within 1h.
+func stoodAtResult(t *testing.T) (*clkEnv, string) {
+	t.Helper()
+	c, id := stoodAtResultWithin(t, "1h")
+	r := c.run(id)
 	o := c.cards.orders[r.StandCard]
 	if o.Spec["ttl"] != 3600 {
 		t.Fatalf("the stand card lives the step's within, one hour: %v", o.Spec["ttl"])
 	}
-	if life := cardLifeS(o.Spec); life != 3600 {
-		t.Fatalf("the card request's life_s for it: %d, want 3600", life)
-	}
-	if st := lastStood(c, id); st.Step != "1500-result" || st.Value != CauseWindow {
-		t.Fatalf("the reason the run stood: %+v", st)
+	if life, ok := cardLifeS(o.Spec); !ok || life != 3600 {
+		t.Fatalf("the card request's life_s for it: %d (%v), want 3600", life, ok)
 	}
 	return c, id
 }
@@ -189,5 +222,49 @@ func TestCardLifeThe1500ResultStandCardRefusesALatePressAt3600s(t *testing.T) {
 	if last.RootId != r.Thread || !strings.Contains(last.Message, "not taken") || !strings.Contains(last.Message, "expired") ||
 		!strings.Contains(last.Message, "1h") {
 		t.Fatalf("the refusal appears separately in the thread: %q", last.Message)
+	}
+}
+
+func TestCardLifeAStandPressIsJudgedByTheOrderedLifeAfterReagreement(t *testing.T) {
+	for _, tc := range []struct {
+		name, ordered, newer string
+		wantPressed          bool
+	}{
+		{"ordered for 1h, re-agreed to 20m: a press at 30m is accepted", "1h", "20m", true},
+		{"ordered for 20m, re-agreed to 1h: a press at 30m is refused", "20m", "1h", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, id := stoodAtResultWithin(t, tc.ordered)
+			card := c.run(id).StandCard
+			if got := c.cards.orders[card].Spec["ttl"]; got != map[string]int{"1h": 3600, "20m": 1200}[tc.ordered] {
+				t.Fatalf("the stand card was ordered with %v", got)
+			}
+			before := len(c.cards.order)
+			c.shareReagree(resultPlan(tc.newer))
+			if len(c.cards.order) != before+1 {
+				t.Fatalf("one re-agreement card is ordered: %v", c.cards.order)
+			}
+			re := c.cards.order[len(c.cards.order)-1]
+			c.pressCard(id, re, "alice", "yes")
+			r := c.run(id)
+			if r.Version != 2 || r.Phase != PhaseStood || r.StandCard != card {
+				t.Fatalf("the run re-agreed to version 2 and keeps its stand card: %+v", r)
+			}
+			c.advance(30 * time.Minute)
+			c.pressStand(id, "alice", "yes")
+			r = c.run(id)
+			if tc.wantPressed {
+				if r.Phase != PhaseRunning || r.StandCard != "" {
+					t.Fatalf("a press inside the ordered hour is carried out: %+v", r)
+				}
+			} else {
+				if r.Phase != PhaseStood || r.StandCard != card {
+					t.Fatalf("a press after the ordered 20 minutes changes nothing: %+v", r)
+				}
+				if c.threadPosts(id, "not taken") == 0 || c.threadPosts(id, "expired") == 0 {
+					t.Fatalf("the refusal is said separately in the thread: %q", c.lastPost(id))
+				}
+			}
+		})
 	}
 }
