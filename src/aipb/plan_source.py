@@ -765,7 +765,10 @@ def _splice_with_origins(text: str, includes: Dict[str, str]) -> Tuple[str, List
             # origin shifts every later line (a `who:` edit could then keep the contract sha)
             end = m.end()
             seg = m.group(0)
-            if not any(seg.endswith(e) for e in _LINE_ENDS) and end < len(text):
+            if seg.endswith("\r") and end < len(text) and text[end] == "\n":
+                seg += "\n"
+                end += 1
+            elif not any(seg.endswith(e) for e in _LINE_ENDS) and end < len(text):
                 for e in sorted(_LINE_ENDS, key=len, reverse=True):
                     if text.startswith(e, end):
                         seg += e

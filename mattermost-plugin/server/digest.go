@@ -190,7 +190,10 @@ func spliceWithOrigins(concept string, includes map[string]string) (string, []li
 			// keep the directive and its line ending in one span: a line ending after the match would become a phantom line
 			// and shift every later line's origin
 			end := ix[1]
-			if !endsWithLineEnd(concept[ix[0]:end]) {
+			seg := concept[ix[0]:end]
+			if strings.HasSuffix(seg, "\r") && end < len(concept) && concept[end] == '\n' {
+				end++
+			} else if !endsWithLineEnd(seg) {
 				end = extendLineEnd(concept, end)
 			}
 			addConcept(concept[ix[0]:end], lineOf(ix[0]))
@@ -271,6 +274,9 @@ func contractSHA(masked string) string {
 // its bytes. ok is false when the text does not parse or cannot be masked (no contract sha).
 func contractShas(conceptText string, includes map[string]string, planKey string) (masked, shas map[string]string, flexible, ok bool) {
 	masked, shas = map[string]string{}, map[string]string{}
+	if planKey == "plan" {
+		includes = nil // a plan.md is one file: no include: entry belongs to it or changes how it reads
+	}
 	spliced, origins := spliceWithOrigins(conceptText, includes)
 	flex, badMode := false, false
 	for _, l := range pySplitLines(spliced) {
@@ -408,7 +414,11 @@ func DigestOf(files []FileRef, conceptText string, includes ...map[string]string
 // is a flexible playbook.
 func digestAndFlexibleOfVersion(v Version, blob func(sha string) ([]byte, error)) (string, bool, error) {
 	text := ""
+	planOnly := false
 	for _, f := range v.Files {
+		if f.Key == planKey {
+			planOnly = true
+		}
 		if f.Key == "concept" || f.Key == planKey {
 			b, err := blob(f.SHA256)
 			if err != nil {
@@ -418,13 +428,15 @@ func digestAndFlexibleOfVersion(v Version, blob func(sha string) ([]byte, error)
 		}
 	}
 	includes := map[string]string{}
-	for _, f := range v.Files {
-		if strings.HasPrefix(f.Key, "include:") {
-			b, err := blob(f.SHA256)
-			if err != nil {
-				return "", false, err
+	if !planOnly {
+		for _, f := range v.Files {
+			if strings.HasPrefix(f.Key, "include:") {
+				b, err := blob(f.SHA256)
+				if err != nil {
+					return "", false, err
+				}
+				includes[strings.TrimPrefix(f.Key, "include:")] = string(b)
 			}
-			includes[strings.TrimPrefix(f.Key, "include:")] = string(b)
 		}
 	}
 	d, flexible, ok := digestOf(v.Files, text, includes)

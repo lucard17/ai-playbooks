@@ -301,7 +301,10 @@ def ask(cfg: dict, name: str) -> int:
     out = plan.problems(cfg, name)
     if out:
         return _fail("cannot be agreed yet:\n- " + "\n- ".join(out))
-    text, plan_, sha, st = plan.load(name)
+    try:
+        text, plan_, sha, st = plan.load(name)
+    except ValueError as e:
+        return _fail(str(e))
     state, why = server_state(cfg, name)
     if state is None:
         return _fail(why)

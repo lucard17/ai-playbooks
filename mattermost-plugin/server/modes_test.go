@@ -671,3 +671,37 @@ func TestModAGitAgreementPressRefusesANoteInAStrictPlaybook(t *testing.T) {
 		t.Fatal("a press agreed a strict playbook with a note from git")
 	}
 }
+
+func TestModAMissingIncludeCRLFKeepsOriginsAligned(t *testing.T) {
+	lf := "# Playbook: missing include\nGoal: the app moves\nMode: flexible\n\n## Proposal\n**Why.** a\n**What changes.** b\n**What does not change.** c\n**Risks.** d\n**Rollback.** e\n\n# include: missing.md\n```playbook\nstep 0100-a\n  who:     builder\n  say:     Does the work\n  note    a free note\n  do      work\n  ensure  `x` exits 0\n  else    stop\n```\n"
+	concept := strings.ReplaceAll(lf, "\n", "\r\n")
+	masked, shas, flexible, ok := contractShas(concept, nil, "concept")
+	if !ok || !flexible {
+		t.Fatal("a CRLF missing include outside the block has no contract sha")
+	}
+	if !strings.Contains(masked["concept"], "who:     builder") {
+		t.Fatalf("the CRLF origin mapping lost who: %q", masked["concept"])
+	}
+	if strings.Contains(masked["concept"], "Does the work") || strings.Contains(masked["concept"], "a free note") {
+		t.Fatalf("the CRLF say or note was not masked: %q", masked["concept"])
+	}
+	edited := strings.Replace(concept, "who:     builder", "who:     attacker", 1)
+	_, shas2, _, ok2 := contractShas(edited, nil, "concept")
+	if !ok2 || shas["concept"] == shas2["concept"] {
+		t.Fatal("an edit of who kept the CRLF contract sha")
+	}
+}
+
+func TestModAPlanVersionCannotUseAnInclude(t *testing.T) {
+	e := newTrigEnv(t)
+	text := strings.Replace(planOf("roll the release"), "```playbook\n", "# include: hood.md\n```playbook\n", 1)
+	masked, shas, flexible, ok := contractShas(text, map[string]string{"hood.md": "Mode: flexible\n"}, "plan")
+	if !ok || flexible || masked["plan"] != text || shas["plan"] != sha256hex(text) {
+		t.Fatalf("a plan.md read a flexible contract from an include: flexible=%v masked=%q", flexible, masked["plan"])
+	}
+	w := e.do("POST", "/api/v1/playbooks/"+e.name+"/versions", "bot-alice", map[string]any{"text": text, "structure": "{}",
+		"files": []map[string]any{file("plan", "plan.md", text), file("include:hood.md", "hood.md", "Mode: flexible\n")}})
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("a plan version with an include file was taken: %d %s", w.Code, w.Body.String())
+	}
+}

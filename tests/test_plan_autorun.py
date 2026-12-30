@@ -158,6 +158,18 @@ class Block(PlanWorld):
 
     def test_no_block_is_not_an_error(self):
         self.assertEqual(plan_autorun.parse_block("# Playbook: x\nGoal: y\n"), (None, []))
+    def test_a_flexible_concept_without_a_contract_sha_is_refused_cleanly(self):
+        path = os.path.join(self.tmp, "plans", "bad.md")
+        bad = CONCEPT.replace("Goal: the service answers again after a restart\n",
+                              "Goal: the service answers again after a restart\nMode: ${MODE}\n", 1)
+        self.write(path, bad)
+        ok, msg = plan_autorun.person_verb(config.load(), path, False, "sid", "alice")
+        self.assertFalse(ok)
+        self.assertIn("contract sha", msg)
+        rc, _out, err = pb("show", "concept", path)
+        self.assertEqual(rc, 1)
+        self.assertIn("contract sha", err)
+
 
     def test_a_bad_block(self):
         for bad, what in ((BLOCK_ONLY.replace("  limit:  2 per 1d\n", ""), "limit"),

@@ -2108,7 +2108,10 @@ def ask(cfg: dict, name: str) -> int:
     out = problems(cfg, name)
     if out:
         return _fail("cannot be agreed yet:\n- " + "\n- ".join(out))
-    text, plan, sha, st = load(name)
+    try:
+        text, plan, sha, st = load(name)
+    except ValueError as e:
+        return _fail(str(e))
     if st["current"]:
         print("aipb playbook: %s is already agreed (@%s)" % (name, sha[:8]))
         return 0

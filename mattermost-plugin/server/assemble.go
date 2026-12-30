@@ -357,6 +357,11 @@ func textOfVersion(name string, files map[string][]byte, limit int) (string, err
 		if _, v := files["values"]; v {
 			return "", fmt.Errorf("a share has a playbook or a concept, not both")
 		}
+		for k := range files {
+			if strings.HasPrefix(k, "include:") {
+				return "", fmt.Errorf("a share has a playbook and an include file")
+			}
+		}
 		text := string(plan)
 		p, errs := ParsePlan(text)
 		if p == nil {

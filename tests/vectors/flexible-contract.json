@@ -252,5 +252,29 @@
    "concept": "0b4ca7e67edff6f1a05eb1a9db9fe0cf2e9e127fbc321822188bb268f3458e26"
   },
   "digest": "c9df1f905cec292d648606b5c2668a8dcf753eb597704e8d7a80ab82925891e0"
+ },
+ {
+  "name": "flexible-missing-include-crlf",
+  "key": "concept",
+  "concept": "# Playbook: missing include\r\nGoal: the app moves\r\nMode: flexible\r\n\r\n## Proposal\r\n**Why.** a\r\n**What changes.** b\r\n**What does not change.** c\r\n**Risks.** d\r\n**Rollback.** e\r\n\r\n# include: missing.md\r\n```playbook\r\nstep 0100-a\r\n  who:     builder\r\n  say:     Does the work\r\n  note    a free note\r\n  do      work\r\n  ensure  `x` exits 0\r\n  else    stop\r\n```\r\n",
+  "includes": {},
+  "entries": [
+   {
+    "key": "concept",
+    "path": "work-plans/move/playbook.md",
+    "text": "# Playbook: missing include\r\nGoal: the app moves\r\nMode: flexible\r\n\r\n## Proposal\r\n**Why.** a\r\n**What changes.** b\r\n**What does not change.** c\r\n**Risks.** d\r\n**Rollback.** e\r\n\r\n# include: missing.md\r\n```playbook\r\nstep 0100-a\r\n  who:     builder\r\n  say:     Does the work\r\n  note    a free note\r\n  do      work\r\n  ensure  `x` exits 0\r\n  else    stop\r\n```\r\n",
+    "sha256": "81ea25f8be9bf8ca068a10d063d4f2aa99d42449e7ed5303f0722c4c28f67d43",
+    "exec": false,
+    "contract": "d034615c4db4e77c49ed24188520629822c2ee3f4518df7e496c1becad4e7612",
+    "contract_sha256": "d034615c4db4e77c49ed24188520629822c2ee3f4518df7e496c1becad4e7612"
+   }
+  ],
+  "masked": {
+   "concept": "# Playbook: missing include\r\nGoal: the app moves\r\nMode: flexible\r\n\r\n## Proposal\r\n**Why.** a\r\n**What changes.** b\r\n**What does not change.** c\r\n**Risks.** d\r\n**Rollback.** e\r\n\r\n# include: missing.md\r\n```playbook\r\nstep 0100-a\r\n  who:     builder\r\n  say:\r\n  do      work\r\n  ensure  `x` exits 0\r\n  else    stop\r\n```\r\n"
+  },
+  "contract": {
+   "concept": "d034615c4db4e77c49ed24188520629822c2ee3f4518df7e496c1becad4e7612"
+  },
+  "digest": "c0053de36db8a0e3b212a4e8de17c907e2116a61ed4ea4f0eb7a360b760baa0c"
  }
 ]

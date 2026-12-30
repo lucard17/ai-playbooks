@@ -485,6 +485,41 @@ step 0100-a
         self.assertIsNotNone(got2)
         self.assertNotEqual(shas["concept"], got2[1]["concept"])
 
+    def test_a_missing_include_with_crlf_keeps_origins_aligned(self):
+        lf = """# Playbook: missing include
+Goal: the app moves
+Mode: flexible
+
+## Proposal
+**Why.** a
+**What changes.** b
+**What does not change.** c
+**Risks.** d
+**Rollback.** e
+
+# include: missing.md
+```playbook
+step 0100-a
+  who:     builder
+  say:     Does the work
+  note    a free note
+  do      work
+  ensure  `x` exits 0
+  else    stop
+```
+"""
+        concept = lf.replace("\n", "\r\n")
+        got = plan_source.contract_shas(concept, {}, plan_key="concept")
+        self.assertIsNotNone(got)
+        masked, shas = got
+        self.assertIn("who:     builder", masked["concept"])
+        self.assertNotIn("Does the work", masked["concept"])
+        self.assertNotIn("a free note", masked["concept"])
+        edited = concept.replace("who:     builder", "who:     attacker", 1)
+        got2 = plan_source.contract_shas(edited, {}, plan_key="concept")
+        self.assertIsNotNone(got2)
+        self.assertNotEqual(shas["concept"], got2[1]["concept"])
+
     def test_a_flexible_concept_that_only_parses_after_values_is_refused(self):
         d = os.path.join(self.tmp, "plans", "tpl")
         concept = os.path.join(d, "playbook.md")
@@ -506,6 +541,10 @@ step 0100-a
         rc, _out, err = pb("contract", "--concept", concept, "--values", values)
         self.assertEqual(rc, 1)
         self.assertIn("contract sha", err)
+        self.aimost(known={"builder": {"inbox": True, "wakes_closed": True}})
+        rc, _out, err = pb("ask", "mode-value")
+        self.assertEqual(rc, 1)
+        self.assertIn("contract sha", err)
         # the same with the placeholder in a step id: expanded it parses, raw it does not
         concept2 = os.path.join(d, "playbook2.md")
         values2 = os.path.join(d, "values2.env")
@@ -517,6 +556,38 @@ step 0100-a
             plan_source.files(src2)
         with self.assertRaisesRegex(ValueError, "contract sha"):
             plan_store.digests("step-value", plan_store.read("step-value")[0])
+        os.makedirs(os.path.dirname(plan_store.path("step-value", "shared.json")), exist_ok=True)
+        self.write(plan_store.path("step-value", "shared.json"), json.dumps({"plugin": "ai-playbooks", "version": 1}))
+        rc, _out, err = pb("ask", "step-value")
+        self.assertEqual(rc, 1)
+        self.assertIn("contract sha", err)
+        # /playbook autorun and show concept refuse the same concept cleanly
+        from aipb import plan_autorun
+        bad_autorun = os.path.join(d, "autorun-bad.md")
+        self.write(bad_autorun, """# Playbook: restart
+Goal: the service answers
+Mode: ${MODE}
+
+autorun:
+  by:     builder
+  values: HOST any
+  limit:  1 per 1d
+
+```playbook
+step 0100-a
+  who:     builder
+  say:     Restart it
+  do      restart it
+  ensure  `x` exits 0
+  else    stop
+```
+""")
+        ok, msg = plan_autorun.person_verb(config_mod.load(), bad_autorun, False, "sid", "alice")
+        self.assertFalse(ok)
+        self.assertIn("contract sha", msg)
+        rc, _out, err = pb("show", "concept", bad_autorun)
+        self.assertEqual(rc, 1)
+        self.assertIn("contract sha", err)
 
     def test_contract_of_a_strict_playbook_is_the_digest_of_the_bytes(self):
         path = os.path.join(self.tmp, "plans", "strict.md")
