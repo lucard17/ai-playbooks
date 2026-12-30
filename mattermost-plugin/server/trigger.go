@@ -101,7 +101,7 @@ func (p *Plugin) verInfo(v Version) (*verInfo, error) {
 		}
 	}
 	if vi.concept != "" {
-		vi.conceptDigest = DigestOf(kept, vi.concept)
+		vi.conceptDigest = DigestOf(kept, vi.concept, vi.includes)
 		if vi.hasBlock = HasAutorun(vi.concept); vi.hasBlock {
 			vi.block, vi.blockErrs = ParseAutorun(vi.concept)
 		}

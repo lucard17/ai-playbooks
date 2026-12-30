@@ -200,6 +200,7 @@ func (p *Plugin) publish(w http.ResponseWriter, r *http.Request) {
 	if created {
 		code = http.StatusCreated
 		p.withdrawStanding(name, n)
+		p.noteAllowedEdit(name, n)
 		if runs, err := p.store.Runs(name, 0); err != nil {
 			p.logf("%s: the runs were not looked at after version %d: %v", name, n, err)
 		} else {
@@ -391,7 +392,7 @@ func (p *Plugin) version(w http.ResponseWriter, r *http.Request) {
 	// The steps are read from the text by the plugin itself, never from the structure the publisher sent.
 	view := versionView{Version: v, Digest: digest, Approvers: ParseApprovers(v.Text)}
 	if plan, errs := ParsePlan(v.Text); plan != nil {
-		view.Plan, view.Fingerprints = plan.Canon(), Fingerprints(plan.Steps)
+		view.Plan, view.Fingerprints = plan.Canon(), Fingerprints(plan.Steps, planMode(plan))
 	} else {
 		view.PlanErrors = errs
 	}
@@ -584,4 +585,59 @@ func (p *Plugin) standingsEndedBy(name, keep string, now int64) []Standing {
 		}
 	}
 	return out
+}
+
+// noteAllowedEdit says one line in the playbook's thread when version n is an allowed edit of version n-1: the same contract
+// digest, other explanations (D5).
+func (p *Plugin) noteAllowedEdit(name string, n int) {
+	if n < 2 {
+		return
+	}
+	vs, err := p.store.Versions(name)
+	if err != nil || len(vs) < n {
+		return
+	}
+	prev, cur := vs[n-2], vs[n-1]
+	dp, errp := p.VersionDigest(prev)
+	dc, errc := p.VersionDigest(cur)
+	if errp != nil || errc != nil || dp != dc {
+		return
+	}
+	channel, thread := p.playbookThread(name)
+	if channel == "" || thread == "" {
+		p.logf("%s: version %d is an allowed edit but the playbook has no thread to say so", name, n)
+		return
+	}
+	p.sayInThread(channel, thread, p.tr("publish.same_contract", n, name))
+}
+
+// playbookThread is the thread of the playbook: the card of its latest agreement, a standing card, or a run's thread.
+func (p *Plugin) playbookThread(name string) (channel, thread string) {
+	if ags, err := p.store.Agreements(name); err == nil {
+		for i := len(ags) - 1; i >= 0; i-- {
+			if ch, th := p.threadOfPosts(ags[i].Card, ags[i].Record); ch != "" && th != "" {
+				return ch, th
+			}
+		}
+	}
+	if cards, err := p.store.StandingCards(name); err == nil {
+		if ch, th := p.cardsThread(cards); ch != "" && th != "" {
+			return ch, th
+		}
+	}
+	if sts, err := p.store.Standings(name); err == nil {
+		for i := len(sts) - 1; i >= 0; i-- {
+			if ch, th := p.standingOwnThread(sts[i]); ch != "" && th != "" {
+				return ch, th
+			}
+		}
+	}
+	if runs, err := p.store.Runs(name, 1); err == nil {
+		for _, r := range runs {
+			if r.Channel != "" && r.Thread != "" {
+				return r.Channel, r.Thread
+			}
+		}
+	}
+	return "", ""
 }

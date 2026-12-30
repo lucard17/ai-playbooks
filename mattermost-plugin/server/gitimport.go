@@ -264,6 +264,7 @@ func (p *Plugin) importLocked(cfg sourceConfig, src Source, sha string, st Sourc
 	}
 	for _, c := range res.Created {
 		p.withdrawStanding(c.Name, c.N)
+		p.noteAllowedEdit(c.Name, c.N)
 		if runs, err := p.store.Runs(c.Name, 0); err != nil {
 			p.logf("%s: the runs were not looked at after version %d: %v", c.Name, c.N, err)
 		} else {
@@ -341,8 +342,16 @@ func (p *Plugin) agreedNow(name string, n int) bool {
 	if err != nil {
 		return true // not known: no card is ordered on a guess
 	}
+	v, err := p.store.Version(name, n)
+	if err != nil {
+		return false
+	}
+	digest, err := p.VersionDigest(v)
+	if err != nil {
+		return false
+	}
 	for _, a := range ags {
-		if a.Version == n && a.EndedAt == 0 {
+		if a.Digest == digest && a.EndedAt == 0 {
 			return true
 		}
 	}

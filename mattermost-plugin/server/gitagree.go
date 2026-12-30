@@ -27,17 +27,21 @@ func agreeTitled(rest, name string, n int) bool {
 
 // agreeSpec is the description of the action the card asks for (ai-most's confirm_spec): the command block is the one line the press is
 // read against.
-func agreeSpec(lang, name string, n int, sha, goal, line string) map[string]any {
+func agreeSpec(lang, name string, n int, sha, goal, line string, flexible ...bool) map[string]any {
 	why := trIn(lang, "agree.why", n, name, short(sha), page(name))
 	if goal != "" {
 		why = clip(why+" — "+goal, 300)
 	}
+	steps := []string{trIn(lang, "agree.step1"),
+		trIn(lang, "agree.step2"),
+		trIn(lang, "agree.step3")}
+	if len(flexible) > 0 && flexible[0] {
+		steps = append(steps, trIn(lang, "agree.mode_flexible"))
+	}
 	return map[string]any{
-		"do":  agreeDoLang(lang, name, n),
-		"why": why,
-		"steps": []string{trIn(lang, "agree.step1"),
-			trIn(lang, "agree.step2"),
-			trIn(lang, "agree.step3")},
+		"do":       agreeDoLang(lang, name, n),
+		"why":      why,
+		"steps":    steps,
 		"keeps":    trIn(lang, "agree.keeps"),
 		"rollback": trIn(lang, "agree.rollback"),
 		"commands": []string{line},
@@ -85,9 +89,10 @@ func (p *Plugin) orderAgreement(name string, n int, sha string) error {
 	if err != nil {
 		return err
 	}
-	goal, life := "", 0
+	goal, life, flexible := "", 0, false
 	if plan, _ := ParsePlan(v.Text); plan != nil {
 		goal, life = plan.Goal, int(plan.AgreeLife()/time.Second) // the plan's own `Agree within:`; 0 — the CardTTLHours setting
+		flexible = plan.Mode == "flexible"
 	}
 	head, appErr := p.API.CreatePost(&model.Post{UserId: bot, ChannelId: ch.Id,
 		Message: p.tr("agree.head_post", name, n, short(sha), page(name))})
@@ -95,7 +100,7 @@ func (p *Plugin) orderAgreement(name string, n int, sha string) error {
 		return errors.New(appErr.Error())
 	}
 	card, err := p.orderer().Order(CardOrder{Channel: ch.Id, Root: head.Id, TeamID: ch.TeamId, ID: newConfirmID(),
-		Spec: agreeSpec(p.lang(), name, n, sha, goal, agreementLine(name, n, digest)), To: to, Mention: to, TTL: life, Agreement: true})
+		Spec: agreeSpec(p.lang(), name, n, sha, goal, agreementLine(name, n, digest), flexible), To: to, Mention: to, TTL: life, Agreement: true})
 	if err != nil {
 		return err
 	}

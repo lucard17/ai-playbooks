@@ -308,7 +308,7 @@ func loopStepsOf(steps []Step, c string) []string {
 
 // FoldRun turns a run's events into the state of its steps, as plan_store.fold does for the journal. currentSHA is the digest
 // of the content the run is read against.
-func FoldRun(steps []Step, recs []RunEvent, currentSHA string) Fold {
+func FoldRun(steps []Step, recs []RunEvent, currentSHA string, mode ...string) Fold {
 	byNum := map[string]Step{}
 	fps := map[string]string{}
 	f := Fold{Marks: map[string]string{}, Rounds: map[string]int{}, Why: map[string]string{}, Started: map[string]float64{},
@@ -317,7 +317,7 @@ func FoldRun(steps []Step, recs []RunEvent, currentSHA string) Fold {
 	for _, s := range steps {
 		n := StepNum(s)
 		byNum[n] = s
-		fps[n] = Fingerprint(s)
+		fps[n] = Fingerprint(s, mode...)
 		if s["kind"] == "recovery" { // a recovery step is off until a failure sends there
 			f.Marks[n] = "off"
 		} else {
@@ -865,6 +865,9 @@ type RunDetail struct {
 	// PrevRun and NextRun are the runs of the same playbook that began just before and just after this one ("" when there is none).
 	PrevRun string `json:"prev_run,omitempty"`
 	NextRun string `json:"next_run,omitempty"`
+	// ExplanationsVersion names a newer version with the same contract and other explanations (D5), 0 when there is none.
+	ExplanationsVersion int    `json:"explanations_version,omitempty"`
+	PlaybookLink        string `json:"playbook_link,omitempty"`
 }
 
 // foldRecords are the lines a fold reads: the server's agreement stands in for the local approve records, which are left out.
@@ -884,8 +887,8 @@ func foldRecords(evs []RunEvent, agreement string) []RunEvent {
 // derive reads a run. steps is the plan of the version it runs on (nil when the plan cannot be read); digest is that version's
 // digest and agreement the digest the server holds an agreement of ("" when none): it stands in for the local approve
 // records, exactly as the tool's `overlay` does for a shared playbook.
-func derive(r Run, steps []Step, evs []RunEvent, digest, agreement string) RunDetail {
-	f := FoldRun(steps, foldRecords(evs, agreement), digest)
+func derive(r Run, steps []Step, evs []RunEvent, digest, agreement string, mode ...string) RunDetail {
+	f := FoldRun(steps, foldRecords(evs, agreement), digest, mode...)
 	d := RunDetail{RunView: RunView{Run: r, Status: f.Status}, Steps: []StepState{}, Events: evs}
 	for _, s := range steps {
 		n := StepNum(s)

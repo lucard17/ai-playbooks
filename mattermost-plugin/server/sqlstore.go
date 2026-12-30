@@ -131,8 +131,21 @@ func (s *SQLStore) AddVersion(v Version, may func(owner string) bool) (int, bool
 			return 0, false, err
 		}
 	}
-	// a new version ends the agreement of the earlier one
-	if _, err := tx.Exec("UPDATE aipb_agreement SET ended_at = $1, ended_why = $2 WHERE playbook = $3 AND ended_at = 0",
+	// a new version ends the agreement of the earlier one, unless its digest is the same (an allowed edit, D5)
+	blobOf := func(sha string) ([]byte, error) {
+		var b []byte
+		err := tx.QueryRow("SELECT bytes FROM aipb_blob WHERE sha256 = $1", sha).Scan(&b)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, ErrNotFound
+		}
+		return b, err
+	}
+	if digest, flexible, derr := digestAndFlexibleOfVersion(Version{Files: v.Files}, blobOf); derr == nil && flexible {
+		if _, err := tx.Exec("UPDATE aipb_agreement SET ended_at = $1, ended_why = $2 WHERE playbook = $3 AND ended_at = 0 AND digest <> $4",
+			v.SharedAt, "version "+strconv.Itoa(n)+" was shared", v.Playbook, digest); err != nil {
+			return 0, false, err
+		}
+	} else if _, err := tx.Exec("UPDATE aipb_agreement SET ended_at = $1, ended_why = $2 WHERE playbook = $3 AND ended_at = 0",
 		v.SharedAt, "version "+strconv.Itoa(n)+" was shared", v.Playbook); err != nil {
 		return 0, false, err
 	}
@@ -164,7 +177,7 @@ func (s *SQLStore) AddAgreement(a Agreement) error {
 	default:
 		return err
 	}
-	switch err := tx.QueryRow("SELECT 1 FROM aipb_agreement WHERE playbook = $1 AND version = $2", a.Playbook, a.Version).Scan(&one); err {
+	switch err := tx.QueryRow("SELECT 1 FROM aipb_agreement WHERE playbook = $1 AND ended_at = 0 AND (version = $2 OR digest = $3)", a.Playbook, a.Version, a.Digest).Scan(&one); err {
 	case nil:
 		return ErrAlreadyAgreed
 	case sql.ErrNoRows:

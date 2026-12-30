@@ -583,7 +583,7 @@ func (p *Plugin) decideStand(run Run, card, step, cause, login, record, answer s
 			stop := env.stamp("stop", step, "", "stopped from the stand card by "+login)
 			stop.By, stop.Via, stop.Record, stop.SHA = login, via, record, env.digest
 			if s := env.step(step); s != nil {
-				stop.SFP = Fingerprint(s)
+				stop.SFP = Fingerprint(s, planMode(env.plan))
 			}
 			evs = append(evs, stop)
 			next.Phase = "stopped"
@@ -596,7 +596,7 @@ func (p *Plugin) decideStand(run Run, card, step, cause, login, record, answer s
 			} else {
 				sw := env.stamp("stand-wait", step, login, "wait once more")
 				if s := env.step(step); s != nil { // the reset of a loop's fuse is a mark of its condition: it needs the content's key
-					sw.SHA, sw.SFP = env.digest, Fingerprint(s)
+					sw.SHA, sw.SFP = env.digest, Fingerprint(s, planMode(env.plan))
 				}
 				evs = append(evs, sw)
 				cancel = append(cancel, ClockCancel{Kind: ClockReadyWait, Step: step, Fired: true}, ClockCancel{Kind: ClockHolderWait, Step: step, Fired: true})

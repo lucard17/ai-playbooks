@@ -46,6 +46,61 @@ func TestDigestVectors(t *testing.T) {
 	}
 }
 
+type flexibleEntry struct {
+	Key            string `json:"key"`
+	Path           string `json:"path"`
+	SHA256         string `json:"sha256"`
+	ContractSHA256 string `json:"contract_sha256"`
+	Exec           bool   `json:"exec"`
+	Text           string `json:"text"`
+}
+
+type flexibleVector struct {
+	Name     string            `json:"name"`
+	Key      string            `json:"key"`
+	Concept  string            `json:"concept"`
+	Includes map[string]string `json:"includes"`
+	Entries  []flexibleEntry   `json:"entries"`
+	Masked   map[string]string `json:"masked"`
+	Contract map[string]string `json:"contract"`
+	Digest   string            `json:"digest"`
+}
+
+// TestFlexibleContractVectors runs tests/vectors/flexible-contract.json: the masked text, the contract sha and the digest v2.
+func TestFlexibleContractVectors(t *testing.T) {
+	raw, err := os.ReadFile("../../tests/vectors/flexible-contract.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var vs []flexibleVector
+	if err := json.Unmarshal(raw, &vs); err != nil || len(vs) < 4 {
+		t.Fatalf("vectors: %v (%d)", err, len(vs))
+	}
+	for _, v := range vs {
+		masked, shas := contractShas(v.Concept, v.Includes, v.Key)
+		if len(masked) != len(v.Masked) {
+			t.Errorf("%s: masked has %d keys, want %d", v.Name, len(masked), len(v.Masked))
+		}
+		for k, want := range v.Masked {
+			if got, ok := masked[k]; !ok || got != want {
+				t.Errorf("%s: masked[%q]\n got  %q\n want %q", v.Name, k, got, want)
+			}
+		}
+		for k, want := range v.Contract {
+			if got := shas[k]; got != want {
+				t.Errorf("%s: contract sha %s: got %s, want %s", v.Name, k, got, want)
+			}
+		}
+		var files []FileRef
+		for _, e := range v.Entries {
+			files = append(files, FileRef{Key: e.Key, Path: e.Path, SHA256: e.SHA256, Exec: e.Exec})
+		}
+		if got := DigestOf(files, v.Concept, v.Includes); got != v.Digest {
+			t.Errorf("%s: digest %s, want %s", v.Name, got, v.Digest)
+		}
+	}
+}
+
 func TestDigestChangesWithAnyPartOfAFile(t *testing.T) {
 	base := []FileRef{{Key: "concept", Path: "p.md", SHA256: "a"}, {Key: "values", Path: "v.env", SHA256: "b"},
 		{Key: "file:s.sh", SHA256: "c"}}

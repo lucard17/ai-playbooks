@@ -209,8 +209,16 @@ func (m *MemoryStore) ImportCommit(c CommitImport) (CommitResult, error) {
 		}
 		v.N = len(vs) + 1
 		m.versions[name] = append(vs, v)
-		for i := range m.agreed[name] { // a new version ends the agreement of the earlier one
-			if a := &m.agreed[name][i]; a.EndedAt == 0 {
+		blobOf := func(sha string) ([]byte, error) {
+			b, ok := m.blobs[sha]
+			if !ok {
+				return nil, ErrNotFound
+			}
+			return b, nil
+		}
+		digest, flexible, derr := digestAndFlexibleOfVersion(v, blobOf) // an allowed edit of a flexible playbook keeps the agreement (D5)
+		for i := range m.agreed[name] {                                 // a new version ends the agreement of the earlier one, unless a flexible version has the same digest
+			if a := &m.agreed[name][i]; a.EndedAt == 0 && (derr != nil || !flexible || a.Digest != digest) {
 				a.EndedAt, a.EndedWhy = c.At, "version "+strconv.Itoa(v.N)+" was imported from git"
 			}
 		}
@@ -504,7 +512,20 @@ func (s *SQLStore) ImportCommit(c CommitImport) (CommitResult, error) {
 				return res, err
 			}
 		}
-		if _, err := tx.Exec("UPDATE aipb_agreement SET ended_at = $1, ended_why = $2 WHERE playbook = $3 AND ended_at = 0",
+		blobOf := func(sha string) ([]byte, error) {
+			var b []byte
+			err := tx.QueryRow("SELECT bytes FROM aipb_blob WHERE sha256 = $1", sha).Scan(&b)
+			if errors.Is(err, sql.ErrNoRows) {
+				return nil, ErrNotFound
+			}
+			return b, err
+		}
+		if digest, flexible, derr := digestAndFlexibleOfVersion(Version{Files: v.Files}, blobOf); derr == nil && flexible {
+			if _, err := tx.Exec("UPDATE aipb_agreement SET ended_at = $1, ended_why = $2 WHERE playbook = $3 AND ended_at = 0 AND digest <> $4",
+				c.At, "version "+strconv.Itoa(n)+" was imported from git", name, digest); err != nil {
+				return res, err
+			}
+		} else if _, err := tx.Exec("UPDATE aipb_agreement SET ended_at = $1, ended_why = $2 WHERE playbook = $3 AND ended_at = 0",
 			c.At, "version "+strconv.Itoa(n)+" was imported from git", name); err != nil {
 			return res, err
 		}

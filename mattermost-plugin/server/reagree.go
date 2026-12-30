@@ -286,7 +286,7 @@ func (p *Plugin) reagreeFit(run Run, version int) (kept, changed []string, plan 
 			touched[e.Step] = true
 		}
 	}
-	d := derive(run, oldPlan.Steps, evs, oldDigest, oldDigest)
+	d := derive(run, oldPlan.Steps, evs, oldDigest, oldDigest, planMode(oldPlan))
 	if d.Current != "" {
 		touched[d.Current] = true
 	}
@@ -303,7 +303,7 @@ func (p *Plugin) reagreeFit(run Run, version int) (kept, changed []string, plan 
 		if !ok {
 			continue
 		}
-		if Fingerprint(ns) == Fingerprint(s) {
+		if Fingerprint(ns, planMode(newPlan)) == Fingerprint(s, planMode(oldPlan)) {
 			kept = append(kept, num)
 		} else {
 			changed = append(changed, num)

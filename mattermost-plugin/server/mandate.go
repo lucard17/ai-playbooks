@@ -102,13 +102,13 @@ func (p *Plugin) mandateFind(rr *runReader, role, raw, cmd string) (mandateAnswe
 	}
 	var matched []Run
 	for _, run := range cand {
-		steps, digest, err := p.runPlan(run)
+		planObj, digest, err := p.runPlanOf(run)
 		if errors.Is(err, errUnreadablePlan) {
 			continue
 		} else if err != nil {
 			return mandateAnswer{}, err
 		}
-		d := derive(run, steps, evs[run.ID], digest, rr.agreedFor(run))
+		d := derive(run, planObj.Steps, evs[run.ID], digest, rr.agreedFor(run), planMode(planObj))
 		if d.Current != "" && named(d.CurrentWho, role) {
 			matched = append(matched, run)
 		}
@@ -140,17 +140,18 @@ func (p *Plugin) mandateFor(rr *runReader, run Run, role, raw, cmd string) (mand
 	if run.Authority != AuthorityPlugin {
 		return mandateAnswer{Why: "the run is not the plugin's", Run: run.ID}, nil
 	}
-	steps, digest, err := p.runPlan(run)
+	planObj, digest, err := p.runPlanOf(run)
 	if errors.Is(err, errUnreadablePlan) {
 		return mandateAnswer{Why: "the playbook of the run cannot be read", Run: run.ID}, nil
 	} else if err != nil {
 		return mandateAnswer{}, err
 	}
+	steps := planObj.Steps
 	evs, err := p.store.RunEvents(run.ID)
 	if err != nil {
 		return mandateAnswer{}, err
 	}
-	d := derive(run, steps, evs, digest, rr.agreedFor(run))
+	d := derive(run, steps, evs, digest, rr.agreedFor(run), planMode(planObj))
 	no := func(why, step string) (mandateAnswer, error) {
 		return mandateAnswer{Why: why, Run: run.ID, Step: step}, nil
 	}
@@ -301,7 +302,7 @@ func (p *Plugin) mandateFor(rr *runReader, run Run, role, raw, cmd string) (mand
 	// run's own mark commands do no work — the plugin judges them — so they stay covered and an agent can record a failure.
 	capNote := ""
 	if standingRun && what != "step's mark" {
-		start, from := mandateStepStart(steps, foldRecords(evs, rr.agreedFor(run)), digest, d.Current, run)
+		start, from := mandateStepStart(steps, foldRecords(evs, rr.agreedFor(run)), digest, d.Current, run, planMode(planObj))
 		if cur == nil || start <= 0 {
 			return no("the start of step "+d.Current+" is unknown: no mandate", d.Current)
 		}
@@ -342,12 +343,12 @@ const mandateCapMax = 7 * 86400
 // without any), a pass of its loop, the moment a failure or the end of its loop sent the run to a recovery step, the failure of
 // its own `else fix` or `else rollback` when the step was taken (held by a start): a new round, a new count. The loop may renew
 // the count at most `max` passes — the playbook's own bound, agreed by the person. 0 means the start is unknown.
-func mandateStepStart(steps []Step, recs []RunEvent, digest, num string, run Run) (float64, string) {
+func mandateStepStart(steps []Step, recs []RunEvent, digest, num string, run Run, mode ...string) (float64, string) {
 	cur := stepByNum(steps, num)
 	if cur == nil {
 		return 0, ""
 	}
-	f := FoldRun(steps, recs, digest)
+	f := FoldRun(steps, recs, digest, mode...)
 	open, from := float64(run.StartedAt), "the moment it was ready"
 	if after, ok := cur["after"].([]any); ok {
 		for _, a := range after {
@@ -381,7 +382,7 @@ func mandateStepStart(steps []Step, recs []RunEvent, digest, num string, run Run
 		// the moment the fold turned the step on: a failure or the end of a loop sent the run to it, as many times as a pass reset it
 		prev := "off"
 		for i := range recs {
-			now := FoldRun(steps, recs[:i+1], digest).Marks[num]
+			now := FoldRun(steps, recs[:i+1], digest, mode...).Marks[num]
 			if prev == "off" && now != "off" && recs[i].TS > open {
 				open = recs[i].TS
 			}

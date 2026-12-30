@@ -30,8 +30,10 @@ type Plan struct {
 	// agreement card of a version can be pressed ("" when the plan has none; GoLife and AgreeLife read them).
 	GoWithin, AgreeWithin string
 	// Night is the header `Night:` as written (`go` lets the go card of a request inside the quiet hours be ordered at once); "" when none.
-	Night    string
-	Modes    map[string]string
+	Night string
+	Modes map[string]string
+	// Mode is `flexible` when the block playbook carries `Mode: flexible`; "" for strict (absent in its parsed form).
+	Mode     string
 	Blocks   bool
 	Steps    []Step
 	Noreturn []string
@@ -74,6 +76,9 @@ func (p *Plan) Canon() map[string]any {
 	}
 	if p.Channel != "" { // absent when the plan names none, as in the tool
 		out["channel"] = p.Channel
+	}
+	if p.Mode == "flexible" {
+		out["mode"] = "flexible"
 	}
 	if p.Blocks {
 		nr := make([]any, len(p.Noreturn))
@@ -130,6 +135,7 @@ var (
 	reApprover  = regexp.MustCompile(`^Approvers:\s*(.+?)\s*$`)
 	reTags      = regexp.MustCompile(`^tags:[ \t]*(.*?)[ \t]*$`)
 	reIfNot     = regexp.MustCompile(`(?i)^(fix\s+(\d{1,18})|rollback|stop)\s*(?::\s*(.*))?$`)
+	reMode      = regexp.MustCompile(`^Mode:[ \t\f\r\v]*(.*?)[ \t\f\r\v]*$`)
 
 	planColumns = []string{"#", "Step", "Who", "After", "Done when", "If not"}
 )
@@ -194,7 +200,11 @@ func ParsePlan(text string) (*Plan, []string) {
 	p := &Plan{Modes: map[string]string{}}
 	titleForms := map[string]bool{}
 	tagsSeen := false
+	var modeLines []string
 	for _, l := range lines {
+		if m := reMode.FindStringSubmatch(l); m != nil {
+			modeLines = append(modeLines, m[1])
+		}
 		if m := reTags.FindStringSubmatch(l); m != nil && !tagsSeen {
 			tagsSeen = true
 			if asciiTrim(m[1]) != "" {
@@ -260,13 +270,28 @@ func ParsePlan(text string) (*Plan, []string) {
 		return nil, errs
 	}
 	if hasBlock(text) {
+		mode := ""
+		if len(modeLines) > 1 {
+			errs = append(errs, "Mode: given twice")
+		} else if len(modeLines) == 1 {
+			switch v := modeLines[0]; v {
+			case "flexible":
+				mode = v
+			case "strict":
+			default:
+				errs = append(errs, fmt.Sprintf("Mode: %s — use strict or flexible", pyRepr(v)))
+			}
+		}
 		steps, noreturn, berr := parseBlockSteps(text)
 		errs = append(errs, berr...)
 		if len(errs) > 0 {
 			return nil, errs
 		}
-		p.Blocks, p.Steps, p.Noreturn, p.Proposal = true, steps, noreturn, proposalProblems(text)
+		p.Blocks, p.Steps, p.Noreturn, p.Proposal, p.Mode = true, steps, noreturn, proposalProblems(text), mode
 		return p, nil
+	}
+	if len(modeLines) > 0 {
+		errs = append(errs, "Mode: is for a playbook written as blocks")
 	}
 	head, width := -1, 0
 	var extra []string
@@ -512,10 +537,17 @@ type node struct {
 	bodySeen       bool
 }
 
+type blockSpan struct {
+	Kind       string
+	Line       int
+	Start, End int
+}
+
 type blockParser struct {
-	L    []blockLine
-	i    int
-	errs []string
+	L     []blockLine
+	i     int
+	errs  []string
+	spans []blockSpan
 }
 
 func (p *blockParser) err(no int, msg string) {
@@ -634,6 +666,9 @@ func (p *blockParser) fields(indent int, branches *node, loop *node, inLoop bool
 		}
 		if l.indent > fi && last != "" {
 			out[last] += "\n" + l.text
+			if last == "note" && len(p.spans) > 0 {
+				p.spans[len(p.spans)-1].End = l.no
+			}
 			p.i++
 			continue
 		}
@@ -692,6 +727,9 @@ func (p *blockParser) fields(indent int, branches *node, loop *node, inLoop bool
 				p.err(l.no, key+" given twice")
 			}
 			out[key] = asciiTrim(m[3])
+			if key == "say" {
+				p.spans = append(p.spans, blockSpan{Kind: "say", Line: l.no})
+			}
 			last = ""
 		case loop != nil && m != nil && key == "max" && m[2] != "":
 			if _, dup := out[key]; dup {
@@ -722,6 +760,9 @@ func (p *blockParser) fields(indent int, branches *node, loop *node, inLoop bool
 				p.err(l.no, "when: is not allowed on an if — an if is decided by its actor; write when: on a step or recovery")
 			} else {
 				out[key] = asciiTrim(m[3])
+				if key == "say" {
+					p.spans = append(p.spans, blockSpan{Kind: "say", Line: l.no})
+				}
 			}
 			last = ""
 		case has(blockSect, key) && branches == nil:
@@ -730,6 +771,13 @@ func (p *blockParser) fields(indent int, branches *node, loop *node, inLoop bool
 			}
 			out[key] = asciiTrim(m[3])
 			last = key
+		case m != nil && key == "note":
+			if _, dup := out[key]; dup {
+				p.err(l.no, key+" given twice")
+			}
+			out[key] = asciiTrim(m[3])
+			last = key
+			p.spans = append(p.spans, blockSpan{Kind: "note", Line: l.no, Start: l.no, End: l.no})
 		default:
 			p.err(l.no, "unknown field: "+l.text)
 		}
@@ -808,6 +856,9 @@ func unroll(nodes []*node, suffix string, env map[string]string, branch []any, g
 		}
 		if say := subst(n.f["say"], env); say != "" { // the line for the person: only when the step has one
 			common["say"] = say
+		}
+		if note, ok := n.f["note"]; ok { // explanation of a flexible playbook: no value substitution
+			common["note"] = note
 		}
 		if w, ok := n.f["when"]; ok { // the condition on the values of a case; evaluated when the case is expanded
 			common["when"] = subst(w, env)

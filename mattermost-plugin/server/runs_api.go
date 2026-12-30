@@ -120,6 +120,7 @@ type runReader struct {
 type readPlan struct {
 	steps  []Step
 	digest string
+	mode   string
 	// byStanding: the version is a concept with an `autorun:` block, whose agreement is the standing agreement, not an agreement of the version
 	byStanding    bool
 	conceptDigest string
@@ -146,6 +147,7 @@ func (rr *runReader) plan(name string, n int) *readPlan {
 		} else if vi, verr := rr.p.verInfo(v); verr == nil { // verInfo reads the digest and parses the plan once for all that is read of a version
 			if vi.plan != nil {
 				rp.steps = vi.plan.Steps
+				rp.mode = planMode(vi.plan)
 			}
 			rp.digest = vi.digest
 			if vi.hasBlock {
@@ -155,6 +157,7 @@ func (rr *runReader) plan(name string, n int) *readPlan {
 		} else { // a copy that cannot be read: what can be read is read, and nothing is kept
 			if plan, _ := ParsePlan(v.Text); plan != nil {
 				rp.steps = plan.Steps
+				rp.mode = planMode(plan)
 			}
 			rp.digest, _ = rr.p.VersionDigest(v)
 		}
@@ -173,6 +176,21 @@ func (rr *runReader) agreed(name string, n int) string {
 		} else {
 			rr.agrees[name] = ags
 		}
+	}
+	digest := rr.plan(name, n).digest
+	found := ""
+	for _, a := range ags {
+		if digest != "" && a.Digest == digest {
+			if a.EndedAt == 0 {
+				return a.Digest
+			}
+			if found == "" {
+				found = a.Digest
+			}
+		}
+	}
+	if found != "" {
+		return found
 	}
 	for _, a := range ags {
 		if a.Version == n {
@@ -239,7 +257,7 @@ func (rr *runReader) detail(run Run, evs []RunEvent) RunDetail {
 			rr.failed = true
 		}
 	}
-	d := derive(run, steps, evs, rp.digest, agreed)
+	d := derive(run, steps, evs, rp.digest, agreed, rp.mode)
 	d.Values = maskSecrets(run.Values) // the page of a run is read by every account: the value of a secret is not shown
 	hide := secretHider(run.Values)
 	d.CurrentWhat = hide(d.CurrentWhat)
@@ -598,6 +616,18 @@ func (p *Plugin) oneRun(w http.ResponseWriter, r *http.Request) {
 	d.CancelCard = p.openCard(OrderCancel, run.ID)
 	if row, err := p.store.OpenReagree(run.ID, p.now().Unix()); err == nil {
 		d.ReagreeCard = row.Card
+	}
+	d.PlaybookLink = p.playbookLink(run.Playbook)
+	if vs, err := p.store.Versions(run.Playbook); err == nil && len(vs) > 0 {
+		latest := vs[len(vs)-1]
+		if latest.N > run.Version {
+			if vRun, rerr := p.store.Version(run.Playbook, run.Version); rerr == nil && latest.Text != vRun.Text {
+				rp := rr.plan(run.Playbook, run.Version)
+				if ld, derr := p.VersionDigest(latest); derr == nil && rp.digest != "" && ld == rp.digest {
+					d.ExplanationsVersion = latest.N
+				}
+			}
+		}
 	}
 	if prev, next, err := p.store.RunNeighbours(run.Playbook, run.ID, run.StartedAt); err == nil {
 		d.PrevRun, d.NextRun = prev, next

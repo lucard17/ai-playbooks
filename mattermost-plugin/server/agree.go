@@ -296,10 +296,10 @@ func (p *Plugin) carried(vs []Version, from, to int) (carried, changed []string)
 	if old == nil || cur == nil {
 		return nil, nil
 	}
-	was := Fingerprints(old.Steps)
+	was := Fingerprints(old.Steps, planMode(old))
 	for _, s := range cur.Steps {
 		num := StepNum(s)
-		if fp, ok := was[num]; ok && fp == Fingerprint(s) {
+		if fp, ok := was[num]; ok && fp == Fingerprint(s, planMode(cur)) {
 			carried = append(carried, num)
 		} else {
 			changed = append(changed, num)
@@ -530,7 +530,7 @@ func (p *Plugin) agreement(w http.ResponseWriter, r *http.Request) {
 	for i := range ags {
 		a := ags[i]
 		switch {
-		case a.EndedAt == 0 && a.Version == latest.N && a.Digest == digest:
+		case a.EndedAt == 0 && a.Digest == digest:
 			out.Agreed, out.Agreement = true, &a
 		case a.EndedAt != 0:
 			out.Ended = &a

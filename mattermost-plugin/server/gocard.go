@@ -798,11 +798,12 @@ func (p *Plugin) announce(run Run, by string, only []string, restrict bool) {
 	if err != nil {
 		return
 	}
-	steps, digest, err := p.runPlan(run)
+	planObj, digest, err := p.runPlanOf(run)
 	if err != nil {
 		return
 	}
-	f := FoldRun(steps, foldRecords(evs, digest), digest)
+	steps := planObj.Steps
+	f := FoldRun(steps, foldRecords(evs, digest), digest, planMode(planObj))
 	lang := p.lang()
 	var ready []string
 	owner, _ := p.store.Owner(run.Playbook)
