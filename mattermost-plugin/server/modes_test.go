@@ -705,3 +705,24 @@ func TestModAPlanVersionCannotUseAnInclude(t *testing.T) {
 		t.Fatalf("a plan version with an include file was taken: %d %s", w.Code, w.Body.String())
 	}
 }
+
+func TestModTheRunReaderReadsTheAgreementOfItsOwnVersionOnly(t *testing.T) {
+	rr := &runReader{
+		plans:  map[string]*readPlan{"p@2": {digest: "d2"}, "p@3": {digest: "d3"}},
+		agrees: map[string][]Agreement{"p": {{Version: 1, Digest: "d1"}, {Version: 2, Digest: "d2-old"}}},
+	}
+	if got := rr.agreed("p", 2); got != "d2-old" {
+		t.Fatalf("the run of version 2 read the agreement %q, not its own version's", got)
+	}
+	if got := rr.agreed("p", 3); got != "" {
+		t.Fatalf("a run of a version with no agreement read %q", got)
+	}
+}
+
+func TestModAnEndedAgreementOfAnotherDigestIsRefusedAsEnded(t *testing.T) {
+	ags := []Agreement{{Playbook: "p", Version: 1, Digest: "old", EndedAt: 10, EndedWhy: "version 2 was shared"}}
+	mr := agreementOf(ags, 1, "new")
+	if mr == nil || mr.reason != "agreement-ended" || !strings.Contains(mr.msg, "version 2 was shared") {
+		t.Fatalf("an ended agreement of another digest was refused as %+v", mr)
+	}
+}

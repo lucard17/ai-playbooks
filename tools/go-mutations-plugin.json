@@ -8146,7 +8146,7 @@
  {
   "file": "mattermost-plugin/server/gitplaybooks.go",
   "old": "\tif bad := noteProblems(plan); bad != \"\" {\n\t\treturn Version{}, nil, \"the server refuses the playbook: \" + bad, nil\n\t}",
-  "new": "\tif false && bad != \"\" {\n\t\treturn Version{}, nil, \"the server refuses the playbook: \" + bad, nil\n\t}",
+  "new": "\tif bad := noteProblems(plan); false && bad != \"\" {\n\t\treturn Version{}, nil, \"the server refuses the playbook: \" + bad, nil\n\t}",
   "why": "a git import takes a strict playbook with a note or an invisible character in a note"
  },
  {
