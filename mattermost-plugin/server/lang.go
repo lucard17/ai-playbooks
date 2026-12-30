@@ -244,6 +244,7 @@ var chatText = map[string]struct{ en, ru string }{
 	"stand.rollback":            {"A stopped run does not start again; ask for a new one.", "Остановленный run больше не начинается; попросите новый."},
 	"stand.nobody":              {"Run %s of %s stands, but nobody can press its card: the approvers are not among the confirmers of this server.", "Run %s из %s встал, но никто не может нажать кнопку на его карточке: согласующие не входят в подтверждающих этого сервера."},
 	"stand.press_refused":       {"That press on the card was not taken: %s", "Подтверждение не принято: %s"},
+	"card.expired":              {"the card has expired — it lived %s", "карточка истекла — она жила %s"},
 	"stand.stopped":             {"Run %s was stopped by @%s from the card.", "Run %s остановлен @%s с карточки."},
 	"stand.goes_on":             {"Run %s goes on by the decision of @%s.", "Run %s продолжается по решению @%s."},
 	"run.stands":                {"Run %s stands: %s.", "Run %s встал: %s."},

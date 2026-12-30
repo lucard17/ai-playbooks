@@ -218,7 +218,22 @@ func (e edgeOrderer) Order(o CardOrder) (string, error) {
 		spec["to"], spec["mention"] = o.To, o.Mention
 		return e.request("ask", map[string]any{"q": o.Q, "spec": spec, "to": o.To, "mention": o.Mention, "place": place, "ask_button": false}, o.TeamID)
 	}
-	return e.request("confirm", map[string]any{"id": o.ID, "spec": o.Spec, "to": o.To, "mention": o.Mention, "place": place}, o.TeamID)
+	return e.request("confirm", map[string]any{"id": o.ID, "spec": o.Spec, "to": o.To, "mention": o.Mention, "place": place, "life_s": cardLifeS(o.Spec)}, o.TeamID)
+}
+
+// cardLifeS is the life of a confirm card as the edge reads it: the description's ttl clamped to whole seconds, 1 s to maxCardTTL.
+// The edge draws this number on the card and refuses a press after it; a request without life_s gets ai-most's fixed 900 s.
+func cardLifeS(spec map[string]any) int {
+	n := 0
+	switch v := spec["ttl"].(type) {
+	case int:
+		n = v
+	case int64:
+		n = int(v)
+	case float64:
+		n = int(v)
+	}
+	return max(1, min(n, maxCardTTL))
 }
 
 func (e edgeOrderer) Close(card string) error {

@@ -512,6 +512,7 @@ func (p *Plugin) standPress(card, record string, follow bool) {
 		return
 	}
 	var step, cause string
+	var cardAt float64
 	world := func(c *pressCtx) *pressShape {
 		evs, err := p.store.RunEvents(run.ID)
 		if err != nil {
@@ -524,6 +525,9 @@ func (p *Plugin) standPress(card, record string, follow bool) {
 			if e.Ev == "stood" {
 				step, cause = e.Step, e.Value
 			}
+			if e.Ev == "stand-card" && e.Value == card {
+				cardAt = e.TS
+			}
 		}
 		rc, err := p.runCtxOf(run)
 		if err != nil || step == "" {
@@ -534,13 +538,20 @@ func (p *Plugin) standPress(card, record string, follow bool) {
 			return nil
 		}
 		approvers := p.approvers(rc.version, rc.owner)
+		life := p.standTTL(rc, step)
+		expired := cardAt > 0 && p.now().Unix() >= int64(cardAt)+int64(life)
 		return &pressShape{
 			confirm: edgeCheck{owner: rc.owner, denied: "the decision", line: standLine(run.ID, step, cause),
 				titled:      func(rest string) bool { return standTitled(rest, run.ID, step, cause, rc.plan.Steps) },
 				titleHint:   fmt.Sprintf("%q", "🛡 **Confirm: "+standDo(run.ID, step, cause, rc.plan.Steps)+"**"),
 				requesterOK: func(id string) bool { return id == bot },
 				eligible:    func(id, l string) bool { return approvers[strings.ToLower(l)] && p.mayGive(approvers, id, l) == nil }},
-			mayGive: func(id, l string) *markRefusal { return p.mayGive(approvers, id, l) },
+			mayGive: func(id, l string) *markRefusal {
+				if expired {
+					return refuseMark(http.StatusForbidden, "card-expired", "", "%s", p.tr("card.expired", durText(int64(life))))
+				}
+				return p.mayGive(approvers, id, l)
+			},
 			refused: func(c *pressCtx, bad *markRefusal) {
 				if bad.earlier != "" && follow {
 					p.standPress(card, bad.earlier, false)

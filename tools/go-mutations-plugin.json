@@ -2402,8 +2402,8 @@
  },
  {
   "file": "mattermost-plugin/server/clocktick.go",
-  "old": "mayGive: func(id, l string) *markRefusal { return p.mayGive(approvers, id, l) },",
-  "new": "mayGive: func(id, l string) *markRefusal { return nil },",
+  "old": "\t\t\t\treturn p.mayGive(approvers, id, l)\n\t\t\t},",
+  "new": "\t\t\t\treturn nil\n\t\t\t},",
   "why": "a person who is not an approver decides the card of a run that stands"
  },
  {
@@ -8268,5 +8268,17 @@
   "old": "\t\tfor k := range files {\n\t\t\tif strings.HasPrefix(k, \"include:\") {\n\t\t\t\treturn \"\", fmt.Errorf(\"a share has a playbook and an include file\")\n\t\t\t}\n\t\t}",
   "new": "\t\tfor k := range files {\n\t\t\tif false && strings.HasPrefix(k, \"include:\") {\n\t\t\t\treturn \"\", fmt.Errorf(\"a share has a playbook and an include file\")\n\t\t\t}\n\t\t}",
   "why": "publish takes a plan version with a stray include file"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "\"place\": place, \"life_s\": cardLifeS(o.Spec)}, o.TeamID)",
+  "new": "\"place\": place}, o.TeamID)",
+  "why": "a confirm card request carries no life_s: the edge draws its default 15 minutes"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "if expired {",
+  "new": "if expired && false {",
+  "why": "a stand card press read after its life is carried out instead of refused"
  }
 ]
