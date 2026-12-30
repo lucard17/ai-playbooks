@@ -58,7 +58,8 @@ On this machine (a playbook never shared, or a plugin that cannot be reached; a 
   aipb playbook start|done|fail|take|stop|wait|skip|decide <run-id> <step> …   mark a run the plugin made (`new --run` of a shared concept; id `run-…`):
                                              no local playbook is needed, the plugin judges the mark; `aipb playbook show <run-id>` reads it
   aipb playbook thread <name>                     the playbook's chat thread (created at the agreement when the bridge is)
-  aipb playbook thread <name> <root>              use an existing thread (the 26-character id of its root post) as the playbook's thread
+  aipb playbook thread <name> <root> [--move]     use an existing thread (the 26-character id of its root post) as the playbook's thread;
+                                             with --move, move a bound thread to another root (its earlier cards and notices stay in the old one)
 
 The person agrees on the chat card (`aipb playbook ask <name>`, in the run's thread) and gives the "ok" of a person's step the same way
 (`aipb playbook ask <name> <n>`). Only when the chat is unavailable: `/playbook agree <name>`, `/playbook agree <name> digest <12 hex>` (the digest `show` printed) and `/playbook agree <name> <n>`
@@ -596,9 +597,10 @@ def _after_mark(cfg: dict, name: str) -> None:
         _log("%s handover: %r" % (name, e))
 
 
-def bind_thread(cfg: dict, name: str, root: str) -> int:
+def bind_thread(cfg: dict, name: str, root: str, move: bool = False) -> int:
     """Make an existing chat thread (its root post id) the plan's thread: its cards and notices go there, none is created;
-    the curator and the actors follow it. A plan that already has another thread is refused (its open cards stay there)."""
+    the curator and the actors follow it. A plan that already has another thread is refused (its open cards stay there),
+    unless `move`: then a new thread record moves it to `root`, its earlier cards and notices staying in the old thread."""
     from . import plan_handover
     if not re.fullmatch(r"[a-z0-9]{26}", root or ""):
         return _fail("not a thread id (the 26-character id of the root post): %r" % root)
@@ -606,15 +608,20 @@ def bind_thread(cfg: dict, name: str, root: str) -> int:
         text, p, sha, st = load(name)
     except ValueError as e:
         return _fail(str(e))
+    old = ""
     with plan_store.locked(name):
         have = plan_handover.thread_of(name)
-        if have and have != root:
-            return _fail("%s already has the thread %s; its open cards and reminders are there — nothing was changed" % (name, have))
-        if not have:
+        if have != root:
+            if have and not move:
+                return _fail("%s already has the thread %s; its open cards and reminders are there — nothing was changed" % (name, have))
+            old = have
             plan_store.append(name, {"ev": "thread", "root": root, "sha": sha})
     if chat_bridge(cfg):
         plan_handover.follow_thread(cfg, p, root)
-    print("aipb playbook: %s now uses the thread %s" % (name, root))
+    if old:
+        print("aipb playbook: %s now uses the thread %s (moved from %s; its earlier cards and notices stay there)" % (name, root, old))
+    else:
+        print("aipb playbook: %s now uses the thread %s" % (name, root))
     return 0
 
 
@@ -1326,6 +1333,12 @@ def _main(argv: list, cfg: dict) -> int:
     if cmd in ("adopt", "thread", "pause") and rest and rest[0] in ("-h", "--help"):
         print(__doc__)
         return 0
+    move = False
+    if cmd == "thread":  # `--move` may stand before, between or after the two positionals
+        move = "--move" in rest
+        rest = [a for a in rest if a != "--move"]
+        if any(a.startswith("--") for a in rest):
+            raise _Usage("unknown flag for thread: aipb playbook thread <name> <root> [--move]")
     if cmd in ("adopt", "thread") and rest and not plan_store.valid(rest[0]):  # a name that is no playbook's makes no folder, no traceback
         print("aipb playbook %s: %r is no playbook name (a-z, 0-9, '-')" % (cmd, rest[0]), file=sys.stderr)
         return 2
@@ -1492,14 +1505,16 @@ def _main(argv: list, cfg: dict) -> int:
             print("aipb playbook: %s %s step %s → %s" % (name, what, step, how or "nowhere"))
         return 0
     if cmd == "thread" and len(rest) == 2:  # bind a thread that already exists (a case's work thread) instead of creating one
-        return bind_thread(cfg, rest[0], rest[1])
-    if cmd == "thread" and len(rest) == 1:
+        return bind_thread(cfg, rest[0], rest[1], move)
+    if cmd == "thread" and len(rest) == 1 and not move:
         from . import plan_handover
         root = plan_handover.ensure_thread(cfg, rest[0])
         if not root:
             return _fail("no thread: the ai-most bridge is not installed or did not answer")
         print("aipb playbook: thread %s" % root)
         return 0
+    if cmd == "thread" and move:
+        raise _Usage("--move needs a playbook name and a thread id: aipb playbook thread <name> <root> --move")
     print(__doc__, file=sys.stderr if cmd else sys.stdout)
     return 2
 

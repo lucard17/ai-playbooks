@@ -423,6 +423,128 @@ class BindThread(PlanWorld):
         rc, _, err = pb("thread", "nope", ROOT)
         self.assertEqual(rc, 1)
 
+    def threads(self):
+        return [r for r in ps.journal("delivery") if r.get("ev") == "thread"]
+
+    def test_move_moves_the_plan_to_a_new_thread_and_names_both_roots(self):
+        from aipb import plan_handover
+        self.agree()
+        self.aimost(0)
+        self.assertEqual(pb("thread", "delivery", ROOT)[0], 0)
+        new = "n" * 26
+        rc, out, err = pb("thread", "delivery", new, "--move")
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(plan_handover.thread_of("delivery"), new)
+        self.assertEqual([r["root"] for r in self.threads()], [ROOT, new])
+        self.assertIn(ROOT, out)
+        self.assertIn(new, out)
+
+    def test_after_a_move_the_new_thread_is_used_and_nothing_is_posted(self):
+        from aipb import config, plan_handover
+        self.agree()
+        self.aimost(0)
+        self.assertEqual(pb("thread", "delivery", ROOT)[0], 0)
+        new = "n" * 26
+        self.assertEqual(pb("thread", "delivery", new, "--move")[0], 0)
+        before = self.sent()
+        self.assertEqual(plan_handover.ensure_thread(config.load(), "delivery"), new)
+        self.assertEqual(self.sent(), before)  # no new thread was posted
+
+    def test_move_to_the_same_root_appends_nothing(self):
+        from aipb import plan_handover
+        self.agree()
+        self.assertEqual(pb("thread", "delivery", ROOT)[0], 0)
+        rc, out, err = pb("thread", "delivery", ROOT, "--move")
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(len(self.threads()), 1)
+        self.assertEqual(plan_handover.thread_of("delivery"), ROOT)
+        self.assertIn(ROOT, out)
+        self.assertNotIn("moved from", out)
+
+    def test_move_with_no_bound_thread_binds_once(self):
+        from aipb import plan_handover
+        self.agree()
+        rc, out, err = pb("thread", "delivery", ROOT, "--move")
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(len(self.threads()), 1)
+        self.assertEqual(plan_handover.thread_of("delivery"), ROOT)
+        self.assertNotIn("moved from", out)
+
+    def test_move_with_a_bad_id_is_refused_and_nothing_is_written(self):
+        from aipb import plan_handover
+        self.agree()
+        self.assertEqual(pb("thread", "delivery", ROOT)[0], 0)
+        for bad in ("short", "A" * 26, "x" * 27, "../etc/passwd"):
+            rc, _, _ = pb("thread", "delivery", bad, "--move")
+            self.assertEqual(rc, 1, bad)
+        self.assertEqual(plan_handover.thread_of("delivery"), ROOT)
+        self.assertEqual(len(self.threads()), 1)
+
+    def test_move_with_a_bad_id_on_an_unbound_playbook_writes_nothing(self):
+        from aipb import plan_handover
+        self.agree()
+        rc, _, _ = pb("thread", "delivery", "short", "--move")
+        self.assertEqual(rc, 1)
+        self.assertEqual(plan_handover.thread_of("delivery"), "")
+        self.assertEqual(len(self.threads()), 0)
+
+    def test_move_may_stand_before_between_or_after_the_two_positionals(self):
+        from aipb import plan_handover
+        self.agree()
+        self.assertEqual(pb("thread", "delivery", ROOT)[0], 0)
+        for args, target in (
+            (("--move", "delivery", "n" * 26), "n" * 26),
+            (("delivery", "--move", "m" * 26), "m" * 26),
+            (("delivery", "k" * 26, "--move"), "k" * 26),
+        ):
+            rc, _, err = pb("thread", *args)
+            self.assertEqual(rc, 0, (args, err))
+            self.assertEqual(plan_handover.thread_of("delivery"), target, args)
+        self.assertEqual([r["root"] for r in self.threads()], [ROOT, "n" * 26, "m" * 26, "k" * 26])
+
+    def test_an_unknown_flag_is_a_usage_error(self):
+        from aipb import plan_handover
+        self.agree()
+        self.assertEqual(pb("thread", "delivery", ROOT)[0], 0)
+        before = len(self.threads())
+        for args in (("delivery", ROOT, "--bogus"), ("--bogus", "delivery", ROOT), ("delivery", "--bogus")):
+            rc, _, _ = pb("thread", *args)
+            self.assertEqual(rc, 2, args)
+        self.assertEqual(plan_handover.thread_of("delivery"), ROOT)
+        self.assertEqual(len(self.threads()), before)
+
+    def test_a_single_dash_token_is_a_malformed_id_not_a_flag(self):
+        from aipb import plan_handover
+        self.agree()
+        self.assertEqual(pb("thread", "delivery", ROOT)[0], 0)
+        before = len(self.threads())
+        for args in (("delivery", "-short"), ("delivery", "-short", "--move"), ("delivery", "--move", "-short")):
+            rc, _, err = pb("thread", *args)
+            self.assertEqual(rc, 1, args)
+            self.assertIn("not a thread id", err)
+        self.assertEqual(plan_handover.thread_of("delivery"), ROOT)
+        self.assertEqual(len(self.threads()), before)
+
+    def test_move_without_a_root_is_a_usage_error(self):
+        from aipb import plan_handover
+        self.agree()
+        self.assertEqual(pb("thread", "delivery", ROOT)[0], 0)
+        rc, _, _ = pb("thread", "delivery", "--move")
+        self.assertEqual(rc, 2)
+        self.assertEqual(plan_handover.thread_of("delivery"), ROOT)
+
+    def test_the_actors_follow_the_new_root_after_a_move(self):
+        self.agree()
+        self.aimost(0)
+        self.assertEqual(pb("thread", "delivery", ROOT)[0], 0)
+        new = "n" * 26
+        rc, _, err = pb("thread", "delivery", new, "--move")
+        self.assertEqual(rc, 0, err)
+        sent = self.sent()
+        for who in ("builder", "ai-most", "devops"):
+            self.assertIn("inbox follow %s %s" % (who, new), sent)
+        self.assertNotIn("inbox follow alice", sent)
+
 
 class WrongPress(Base):
     def sent_cards(self):

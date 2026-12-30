@@ -394,6 +394,9 @@ A thread bound with `aipb playbook thread` SHALL win over any channel (no thread
 `Channel: ${NAME}` in a concept without an `autorun:` block takes its value like any placeholder; in a concept with the block it is refused (a value may stand only in `do`, `ensure` and `require`).
 `show` prints the channel, normalised.
 Changing `Channel:` after the thread was opened SHALL not move the thread.
+A plan's bound thread SHALL be movable to another root with `aipb playbook thread <name> <root> --move`: a new `thread` record is appended to the journal, cards and notices from then on go to the new thread, the earlier cards and notices stay in the old thread, and with the bridge the actors and the curator follow the new thread.
+With no thread bound, `--move` SHALL bind `<root>` as `aipb playbook thread <name> <root>` does.
+Without `--move` a different root SHALL be refused, naming the bound one; `--move` with the same root SHALL change nothing; a malformed id SHALL be refused and nothing written.
 When a thread is opened with a channel outside `playbook.channels`, the default channel SHALL be used instead, with one line on stderr.
 A `playbook.channels` that is not a list of channel names SHALL be a `check` error.
 
@@ -405,7 +408,7 @@ A `playbook.channels` that is not a list of channel names SHALL be a `check` err
 - **WHEN** `playbook.channels` is `["ops", "deploy"]` and the plan says `Channel: other`
 - **THEN** `check` fails with "Channel: other is not in playbook.channels — the allowed ones: deploy, ops"
 
-Test: `tests/test_plan_channel.py`, `tests/test_vectors.py` (PlanParse)
+Test: `tests/test_plan_channel.py`, `tests/test_vectors.py` (PlanParse), `tests/test_plan_step_card.py` BindThread.test_move_moves_the_plan_to_a_new_thread_and_names_both_roots, BindThread.test_after_a_move_the_new_thread_is_used_and_nothing_is_posted, BindThread.test_move_to_the_same_root_appends_nothing, BindThread.test_move_with_no_bound_thread_binds_once, BindThread.test_move_with_a_bad_id_is_refused_and_nothing_is_written, BindThread.test_move_with_a_bad_id_on_an_unbound_playbook_writes_nothing, BindThread.test_move_may_stand_before_between_or_after_the_two_positionals, BindThread.test_an_unknown_flag_is_a_usage_error, BindThread.test_move_without_a_root_is_a_usage_error, BindThread.test_the_actors_follow_the_new_root_after_a_move, BindThread.test_another_thread_is_refused_when_one_is_bound_and_the_same_one_is_fine
 
 ### Requirement: A plan names the life of its cards
 A plan MAY carry header lines `Go within: <duration>` (how long the go card of a run can be pressed) and `Agree within: <duration>` (how long the agreement card of a version can be pressed), and a step's own `within:` SHALL be the life of that step's person card.

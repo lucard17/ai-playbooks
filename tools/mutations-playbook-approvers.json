@@ -904,5 +904,29 @@
   "old": "        return \" — \" + line if line else \"\"",
   "new": "        return \"\"",
   "why": "a numbered step on a card title is named by its bare code, without its say line"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "if have and not move:",
+  "new": "if have:",
+  "why": "--move does not pass the refusal of a plan already bound to another thread"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "return bind_thread(cfg, rest[0], rest[1], move)",
+  "new": "return bind_thread(cfg, rest[0], rest[1])",
+  "why": "the thread command drops --move"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "if have != root:",
+  "new": "if have != root or move:",
+  "why": "--move to the same root appends a second thread record"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if chat_bridge(cfg):\n        plan_handover.follow_thread(cfg, p, root)",
+  "new": "    if False:\n        plan_handover.follow_thread(cfg, p, root)",
+  "why": "the actors and the curator do not follow a bound or moved thread"
  }
 ]
