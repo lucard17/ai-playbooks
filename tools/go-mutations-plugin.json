@@ -7923,8 +7923,8 @@
  },
  {
   "file": "mattermost-plugin/server/standingreask.go",
-  "old": "const reaskRemindAfter = 2 * 3600",
-  "new": "const reaskRemindAfter = 1 * 3600",
+  "old": "\treaskRemindAfter = 2 * 3600",
+  "new": "\treaskRemindAfter = 1 * 3600",
   "why": "D88: the reminder is said one hour after the card was ordered"
  },
  {
@@ -7947,7 +7947,7 @@
  },
  {
   "file": "mattermost-plugin/server/roles.go",
-  "old": "\t\tif !p.mayPublish(uid, owner) {\n\t\t\tfail(w, http.StatusForbidden, notYours(name))",
+  "old": "\t\tif !ok {\n\t\t\tfail(w, http.StatusForbidden, notYours(name))",
   "new": "\t\tif false {\n\t\t\tfail(w, http.StatusForbidden, notYours(name))",
   "why": "D89: a bot that may not publish the playbook learns the role check"
  },
@@ -8004,5 +8004,29 @@
   "old": "\t\tif appErr.StatusCode == http.StatusNotFound {\n\t\t\treturn \"\", false\n\t\t}\n\t\treturn \"\", true",
   "new": "\t\tif appErr.StatusCode == http.StatusNotFound {\n\t\t\treturn \"\", false\n\t\t}\n\t\treturn \"\", false",
   "why": "D89: a failed GetBot lookup is read as not a bot instead of 503"
+ },
+ {
+  "file": "mattermost-plugin/server/standingreask.go",
+  "old": "\t\t\t\tif now-o.At < reaskCardGrace {\n\t\t\t\t\tcontinue // a young order: the next tick looks again\n\t\t\t\t}",
+  "new": "\t\t\t\tif false {\n\t\t\t\t\tcontinue // a young order: the next tick looks again\n\t\t\t\t}",
+  "why": "D88: a tick before the card row is inserted finishes a young order and kills its reminder"
+ },
+ {
+  "file": "mattermost-plugin/server/actors.go",
+  "old": "\t\t\tif failed {\n\t\t\t\tb.failed = true\n\t\t\t\treturn nil, nil, true\n\t\t\t}",
+  "new": "\t\t\tif failed && false {\n\t\t\t\tb.failed = true\n\t\t\t\treturn nil, nil, true\n\t\t\t}",
+  "why": "D89: a transient GetBot failure of the exact account is not 503 (the bot may read as known)"
+ },
+ {
+  "file": "mattermost-plugin/server/roles.go",
+  "old": "\to, failed := p.principalStrict(owner)\n\tif failed {\n\t\treturn false, true\n\t}",
+  "new": "\to, failed := p.principalStrict(owner)\n\tif failed {\n\t\treturn false, false\n\t}",
+  "why": "D89: a failed GetBot lookup of the playbook's owner answers 403 instead of 503"
+ },
+ {
+  "file": "mattermost-plugin/server/lang.go",
+  "old": "\" A card for this playbook was just ordered by another call: the open card is the one",
+  "new": "\" No card was ordered: a card for this playbook was just ordered by another call: the open card is the one",
+  "why": "D88: the losing re-ask says no card was ordered and contradicts itself"
  }
 ]
