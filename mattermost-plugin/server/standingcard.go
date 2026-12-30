@@ -381,23 +381,52 @@ func (p *Plugin) standingCard(w http.ResponseWriter, r *http.Request) {
 	if req.State == "off" {
 		ttl = withdrawTTL(cur.Until, now) // what is left of the term, none more than a week (as the waits list reads it)
 	}
+	if req.State == "on" {
+		if existing := p.openStandingAsk(name, vi.conceptDigest, now); existing != nil {
+			p.finishStandingAsks(name, existing.Card, now)
+			to, _ := p.goAddressees(latest, owner)
+			if err := p.keepStandingAsk(*existing, latest.N, to, vi.block.By); err != nil && !errors.Is(err, ErrOrderOpen) {
+				p.logf("%s: the standing card order was not kept: %v", name, err)
+			}
+			p.writeStandingCard(w, http.StatusOK, name, req.State, existing.Card, vi, true)
+			return
+		}
+		p.finishStandingAsks(name, "", now)
+		p.closeOpenOnCards(name, vi.conceptDigest, now)
+	}
 	card, bad := p.orderStandingCard(name, req.State, vi.conceptDigest, vi, latest, owner, root, channel, ttl)
 	if bad != nil {
 		fail(w, bad.code, bad.msg)
 		return
 	}
-	if err := p.store.AddStandingCard(StandingCard{Card: card, Playbook: name, Digest: vi.conceptDigest, State: req.State, Thread: root, Channel: channel, At: now}); err != nil {
+	row := StandingCard{Card: card, Playbook: name, Digest: vi.conceptDigest, State: req.State, Thread: root, Channel: channel, At: now}
+	if err := p.store.AddStandingCard(row); err != nil {
 		_ = p.orderer().Close(card)
 		storeErr(w, err)
 		return
+	}
+	if req.State == "on" {
+		to, _ := p.goAddressees(latest, owner)
+		if err := p.keepStandingAsk(row, latest.N, to, vi.block.By); err != nil && !errors.Is(err, ErrOrderOpen) {
+			p.logf("%s: the standing card order was not kept: %v", name, err)
+		}
 	}
 	if req.State == "off" { // the card that withdraws the agreement now is the one the agreement keeps
 		if err := p.store.SetStandingWithdrawCard(cur.ID, card); err != nil {
 			p.logf("%s: the withdraw card was not kept: %v", name, err)
 		}
 	}
-	writeJSON(w, http.StatusCreated, map[string]any{"playbook": name, "state": req.State, "card": card, "link": p.permalink(card),
-		"digest": vi.conceptDigest, "term_secs": vi.block.TermSecs, "term": vi.block.TermLabel})
+	p.writeStandingCard(w, http.StatusCreated, name, req.State, card, vi, false)
+}
+
+// writeStandingCard answers the card route: the card and its fields, and whether it was ordered now or was open already (D88).
+func (p *Plugin) writeStandingCard(w http.ResponseWriter, code int, name, state, card string, vi *verInfo, existing bool) {
+	termSecs, term := int64(0), ""
+	if vi != nil && vi.block != nil {
+		termSecs, term = vi.block.TermSecs, vi.block.TermLabel
+	}
+	writeJSON(w, code, map[string]any{"playbook": name, "state": state, "card": card, "link": p.permalink(card),
+		"digest": vi.conceptDigest, "term_secs": termSecs, "term": term, "existing": existing})
 }
 
 // sayInThread posts into a thread as the plugin's bot.
@@ -439,11 +468,13 @@ func (p *Plugin) closeStandingCards(name, keepDigest string) {
 		p.logf("%s: the standing cards were not read: %v", name, err)
 		return
 	}
+	now := p.now().Unix()
 	for _, c := range cards {
 		if keepDigest != "" && c.Digest == keepDigest {
 			continue
 		}
 		_ = p.orderer().Close(c.Card)
+		_ = p.store.FinishOrder(c.Card, now)
 		_ = p.store.DeleteStandingCard(c.Card)
 	}
 }

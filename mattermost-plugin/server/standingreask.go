@@ -1,0 +1,309 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"strings"
+)
+
+// D88: a new version that ends an active standing agreement orders the consent card of the new version at once in the thread
+// where the withdrawal is told; a second edit while that card is open closes it and orders the card of the newest version; one
+// card per playbook; a refusal or a failed draw never fails the publish, and the post says why there is no card and what to run;
+// one reminder two hours after the card was ordered. The state is kept as ordered cards of the kind `standing-ask` (the open
+// consent card) and `standing-remind` (its one reminder), with no migration.
+
+const reaskRemindAfter = 2 * 3600 // seconds after the card was ordered when the one reminder is said
+
+// standingAskMeta is what an order of kind `standing-ask` says in its `why`: the digest and version of the card, the approvers it was
+// addressed to and the roles of the block's `by:` (for the reminder, resolved again as roleList resolves them at that moment).
+type standingAskMeta struct {
+	Digest  string   `json:"digest"`
+	Version int      `json:"version"`
+	To      []string `json:"to,omitempty"`
+	By      []string `json:"by,omitempty"`
+}
+
+func standingAskWhy(m standingAskMeta) string {
+	b, _ := json.Marshal(m)
+	return string(b)
+}
+
+func standingAskOf(o Order) standingAskMeta {
+	var m standingAskMeta
+	_ = json.Unmarshal([]byte(o.Why), &m)
+	return m
+}
+
+// keepStandingAsk keeps the open order of a consent card (D88): one open order per playbook, its life the life of the card.
+func (p *Plugin) keepStandingAsk(row StandingCard, version int, to, by []string) error {
+	if row.State != "on" {
+		return nil
+	}
+	end := p.standingCardEnds(row)
+	if end <= row.At {
+		end = row.At + int64(p.cardTTL())
+	}
+	return p.store.AddOrder(Order{Card: row.Card, Kind: OrderStandingAsk, Target: row.Playbook, At: row.At, By: "ai-playbooks",
+		Why: standingAskWhy(standingAskMeta{Digest: row.Digest, Version: version, To: to, By: by}), ExpiresAt: end})
+}
+
+// finishStandingAsks finishes every open order of a consent card of the playbook except keepCard ("" — all of them).
+func (p *Plugin) finishStandingAsks(name, keepCard string, now int64) {
+	orders, err := p.store.OrdersOf(OrderStandingAsk, name)
+	if err != nil {
+		return
+	}
+	for _, o := range orders {
+		if o.DoneAt == 0 && (keepCard == "" || o.Card != keepCard) {
+			_ = p.store.FinishOrder(o.Card, now)
+		}
+	}
+}
+
+// openStandingAsk is the open consent card of the playbook for the digest at `now`, nil when there is none.
+func (p *Plugin) openStandingAsk(name, digest string, now int64) *StandingCard {
+	cards, err := p.store.StandingCards(name)
+	if err != nil {
+		return nil
+	}
+	for i := range cards {
+		c := cards[i]
+		if c.State == "on" && c.Digest == digest && now < p.standingCardEnds(c) {
+			return &c
+		}
+	}
+	return nil
+}
+
+// closeOpenOnCards closes and forgets the open consent cards of a playbook whose digest is not keepDigest (one card per playbook).
+func (p *Plugin) closeOpenOnCards(name, keepDigest string, now int64) {
+	cards, err := p.store.StandingCards(name)
+	if err != nil {
+		return
+	}
+	for _, c := range cards {
+		if c.State != "on" || c.Digest == keepDigest {
+			continue
+		}
+		_ = p.orderer().Close(c.Card)
+		_ = p.store.FinishOrder(c.Card, now)
+		_ = p.store.DeleteStandingCard(c.Card)
+	}
+}
+
+// reaskCardReady says whether the consent card of the version can be ordered: the addressees it is for ("" and a reason when not).
+// The reason is already worded for the post (it names the block, or that nobody can press it).
+func (p *Plugin) reaskCardReady(vi *verInfo, owner string) ([]string, string) {
+	if !vi.hasBlock || vi.block == nil && len(vi.blockErrs) == 0 {
+		return nil, p.tr("standing.no_card_no_block")
+	}
+	if vi.block == nil {
+		return nil, p.tr("standing.no_card_block", strings.Join(vi.blockErrs, "; "))
+	}
+	if vi.hasStart && vi.start == nil {
+		return nil, p.tr("standing.no_card_block", strings.Join(vi.startErrs, "; "))
+	}
+	if _, err := standingNoGo(vi); err != nil {
+		return nil, p.tr("standing.no_card_block", err.Error())
+	}
+	to, bad := p.goAddressees(vi.v, owner)
+	if bad != nil {
+		return nil, bad.msg
+	}
+	if len(to) == 0 {
+		return nil, p.tr("standing.no_card_nobody")
+	}
+	return to, ""
+}
+
+// versionOfDigest is the newest version below `before` whose concept digest is `digest` (0 when none is).
+func (p *Plugin) versionOfDigest(name string, before int, digest string) int {
+	if digest == "" {
+		return 0
+	}
+	for v := before - 1; v >= 1; v-- {
+		if vi, err := p.versionInfoOf(name, v); err == nil && vi.conceptDigest == digest {
+			return v
+		}
+	}
+	return 0
+}
+
+// orderReaskCard orders and keeps the consent card of the new version after the withdrawal was said; a failure is only logged and
+// said in the thread (the publish itself already happened).
+func (p *Plugin) orderReaskCard(name string, vi *verInfo, owner, thread, channel string, to, by []string, n int, now int64) {
+	p.finishStandingAsks(name, "", now)
+	card, bad := p.orderStandingCard(name, "on", vi.conceptDigest, vi, vi.v, owner, thread, channel, 0)
+	if bad != nil {
+		p.logf("%s: the new standing card was not ordered: %s", name, bad.msg)
+		p.sayInThread(channel, thread, p.tr("standing.reask_failed", bad.msg, name))
+		return
+	}
+	row := StandingCard{Card: card, Playbook: name, Digest: vi.conceptDigest, State: "on", Thread: thread, Channel: channel, At: now}
+	if err := p.store.AddStandingCard(row); err != nil {
+		_ = p.orderer().Close(card)
+		p.logf("%s: the standing card row was not kept: %v", name, err)
+		p.sayInThread(channel, thread, p.tr("standing.reask_failed", err.Error(), name))
+		return
+	}
+	if err := p.keepStandingAsk(row, n, to, by); err != nil && !errors.Is(err, ErrOrderOpen) {
+		p.logf("%s: the standing card order was not kept: %v", name, err)
+	}
+}
+
+// reaskFromEdit says the withdrawal of the active agreements (if any) and orders the consent card of the new version in the same
+// thread, or says why no card was ordered and what to run.
+func (p *Plugin) reaskFromEdit(name string, n int, vi *verInfo, ended []Standing, cards []StandingCard, closedOpenAsk bool, oldAskDigest string, now int64) {
+	if len(ended) == 0 && !closedOpenAsk {
+		return
+	}
+	channel, thread := "", ""
+	for _, s := range ended {
+		if channel, thread = p.standingOwnThread(s); thread != "" {
+			break
+		}
+	}
+	if thread == "" && len(ended) == 0 {
+		for _, c := range cards {
+			if c.State == "on" && c.Digest != vi.conceptDigest && now < p.standingCardEnds(c) && c.Thread != "" && c.Channel != "" {
+				channel, thread = c.Channel, c.Thread
+				break
+			}
+		}
+	}
+	if thread == "" {
+		channel, thread = p.cardsThread(cards)
+	}
+	if thread == "" {
+		p.logf("%s: the standing agreement was withdrawn by version %d, but no thread was found to say so", name, n)
+		return
+	}
+	owner, _ := p.store.Owner(name)
+	st, err := p.store.Standings(name)
+	if err != nil {
+		p.logf("%s: the standing agreement was not read again: %v", name, err)
+		// the card is still worth ordering: the addressees and the block are read from the version
+	}
+	already := standingCurrent(st, vi.conceptDigest, now) != nil
+	sameOpen := p.openStandingAsk(name, vi.conceptDigest, now) != nil
+	to, reason := []string(nil), ""
+	by := []string(nil)
+	if vi.block != nil {
+		by = vi.block.By
+	}
+	if !already && !sameOpen {
+		to, reason = p.reaskCardReady(vi, owner)
+	}
+	if len(ended) > 0 {
+		var roles []string
+		for _, s := range ended {
+			for v := n - 1; v >= 1; v-- {
+				if old, err := p.versionInfoOf(name, v); err == nil && old.block != nil && old.conceptDigest == s.Digest {
+					roles = append(roles, old.block.By...)
+					break
+				}
+			}
+		}
+		msg := p.mayLine("standing.may_not", p.roleList(owner, roles), name) + p.tr("standing.withdrawn_by_edit", name, n)
+		if !already && !sameOpen {
+			if reason != "" {
+				msg += p.tr("standing.reask_no_card", reason, name)
+			} else {
+				msg += p.tr("standing.reask_below", n)
+				oldN := p.versionOfDigest(name, n, ended[0].Digest)
+				if link := p.diffLink(name, oldN, n); link != "" {
+					msg += p.tr("standing.reask_diff", oldN, link)
+				}
+			}
+		}
+		p.sayInThread(channel, thread, msg)
+		if !already && !sameOpen && reason == "" {
+			p.orderReaskCard(name, vi, owner, thread, channel, to, by, n, now)
+		}
+		return
+	}
+	if already || sameOpen {
+		return
+	}
+	oldN := p.versionOfDigest(name, n, oldAskDigest)
+	if reason != "" {
+		p.sayInThread(channel, thread, p.tr("standing.reask_again_closed", n)+p.tr("standing.reask_no_card", reason, name))
+		return
+	}
+	msg := p.tr("standing.reask_again", n)
+	if link := p.diffLink(name, oldN, n); link != "" {
+		msg += p.tr("standing.reask_diff", oldN, link)
+	}
+	p.sayInThread(channel, thread, msg)
+	p.orderReaskCard(name, vi, owner, thread, channel, to, by, n, now)
+}
+
+// reaskReminders says the one reminder of every open consent card two hours after it was ordered: it names the approvers the card
+// was addressed to and the roles of `by:` (as roleList resolves them), with a link to the card. The claim is a row of the orders
+// table, so a restart keeps the state and two nodes say it once. A pressed, closed or expired card, or a digest already agreed,
+// says nothing.
+func (p *Plugin) reaskReminders(now int64) {
+	orders, err := p.store.OpenOrders(now)
+	if err != nil {
+		p.logf("the reminder of the standing cards could not read the open orders: %v", err)
+		return
+	}
+	for _, o := range orders {
+		if o.Kind != OrderStandingAsk || now < o.At+reaskRemindAfter {
+			continue
+		}
+		card, err := p.store.StandingCardByKey(o.Card)
+		if err != nil {
+			_ = p.store.FinishOrder(o.Card, now) // closed or pressed without its order finished
+			continue
+		}
+		if card.Playbook != o.Target || card.State != "on" || now >= p.standingCardEnds(card) {
+			_ = p.store.FinishOrder(o.Card, now)
+			continue
+		}
+		st, err := p.store.Standings(card.Playbook)
+		if err != nil {
+			continue // a read that failed says nothing: the next tick tries again
+		}
+		if standingCurrent(st, card.Digest, now) != nil { // the digest is agreed: no reminder
+			_ = p.store.FinishOrder(o.Card, now)
+			continue
+		}
+		// one reminder per card: the claim row stays open longer than any card can live, so AddOrder refuses a second claim now and at
+		// every later tick (and on another node)
+		claim := Order{Card: "remind:" + o.Card, Kind: OrderStandingRemind, Target: o.Card, By: "ai-playbooks", At: now, ExpiresAt: now + maxCardTTL}
+		if err := p.store.AddOrder(claim); err != nil {
+			if !errors.Is(err, ErrOrderOpen) {
+				p.logf("%s: the reminder of card %s was not claimed: %v", card.Playbook, o.Card, err)
+			}
+			continue
+		}
+		meta := standingAskOf(o)
+		var tokens []string
+		seenTok := map[string]bool{}
+		add := func(t, key string) {
+			t = strings.TrimSpace(t)
+			if t == "" || seenTok[strings.ToLower(key)] {
+				return
+			}
+			seenTok[strings.ToLower(key)] = true
+			tokens = append(tokens, t)
+		}
+		for _, login := range meta.To {
+			if l := strings.ToLower(strings.TrimSpace(login)); loginShape.MatchString(l) && !isIn(l, "all", "here", "channel") {
+				add("@"+l, l)
+			}
+		}
+		owner, _ := p.store.Owner(card.Playbook)
+		for _, tok := range p.roleList(owner, meta.By) {
+			add(tok, strings.TrimPrefix(tok, "@"))
+		}
+		msg := strings.Join(tokens, " ")
+		if msg != "" {
+			msg += " "
+		}
+		msg += p.tr("standing.reask_reminder", card.Playbook, meta.Version)
+		msg = withLink(msg, p.permalink(card.Card))
+		p.sayInThread(card.Channel, card.Thread, msg)
+	}
+}
