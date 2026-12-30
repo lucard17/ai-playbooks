@@ -3,7 +3,9 @@ covers a role and a command (docs/decisions.md, D50).
 
 Install: link this file into `<config>/plugins/playbooks.py` (`~/.config/aimost/plugins/` by default) and list
 `playbooks` in `PLUGINS` of the connection the role runs under; ai-most's core must accept the `grant` kind and ask
-the grants from its guard. The call goes as the role's own bot to `GET /plugins/ai-playbooks/api/v1/mandate`.
+the grants from its guard. The call goes as the role's own bot to `GET /plugins/ai-playbooks/api/v1/mandate`. A mark
+command of a step (`aipb playbook start|done|fail|wait|stop|decide run-<12 hex> <step> ...`) names its run in the query
+(`run=`), so two running runs waiting for the same role do not turn the answer into the general refusal (D93).
 
 Fail closed: any error, a non-2xx answer or an unreadable body abstains (returns None) and never raises.
 
@@ -17,11 +19,12 @@ not a refusal hook of its own: ai-most's `grant_refusal` is not registered here.
 from __future__ import annotations
 
 import json
+import re
 import unicodedata
 import urllib.parse
 
 NAME = "playbooks"
-VERSION = "0.3.0"
+VERSION = "0.4.0"
 KINDS = ("grant",)
 
 
@@ -36,12 +39,24 @@ def _one_line(text):
     return " ".join("".join(out).split())
 
 
+_MARK = re.compile(r"\baipb\s+playbook\s+(?:start|done|fail|wait|stop|decide)\s+(run-[0-9a-f]{12})(?=\s|$)")
+
+
+def _run_of(command):
+    """The run a step's mark in the command names, "" when the command holds no mark of a run."""
+    m = _MARK.search(command or "")
+    return m.group(1) if m else ""
+
+
 def grant(role, command, hook_input):
     """The reason the go of a run covers this role and command, or None (abstain)."""
     try:
         from aimost import cli_api
         query = ("role=" + urllib.parse.quote(role or "", safe="")
                  + "&command=" + urllib.parse.quote(command or "", safe=""))
+        run = _run_of(command)
+        if run:
+            query += "&run=" + urllib.parse.quote(run, safe="")
         status, body = cli_api.call(role, None, "GET",
                                     "/plugins/ai-playbooks/api/v1/mandate?" + query, None, 5.0)
         if not 200 <= status < 300:
