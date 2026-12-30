@@ -289,7 +289,7 @@ A flexible playbook's allowed edit is not a re-agreement: the agreement stands, 
 `aipb playbook set-value` changes values in place: the approver that stood agrees the new values; a started step using a changed value must be stopped first.
 
 For a shared playbook a new version comes from a new share (`aipb playbook share <name>` after editing the concept and its files) or from a merge in the git source (a merge that changes none of a playbook's files makes nothing; a commit that renames `plan.md` to `playbook.md` is a new version).
-A new version ends the agreement of the old one.
+A new version of another digest ends the agreement of the old one.
 A run already under way keeps its version unless the steps it touched can move: when every step the run touched — each step with a mark line in its journal and the step in hand — has a step with the same id in the latest version (changed text is allowed; the plugin's bot posts what changed in them into the run's thread), the plugin orders a **re-agreement card** in the run's thread:
 - ✅ moves the run to the new version in one step: marks of steps with the same fingerprint stay, a changed touched step returns to waiting and is done again, a touched step whose line number moved by an edit above it has a new fingerprint and loses its mark too, the go of a `Confirm` step is not carried and it asks its go again, the run's go and its `Lock` stay;
 - ❌ or a lapsed card leaves the run on its version; its marks are refused with `agreement-ended`, and while the newer version stays latest the next mark orders a fresh card again; if the person keeps declining, the run stays on its version and the way forward is a new run or a new version;
