@@ -328,5 +328,11 @@
   "old": "    try:\n        shas = plan_source.files(src)\n    except ValueError as e:\n        return _fail(str(e))\n    digest = plan_source.digest(src, shas)\n    return _contract_out(digest, plan.get(\"mode\") or \"strict\", digest, as_json)",
   "new": "    try:\n        shas = plan_source.files(src)\n    except ValueError as e:\n        return 0\n    digest = plan_source.digest(src, shas)\n    return _contract_out(digest, plan.get(\"mode\") or \"strict\", digest, as_json)",
   "why": "the contract command hides a flexible concept that has no contract sha"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    out = problems(cfg, name)\n    if out:\n        return _fail(\"cannot be agreed yet:\\n- \" + \"\\n- \".join(out))\n    try:\n        text, plan, sha, st = load(name)\n    except ValueError as e:\n        return _fail(str(e))",
+  "new": "    out = problems(cfg, name)\n    if out:\n        return _fail(\"cannot be agreed yet:\\n- \" + \"\\n- \".join(out))\n    try:\n        text, plan, sha, st = load(name)\n    except ValueError as e:\n        raise",
+  "why": "ask crashes on a playbook whose files have no contract sha"
  }
 ]

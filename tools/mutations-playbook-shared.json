@@ -370,5 +370,11 @@
   "old": "            if same or v.get(\"sha\") == raw.get(k):",
   "new": "            if False:",
   "why": "a shared flexible playbook compares the server raw shas with the contract shas"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "    try:\n        text, plan_, sha, st = plan.load(name)\n    except ValueError as e:\n        return _fail(str(e))",
+  "new": "    try:\n        text, plan_, sha, st = plan.load(name)\n    except ValueError as e:\n        raise",
+  "why": "a shared ask crashes on a playbook whose files have no contract sha"
  }
 ]

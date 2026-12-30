@@ -8115,8 +8115,8 @@
  },
  {
   "file": "mattermost-plugin/server/digest.go",
-  "old": "\t\t\tif !endsWithLineEnd(concept[ix[0]:end]) {\n\t\t\t\tend = extendLineEnd(concept, end)\n\t\t\t}",
-  "new": "\t\t\tif false && !endsWithLineEnd(concept[ix[0]:end]) {\n\t\t\t\tend = extendLineEnd(concept, end)\n\t\t\t}",
+  "old": "\t\t\t} else if !endsWithLineEnd(seg) {\n\t\t\t\tend = extendLineEnd(concept, end)\n\t\t\t}",
+  "new": "\t\t\t} else if false && !endsWithLineEnd(seg) {\n\t\t\t\tend = extendLineEnd(concept, end)\n\t\t\t}",
   "why": "a missing include loses its line ending and shifts every later origin"
  },
  {
@@ -8154,5 +8154,23 @@
   "old": "\t\tplan, perrs := ParsePlan(v.Text)\n\t\tif plan == nil || len(perrs) > 0 || noteProblems(plan) != \"\" {\n\t\t\treturn nil\n\t\t}",
   "new": "\t\tplan, perrs := ParsePlan(v.Text)\n\t\tif plan == nil || len(perrs) > 0 {\n\t\t\treturn nil\n\t\t}",
   "why": "a git agreement press takes a strict playbook with a note or an invisible character in a note"
+ },
+ {
+  "file": "mattermost-plugin/server/digest.go",
+  "old": "\t\t\tif strings.HasSuffix(seg, \"\\r\") && end < len(concept) && concept[end] == '\\n' {\n\t\t\t\tend++",
+  "new": "\t\t\tif false && strings.HasSuffix(seg, \"\\r\") && end < len(concept) && concept[end] == '\\n' {\n\t\t\t\tend++",
+  "why": "a CRLF missing include leaves its newline behind and shifts every later origin"
+ },
+ {
+  "file": "mattermost-plugin/server/digest.go",
+  "old": "\tif planKey == \"plan\" {\n\t\tincludes = nil // a plan.md is one file: no include: entry belongs to it or changes how it reads\n\t}",
+  "new": "\tif false && planKey == \"plan\" {\n\t\tincludes = nil // a plan.md is one file: no include: entry belongs to it or changes how it reads\n\t}",
+  "why": "a plan.md reads a flexible contract from a stray include file"
+ },
+ {
+  "file": "mattermost-plugin/server/assemble.go",
+  "old": "\t\tfor k := range files {\n\t\t\tif strings.HasPrefix(k, \"include:\") {\n\t\t\t\treturn \"\", fmt.Errorf(\"a share has a playbook and an include file\")\n\t\t\t}\n\t\t}",
+  "new": "\t\tfor k := range files {\n\t\t\tif false && strings.HasPrefix(k, \"include:\") {\n\t\t\t\treturn \"\", fmt.Errorf(\"a share has a playbook and an include file\")\n\t\t\t}\n\t\t}",
+  "why": "publish takes a plan version with a stray include file"
  }
 ]

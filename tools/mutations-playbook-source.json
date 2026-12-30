@@ -385,8 +385,8 @@
  },
  {
   "file": "src/aipb/plan_source.py",
-  "old": "            if not any(seg.endswith(e) for e in _LINE_ENDS) and end < len(text):\n                for e in sorted(_LINE_ENDS, key=len, reverse=True):\n                    if text.startswith(e, end):\n                        seg += e\n                        end += len(e)\n                        break",
-  "new": "            if False and not any(seg.endswith(e) for e in _LINE_ENDS) and end < len(text):\n                for e in sorted(_LINE_ENDS, key=len, reverse=True):\n                    if text.startswith(e, end):\n                        seg += e\n                        end += len(e)\n                        break",
+  "old": "            elif not any(seg.endswith(e) for e in _LINE_ENDS) and end < len(text):\n                for e in sorted(_LINE_ENDS, key=len, reverse=True):\n                    if text.startswith(e, end):\n                        seg += e\n                        end += len(e)\n                        break",
+  "new": "            elif False and not any(seg.endswith(e) for e in _LINE_ENDS) and end < len(text):\n                for e in sorted(_LINE_ENDS, key=len, reverse=True):\n                    if text.startswith(e, end):\n                        seg += e\n                        end += len(e)\n                        break",
   "why": "a missing include loses its line ending and shifts every later origin"
  },
  {
@@ -394,5 +394,11 @@
   "old": "    if res is None:\n        if _has_nonstrict_mode(concept_text, *includes.values()):\n            raise ValueError(\"the flexible playbook has no contract sha: the concept as written does not parse \"\n                             \"(a value inside Mode or a step can change how the playbook reads)\")\n        return None",
   "new": "    if res is None:\n        if False and _has_nonstrict_mode(concept_text, *includes.values()):\n            raise ValueError(\"the flexible playbook has no contract sha: the concept as written does not parse \"\n                             \"(a value inside Mode or a step can change how the playbook reads)\")\n        return None",
   "why": "a flexible concept that does not parse silently falls back to raw shas"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "            if seg.endswith(\"\\r\") and end < len(text) and text[end] == \"\\n\":\n                seg += \"\\n\"\n                end += 1",
+  "new": "            if False and seg.endswith(\"\\r\") and end < len(text) and text[end] == \"\\n\":\n                seg += \"\\n\"\n                end += 1",
+  "why": "a CRLF missing include leaves its newline behind and shifts every later origin"
  }
 ]
