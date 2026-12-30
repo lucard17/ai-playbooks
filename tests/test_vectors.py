@@ -1,5 +1,6 @@
 """The vectors of tests/vectors/ are run by Python (here) and by the plugin's Go tests (mattermost-plugin/server): the
 expanded text the tool sends is stored byte for byte, and its sha256 is the same in both languages."""
+import hashlib
 import json
 import os
 import unittest
@@ -48,6 +49,61 @@ def fold_of(plan, events, current_sha):
     if f.get("loops"):
         out["loops"] = {key(k): {"iter": v["iter"], "phase": v["phase"]} for k, v in f["loops"].items()}
     return out
+
+
+class ParseModes(unittest.TestCase):
+    """tests/vectors/parse-modes.json: the Mode: line, note and the flexible fingerprints — the Go parser reads the same cases
+    (mattermost-plugin/server/plan_parse_test.go)."""
+
+    def test_vectors(self):
+        from aipb import plan_store
+        with open(os.path.join(ROOT, "tests", "vectors", "parse-modes.json"), encoding="utf-8") as f:
+            vectors = json.load(f)
+        self.assertGreaterEqual(len(vectors), 4)
+        self.assertTrue(any(v["plan"] is None for v in vectors) and any(v["plan"] for v in vectors))
+        for v in vectors:
+            plan, errors = plan_format.parse(v["text"])
+            self.assertEqual(errors, v["errors"], v["name"])
+            if v["plan"] is None:
+                self.assertIsNone(plan, v["name"])
+                continue
+            self.assertEqual(json.loads(json.dumps(plan)), v["plan"], v["name"])
+            mode = plan.get("mode") or "strict"
+            self.assertEqual({str(s["num"]): plan_store.step_fp(s, mode) for s in plan["steps"]}, v["fingerprints"], v["name"])
+        by = {v["name"]: v for v in vectors}
+        self.assertNotIn("mode", by["strict-block"]["plan"])
+        self.assertEqual(by["flexible-plan"]["plan"].get("mode"), "flexible")
+        self.assertEqual(by["flexible-plan"]["plan"]["steps"][0]["note"], "first line of the note\nsecond line with a link https://example.test/run")
+        strict_note = by["strict-block"]["text"].replace("  say:     Drain the old host\n",
+                                                          "  say:     Drain the old host\n  note    a note in a strict playbook\n")
+        p, errors = plan_format.parse(strict_note)
+        self.assertEqual(errors, [])
+        self.assertTrue(any("note is only for a flexible playbook" in x for x in plan_format.check(p, {"builder"}, set(), ["exits 0"], None)))
+
+
+class FlexibleContract(unittest.TestCase):
+    """tests/vectors/flexible-contract.json: the masked text, the contract sha and digest v2 of a sample entry list — the Go
+    digest code reads the same cases (mattermost-plugin/server/digest_test.go)."""
+
+    def test_vectors(self):
+        from aipb import plan_source
+        with open(os.path.join(ROOT, "tests", "vectors", "flexible-contract.json"), encoding="utf-8") as f:
+            vectors = json.load(f)
+        self.assertGreaterEqual(len(vectors), 4)
+        names = {v["name"] for v in vectors}
+        self.assertTrue({"flexible-plan", "flexible-include", "strict-plan", "table-plan"} <= names)
+        for v in vectors:
+            got = plan_source.contract_shas(v["concept"], v["includes"], plan_key=v["key"])
+            self.assertIsNotNone(got, v["name"])
+            masked, contract = got
+            self.assertEqual(masked, v["masked"], v["name"])
+            self.assertEqual(contract, v["contract"], v["name"])
+            entries = []
+            for e in v["entries"]:
+                if "text" in e and e["key"] != "file:scripts/move.sh":
+                    self.assertEqual(hashlib.sha256(e["text"].encode("utf-8")).hexdigest(), e["sha256"], v["name"])
+                entries.append({"key": e["key"], "path": e["path"], "sha256": e.get("contract_sha256", e["sha256"]), "exec": e["exec"]})
+            self.assertEqual(plan_source.digest_of_entries(entries), v["digest"], v["name"])
 
 
 class RunFold(unittest.TestCase):

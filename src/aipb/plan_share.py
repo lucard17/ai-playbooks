@@ -241,7 +241,8 @@ def spec(name: str, state: dict, plan_: dict, page: str, cfg: Optional[dict] = N
     why = plan_md.card_why(cfg, body, links)  # the link lines end it
     if where not in plan_cards.say(why, 300):
         why = body  # the page link is the one that must stay: a file link that crowds it out is left to the post
-    card = plan_cards.fit({"do": do, "why": why, "steps": CARD_STEPS,
+    steps = list(CARD_STEPS) + ([say(cfg, "ask.mode_flexible")] if plan_.get("mode") == "flexible" else [])
+    card = plan_cards.fit({"do": do, "why": why, "steps": steps,
                            "keeps": "anything the playbook does not name still asks; a change of the playbook or of any of its files ends the agreement",
                            "rollback": "a later version of the playbook ends this agreement; the steps stop at any time with the stop verb of aipb",
                            "commands": [state["line"]]})

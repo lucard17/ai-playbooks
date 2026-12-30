@@ -13,6 +13,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import posixpath
 import re
 import time
 from typing import List, Optional, Tuple
@@ -87,10 +88,14 @@ def digests(name: str, text: str) -> Tuple[str, Optional[dict]]:
 
 
 def plan_digest(text: str) -> str:
-    """The digest of a playbook that is only a plan.md."""
+    """The digest of a playbook that is only a plan.md; a flexible one takes its contract sha."""
     from . import plan_source
-    return plan_source.digest_of_entries([{"key": plan_source.PLAN, "path": "plan.md",
-                                           "sha256": hashlib.sha256(plan_source.plan_blob(text)).hexdigest()}])
+    sha = hashlib.sha256(plan_source.plan_blob(text)).hexdigest()
+    if plan_source._is_flexible_text(text):
+        res = plan_source.contract_shas(text, {}, plan_key="plan")
+        if res is not None:
+            sha = res[1]["plan"]
+    return plan_source.digest_of_entries([{"key": plan_source.PLAN, "path": "plan.md", "sha256": sha}])
 
 
 def v1_digest(name: str, text: str) -> str:
@@ -185,10 +190,39 @@ def agreed_copy(name: str, sha: str, files: Optional[dict] = None) -> dict:
     if not isinstance(kept, dict) or not all(isinstance(t, str) for t in kept.values()):
         return {}
     if files:
-        ok = all(isinstance(files.get(k), dict) and plan_format.sha(t) == files[k].get("sha") for k, t in kept.items())
+        shas = _text_shas(kept)
+        ok = shas is not None and all(isinstance(files.get(k), dict) and shas.get(k) == files[k].get("sha") for k, t in kept.items())
     else:
         ok = set(kept) == {"plan.md"} and plan_digest(kept["plan.md"]) == sha
     return kept if ok else {}
+
+
+def _text_shas(kept: dict) -> Optional[dict]:
+    """The sha each kept text stands for in an agreement record: its contract sha when the kept texts make a flexible
+    playbook, else the sha256 of the text; None when a flexible concept cannot be read with its includes."""
+    from . import plan_source
+    concept = kept.get("concept")
+    if concept is None:
+        return {k: plan_format.sha(t) for k, t in kept.items()} if all(isinstance(t, str) for t in kept.values()) else None
+    includes = {}
+    for k, t in kept.items():
+        if k.startswith(plan_source.INCLUDE) and isinstance(t, str):
+            includes[k[len(plan_source.INCLUDE):]] = t
+    res = plan_source.contract_shas(concept, {posixpath.normpath(k): t for k, t in includes.items()}, plan_key="concept")
+    if res is None:
+        return None
+    _, shas = res
+    out = {"concept": shas["concept"]}
+    for k in kept:
+        if k == "concept":
+            continue
+        if k.startswith(plan_source.INCLUDE):
+            norm = posixpath.normpath(k[len(plan_source.INCLUDE):])
+            if "include:" + norm in shas:
+                out[k] = shas["include:" + norm]
+        else:
+            out[k] = plan_format.sha(kept[k]) if isinstance(kept[k], str) else None
+    return out
 
 
 def journal(name: str) -> List[dict]:
@@ -205,10 +239,12 @@ def journal(name: str) -> List[dict]:
     return out
 
 
-def step_fp(step: dict) -> str:
+def step_fp(step: dict, mode: str = "strict") -> str:
     """The fingerprint of one step's content — what a mark carries across an edit of the rest of the plan. The line `say` is for
-    the person: fixing a typo in it does not reset the marks of a step."""
-    return plan_format.sha(json.dumps({k: v for k, v in step.items() if k != "say"}, sort_keys=True, ensure_ascii=False))
+    the person: fixing a typo in it does not reset the marks of a step. In a flexible playbook the `note` and the step's line
+    number are left out too (design.md, D4)."""
+    skip = ("say", "note", "line") if mode == "flexible" else ("say",)
+    return plan_format.sha(json.dumps({k: v for k, v in step.items() if k not in skip}, sort_keys=True, ensure_ascii=False))
 
 
 def agreements(recs: List[dict], parts: dict) -> Tuple[Optional[dict], Optional[dict], List[str]]:
@@ -294,7 +330,8 @@ def fold(plan: dict, recs: List[dict], current_sha: str, parts: Optional[dict] =
     whose text the edit did not touch counts too — by the step's fingerprint (``sfp``). A plan with loops also holds
     "loops": {condition: {"iter", "phase"}}."""
     steps = {s["num"]: s for s in plan["steps"]}
-    fps = {n: step_fp(s) for n, s in steps.items()}
+    mode = plan.get("mode") or "strict"
+    fps = {n: step_fp(s, mode) for n, s in steps.items()}
     # a recovery step is off until a failure sends there (`else run <id>`)
     marks = {n: "off" if s.get("kind") == "recovery" else "wait" for n, s in steps.items()}
     decided = {}

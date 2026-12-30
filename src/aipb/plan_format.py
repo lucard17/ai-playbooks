@@ -33,6 +33,7 @@ def seconds(text: str) -> Optional[int]:
 # `Go:` and `Lock:` headers and the step keys `not-before:` / `not-after:` (change playbook-plugin-run): text of the plan, so agreed
 # and in the digest. A local run ignores `Go:` and `Lock:`; the plugin reads them.
 GO_VALUES = ("approvers", "none")
+MODE_VALUES = ("strict", "flexible")
 # `Night: go` — the plan allows its go to be asked at night (outside the quiet hours of the plugin); the one value `check` accepts
 NIGHT_VALUES = ("go",)
 LOCK_NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
@@ -112,6 +113,8 @@ def go_of(plan: dict) -> str:
 
 def header_problems(plan: dict) -> List[str]:
     out: List[str] = []
+    if "mode" in plan and plan["mode"] not in MODE_VALUES:
+        out.append("Mode: %r — use strict or flexible" % plan["mode"])
     if "go" in plan and plan["go"] not in GO_VALUES:
         out.append("Go: %r — use approvers or none" % plan["go"])
     if "night" in plan and plan["night"] not in NIGHT_VALUES:
@@ -185,6 +188,7 @@ def parse(text: str) -> Tuple[Optional[dict], List[str]]:
     tags_seen = False
     title_forms = set()
     modes: Dict[str, str] = {}
+    mode_lines = [m.group(1) for l in lines for m in [re.match(r"^Mode:\s*(.*?)\s*$", l)] if m]
     for l in lines:
         m = re.match(r"^Approvers:\s*(.+?)\s*$", l)
         if m and not approvers:
@@ -240,6 +244,14 @@ def parse(text: str) -> Tuple[Optional[dict], List[str]]:
     if len(title_forms) > 1 or len(plan_blocks.fence_names(text or "")) > 1:
         return None, errors
     if plan_blocks.has_block(text or ""):
+        mode = ""
+        if len(mode_lines) > 1:
+            errors.append("Mode: given twice")
+        elif len(mode_lines) == 1:
+            if mode_lines[0] == "flexible":
+                mode = "flexible"
+            elif mode_lines[0] != "strict":
+                errors.append("Mode: %r — use strict or flexible" % mode_lines[0])
         body, berr = plan_blocks.parse_steps(text)
         errors += berr
         if errors:
@@ -247,6 +259,8 @@ def parse(text: str) -> Tuple[Optional[dict], List[str]]:
         plan = {"title": title, "goal": goal, "curator": curator, "approvers": approvers, "tags": tags, "modes": modes,
                 "format": "blocks", "steps": body["steps"], "noreturn": body["noreturn"],
                 "proposal": plan_blocks.proposal_problems(text)}
+        if mode:
+            plan["mode"] = mode
         for k, v in (("go", go), ("lock", lock), ("night", night), ("go_within", go_within), ("agree_within", agree_within)):
             if v:
                 plan[k] = v  # absent when the header is: the Go parser's vectors of older plans stay as they were
@@ -256,6 +270,8 @@ def parse(text: str) -> Tuple[Optional[dict], List[str]]:
         if channel:
             plan["channel"] = channel  # absent when the plan names none, like "bare"
         return plan, []
+    if mode_lines:
+        errors.append("Mode: is for a playbook written as blocks")
     head = None
     for i, l in enumerate(lines):
         cells = _cells(l) if re.strip(l).startswith("|") else []
@@ -445,6 +461,8 @@ def check(plan: dict, known: Iterable[str], people: Iterable[str], words: Iterab
     if plan.get("format") != "blocks":  # the Step cell is the line of the card: the rule of the card of a step, not a copy of it
         from . import plan_cards
         for s in plan["steps"]:
+            if "note" in s:
+                out.append("step %s: note is only for a block playbook — a table playbook has no note" % s["num"])
             out += plan_cards.cell_problems(s)
     if plan.get("format") == "blocks":
         from . import plan_blocks

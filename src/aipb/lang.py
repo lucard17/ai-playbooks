@@ -73,6 +73,9 @@ T = {
     "md.link": {"en": "%s at commit %s:", "ru": "%s в коммите %s:"},
     "ask.card_steps": {"en": "The steps, who does each, and the values are in the post above — read it before you press.",
                        "ru": "Шаги, кто что делает, и значения — в сообщении выше: прочитайте его, прежде чем нажимать."},
+    "ask.mode_flexible": {
+        "en": "Mode: flexible — explanations (say, note) and the choice of a step's variant may change without a new agreement; the object, the operations and the criteria are agreed as written.",
+        "ru": "Режим: гибкий — пояснения (say, note) и выбор варианта шага могут измениться без нового согласия; объект, операции и критерии согласованы как написано."},
     # --- the agreement card (ask) ---
     "ask.do": {"en": "agree to playbook %s @%s: %s", "ru": "Согласовать playbook %s @%s: %s"},
     "ask.step": {"en": "%s %s — %s", "ru": "%s %s — за %s"},

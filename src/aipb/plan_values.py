@@ -211,14 +211,16 @@ def started(name: str, st: dict, plan: dict, new: dict, recs: List[dict]) -> Lis
         if old is None:
             return []
         marks = plan_store.fold(old, recs, (st.get("agreed") or {}).get("sha"))["marks"]
-    fps = {s["num"]: plan_store.step_fp(s) for s in new["steps"]}
+    nmode, omode = new.get("mode") or "strict", old.get("mode") or "strict"
+    fps = {s["num"]: plan_store.step_fp(s, nmode) for s in new["steps"]}
     return [s["num"] for s in old["steps"] if marks.get(s["num"]) in ("run", "rollback")
-            and fps.get(s["num"]) != plan_store.step_fp(s)]
+            and fps.get(s["num"]) != plan_store.step_fp(s, omode)]
 
 
 def changed_steps(old: dict, new: dict) -> List[int]:
-    fps = {s["num"]: plan_store.step_fp(s) for s in old["steps"]}
-    now = {s["num"]: plan_store.step_fp(s) for s in new["steps"]}
+    omode, nmode = old.get("mode") or "strict", new.get("mode") or "strict"
+    fps = {s["num"]: plan_store.step_fp(s, omode) for s in old["steps"]}
+    now = {s["num"]: plan_store.step_fp(s, nmode) for s in new["steps"]}
     order = [s["num"] for s in old["steps"]] + [n for n in now if n not in fps]
     return [n for n in order if fps.get(n) != now.get(n)]
 

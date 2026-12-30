@@ -1,0 +1,319 @@
+[
+ {
+  "name": "strict-block",
+  "text": "# Playbook: strict move\nGoal: the app moves\nActors: builder=auto\n\n```playbook\nstep 0100-drain\n  who:     builder\n  say:     Drain the old host\n  do      stop the app on host-a\n  ensure  0 requests in 5m\n  else    stop\n```\n",
+  "errors": [],
+  "plan": {
+   "title": "strict move",
+   "goal": "the app moves",
+   "curator": "",
+   "approvers": [],
+   "tags": [],
+   "modes": {
+    "builder": "auto"
+   },
+   "format": "blocks",
+   "steps": [
+    {
+     "num": "0100-drain",
+     "who": "builder",
+     "within": "",
+     "branch": null,
+     "line": 6,
+     "group": "",
+     "say": "Drain the old host",
+     "what": "0100-drain: stop the app on host-a",
+     "done": "0 requests in 5m",
+     "kind": "step",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "stop the app on host-a",
+     "after": []
+    }
+   ],
+   "noreturn": [],
+   "proposal": [
+    "no '## Proposal' section (Why, What changes, What does not change, Risks, Rollback)"
+   ]
+  },
+  "fingerprints": {
+   "0100-drain": "e09eb1ce6d8a7fce422fb035648bd474d912d35f641b97a13521c86d0c57f48a"
+  }
+ },
+ {
+  "name": "flexible-plan",
+  "text": "# Playbook: flexible move\nGoal: the app moves\nMode: flexible\nActors: builder=auto\nCurator: builder\n\n```playbook\nstep 0100-check\n  who:     builder\n  say:     Check the host\n  note    first line of the note\n    second line with a link https://example.test/run\n  do      check the host\n  ensure  `check` exits 0\n  else    stop\n\nif 0200-gate: `gate` exits 0\n  who:     builder\n  say:     Decide whether to go on\n  note    one-line note on the condition\n  then\n    step 0210-yes\n      who:     builder\n      say:     Go on\n      do      go on\n      ensure  `gate` exits 0\n      else    stop\n  otherwise\n    step 0220-no\n      who:     builder\n      say:     Stop here\n      note    note after say\n      do      stop here\n      ensure  `gate` exits 0\n      else    stop\n\ndo 0300-loop: `more` exits 0\n  max:     2\n  say:     Repeat the pass\n  body\n    step 0310-pass\n      who:     builder\n      say:     Do a pass\n      do      do a pass\n      ensure  `pass` exits 0\n      else    stop\n  else    stop\n\nstep 0400-switch\n  who:     builder\n  note    before the say block is fine\n  say:     Switch over\n  after:   0100-check\n  do      switch over\n  ensure  `switch` exits 0\n  else    run 0500-back\n\nrecovery 0500-back\n  who:     builder\n  say:     Switch back\n  note    rollback note\n    second rollback line\n  do      switch back\n  ensure  `back` exits 0\n```\n",
+  "errors": [],
+  "plan": {
+   "title": "flexible move",
+   "goal": "the app moves",
+   "curator": "builder",
+   "approvers": [],
+   "tags": [],
+   "modes": {
+    "builder": "auto"
+   },
+   "format": "blocks",
+   "steps": [
+    {
+     "num": "0100-check",
+     "who": "builder",
+     "within": "",
+     "branch": null,
+     "line": 8,
+     "group": "",
+     "say": "Check the host",
+     "note": "first line of the note\nsecond line with a link https://example.test/run",
+     "what": "0100-check: check the host",
+     "done": "`check` exits 0",
+     "kind": "step",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "check the host",
+     "after": []
+    },
+    {
+     "num": "0200-gate",
+     "who": "builder",
+     "within": "",
+     "branch": null,
+     "line": 17,
+     "group": "",
+     "say": "Decide whether to go on",
+     "note": "one-line note on the condition",
+     "what": "if 0200-gate: `gate` exits 0",
+     "done": "`gate` exits 0",
+     "kind": "if",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "",
+     "after": []
+    },
+    {
+     "num": "0210-yes",
+     "who": "builder",
+     "within": "",
+     "branch": [
+      "0200-gate",
+      "then"
+     ],
+     "line": 22,
+     "group": "",
+     "say": "Go on",
+     "what": "0210-yes: go on",
+     "done": "`gate` exits 0",
+     "kind": "step",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "go on",
+     "after": [
+      "0200-gate"
+     ]
+    },
+    {
+     "num": "0220-no",
+     "who": "builder",
+     "within": "",
+     "branch": [
+      "0200-gate",
+      "otherwise"
+     ],
+     "line": 29,
+     "group": "",
+     "say": "Stop here",
+     "note": "note after say",
+     "what": "0220-no: stop here",
+     "done": "`gate` exits 0",
+     "kind": "step",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "stop here",
+     "after": [
+      "0200-gate"
+     ]
+    },
+    {
+     "num": "0300-loop",
+     "who": "",
+     "within": "",
+     "branch": null,
+     "line": 37,
+     "group": "",
+     "say": "Repeat the pass",
+     "what": "do 0300-loop: `more` exits 0",
+     "done": "`more` exits 0",
+     "kind": "while",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "",
+     "loop": {
+      "mode": "do",
+      "max": 2,
+      "body": [
+       "0310-pass"
+      ]
+     },
+     "after": []
+    },
+    {
+     "num": "0310-pass",
+     "who": "builder",
+     "within": "",
+     "branch": null,
+     "line": 41,
+     "group": "",
+     "loop": "0300-loop",
+     "say": "Do a pass",
+     "what": "0310-pass: do a pass",
+     "done": "`pass` exits 0",
+     "kind": "step",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "do a pass",
+     "after": []
+    },
+    {
+     "num": "0400-switch",
+     "who": "builder",
+     "within": "",
+     "branch": null,
+     "line": 49,
+     "group": "",
+     "say": "Switch over",
+     "note": "before the say block is fine",
+     "what": "0400-switch: switch over",
+     "done": "`switch` exits 0",
+     "kind": "step",
+     "if_not": {
+      "kind": "run",
+      "n": 0,
+      "text": "",
+      "run": "0500-back"
+     },
+     "confirm": "",
+     "require": "",
+     "do": "switch over",
+     "after": [
+      "0100-check"
+     ]
+    },
+    {
+     "num": "0500-back",
+     "who": "builder",
+     "within": "",
+     "branch": null,
+     "line": 58,
+     "group": "",
+     "say": "Switch back",
+     "note": "rollback note\nsecond rollback line",
+     "what": "0500-back: switch back",
+     "done": "`back` exits 0",
+     "kind": "recovery",
+     "if_not": {
+      "kind": "",
+      "n": 0,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "switch back",
+     "after": []
+    }
+   ],
+   "noreturn": [],
+   "proposal": [
+    "no '## Proposal' section (Why, What changes, What does not change, Risks, Rollback)"
+   ],
+   "mode": "flexible"
+  },
+  "fingerprints": {
+   "0100-check": "03810a2e9e3e807331c948377cb63d84335992b8608b9e8ca6f3441eb7766277",
+   "0200-gate": "5b2a829c291b4a0cb8fd9e62966b375331af6a4fb203b2dc316cd2c33f1db9d7",
+   "0210-yes": "1a1f095155bde59b7491f7983b7a228abe5bf44358aa1136b0c8fe723200fca2",
+   "0220-no": "fb1b5d2aab389e9521410d863ee6334a27585d331b9f24bc56b98c358d28e59c",
+   "0300-loop": "cf2744b498811f964f97ccb540cf6a1875f423398a37d7498ecc53cd98ec991a",
+   "0310-pass": "011fd420bd5c20c08fbece5e2e86d816236e396f011adc54183f2c1c4f935a87",
+   "0400-switch": "487bf30b14d688dfea1a17ba0eeb4c842f0e710fdba19863339a2967e751a2dc",
+   "0500-back": "a14f66ae3c2e153c3a166bf0a8a3b5e39a6d0803075ace8a746fb4c0dcb354a4"
+  }
+ },
+ {
+  "name": "bad-mode",
+  "text": "# Playbook: flexible move\nGoal: the app moves\nMode: fast\nActors: builder=auto\nCurator: builder\n\n```playbook\nstep 0100-check\n  who:     builder\n  say:     Check the host\n  note    first line of the note\n    second line with a link https://example.test/run\n  do      check the host\n  ensure  `check` exits 0\n  else    stop\n\nif 0200-gate: `gate` exits 0\n  who:     builder\n  say:     Decide whether to go on\n  note    one-line note on the condition\n  then\n    step 0210-yes\n      who:     builder\n      say:     Go on\n      do      go on\n      ensure  `gate` exits 0\n      else    stop\n  otherwise\n    step 0220-no\n      who:     builder\n      say:     Stop here\n      note    note after say\n      do      stop here\n      ensure  `gate` exits 0\n      else    stop\n\ndo 0300-loop: `more` exits 0\n  max:     2\n  say:     Repeat the pass\n  body\n    step 0310-pass\n      who:     builder\n      say:     Do a pass\n      do      do a pass\n      ensure  `pass` exits 0\n      else    stop\n  else    stop\n\nstep 0400-switch\n  who:     builder\n  note    before the say block is fine\n  say:     Switch over\n  after:   0100-check\n  do      switch over\n  ensure  `switch` exits 0\n  else    run 0500-back\n\nrecovery 0500-back\n  who:     builder\n  say:     Switch back\n  note    rollback note\n    second rollback line\n  do      switch back\n  ensure  `back` exits 0\n```\n",
+  "errors": [
+   "Mode: 'fast' — use strict or flexible"
+  ],
+  "plan": null,
+  "fingerprints": {}
+ },
+ {
+  "name": "mode-twice",
+  "text": "# Playbook: flexible move\nGoal: the app moves\nMode: flexible\nMode: strict\nActors: builder=auto\nCurator: builder\n\n```playbook\nstep 0100-check\n  who:     builder\n  say:     Check the host\n  note    first line of the note\n    second line with a link https://example.test/run\n  do      check the host\n  ensure  `check` exits 0\n  else    stop\n\nif 0200-gate: `gate` exits 0\n  who:     builder\n  say:     Decide whether to go on\n  note    one-line note on the condition\n  then\n    step 0210-yes\n      who:     builder\n      say:     Go on\n      do      go on\n      ensure  `gate` exits 0\n      else    stop\n  otherwise\n    step 0220-no\n      who:     builder\n      say:     Stop here\n      note    note after say\n      do      stop here\n      ensure  `gate` exits 0\n      else    stop\n\ndo 0300-loop: `more` exits 0\n  max:     2\n  say:     Repeat the pass\n  body\n    step 0310-pass\n      who:     builder\n      say:     Do a pass\n      do      do a pass\n      ensure  `pass` exits 0\n      else    stop\n  else    stop\n\nstep 0400-switch\n  who:     builder\n  note    before the say block is fine\n  say:     Switch over\n  after:   0100-check\n  do      switch over\n  ensure  `switch` exits 0\n  else    run 0500-back\n\nrecovery 0500-back\n  who:     builder\n  say:     Switch back\n  note    rollback note\n    second rollback line\n  do      switch back\n  ensure  `back` exits 0\n```\n",
+  "errors": [
+   "Mode: given twice"
+  ],
+  "plan": null,
+  "fingerprints": {}
+ },
+ {
+  "name": "mode-in-table",
+  "text": "# Playbook: t\nGoal: g\nMode: flexible\n\n| # | Step | Who | After | Done when | If not |\n|---|---|---|---|---|---|\n| 1 | a | builder | | 1 | stop |\n",
+  "errors": [
+   "Mode: is for a playbook written as blocks"
+  ],
+  "plan": null,
+  "fingerprints": {}
+ },
+ {
+  "name": "note-twice",
+  "text": "# Playbook: flexible move\nGoal: the app moves\nMode: flexible\nActors: builder=auto\nCurator: builder\n\n```playbook\nstep 0100-check\n  who:     builder\n  say:     Check the host\n  note    first line of the note\n    second line with a link https://example.test/run\n  do      check the host\n  ensure  `check` exits 0\n  else    stop\n\nif 0200-gate: `gate` exits 0\n  who:     builder\n  say:     Decide whether to go on\n  note    one-line note on the condition\n  note    twice\n  then\n    step 0210-yes\n      who:     builder\n      say:     Go on\n      do      go on\n      ensure  `gate` exits 0\n      else    stop\n  otherwise\n    step 0220-no\n      who:     builder\n      say:     Stop here\n      note    note after say\n      do      stop here\n      ensure  `gate` exits 0\n      else    stop\n\ndo 0300-loop: `more` exits 0\n  max:     2\n  say:     Repeat the pass\n  body\n    step 0310-pass\n      who:     builder\n      say:     Do a pass\n      do      do a pass\n      ensure  `pass` exits 0\n      else    stop\n  else    stop\n\nstep 0400-switch\n  who:     builder\n  note    before the say block is fine\n  say:     Switch over\n  after:   0100-check\n  do      switch over\n  ensure  `switch` exits 0\n  else    run 0500-back\n\nrecovery 0500-back\n  who:     builder\n  say:     Switch back\n  note    rollback note\n    second rollback line\n  do      switch back\n  ensure  `back` exits 0\n```\n",
+  "errors": [
+   "line 21: note given twice"
+  ],
+  "plan": null,
+  "fingerprints": {}
+ }
+]
