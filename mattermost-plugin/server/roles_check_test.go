@@ -1,0 +1,122 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/url"
+	"strings"
+	"testing"
+)
+
+// D89: a bot asks the plugin whether the authority check of a playbook would accept a list of role names, because a machine's
+// ai-most may not know a role whose bot is on the chat server.
+
+type roleCheckAnswer struct {
+	Playbook string `json:"playbook"`
+	Roles    []struct {
+		Name   string `json:"name"`
+		Known  bool   `json:"known"`
+		Reason string `json:"reason"`
+	} `json:"roles"`
+}
+
+func roleCheck(t *testing.T, e *trigEnv, name, user, names string) (*roleCheckAnswer, int, string) {
+	t.Helper()
+	path := "/api/v1/playbooks/" + name + "/roles"
+	if names != "" {
+		path += "?names=" + names
+	}
+	w := e.do("GET", path, user, nil)
+	var out roleCheckAnswer
+	if w.Code == http.StatusOK {
+		if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+			t.Fatalf("not JSON: %s", w.Body.String())
+		}
+	}
+	return &out, w.Code, w.Body.String()
+}
+
+func TestTheRoleCheckRouteSaysWhetherTheAuthorityCheckAcceptsEachName(t *testing.T) {
+	e := newTrigEnv(t)
+	e.shareConcept("", "")
+	// the bot of the role builder belongs to alice (the owner of roll); bob-builder is a bot of another owner
+	e.srv.users["id-l17-builder"] = "l17-builder"
+	botOwners["id-l17-builder"] = "alice"
+	e.srv.bots = append(e.srv.bots, "l17-builder")
+	t.Cleanup(func() { delete(botOwners, "id-l17-builder") })
+
+	got, code, body := roleCheck(t, e, "roll", "bot-alice", "builder,ghost,carol,bob-builder,alice-builder")
+	if code != http.StatusOK {
+		t.Fatalf("the check of the owner's bot: %d %s", code, body)
+	}
+	if got.Playbook != "roll" || len(got.Roles) != 5 {
+		t.Fatalf("the answer names the playbook and each name in order: %s", body)
+	}
+	want := []struct {
+		name, reason string
+		known        bool
+	}{
+		{"builder", "", true},               // the bot of the role builder, of the playbook's owner
+		{"ghost", "no such account", false}, // no account at all
+		{"carol", "a person", false},        // a person account
+		{"bob-builder", "a bot of another owner", false},
+		{"alice-builder", "", true}, // the owner's bot of exactly that login
+	}
+	for i, w := range want {
+		r := got.Roles[i]
+		if r.Name != w.name || r.Known != w.known || r.Reason != w.reason {
+			t.Fatalf("name %q: got %+v, want known %v reason %q", w.name, r, w.known, w.reason)
+		}
+	}
+
+	// the same access rule as the other bot reads of a playbook: a person and a stranger learn nothing
+	for _, user := range []string{"alice", "carol", "bot-bob", "nobody"} {
+		_, code, body := roleCheck(t, e, "roll", user, "builder")
+		if code != http.StatusForbidden || strings.Contains(body, "builder") || strings.Contains(body, "roles") {
+			t.Fatalf("%s asks about roll: %d %s", user, code, body)
+		}
+	}
+	// a new playbook is resolved against the calling bot's owner
+	got, code, body = roleCheck(t, e, "fresh", "bot-alice", "builder")
+	if code != http.StatusOK || len(got.Roles) != 1 || !got.Roles[0].Known {
+		t.Fatalf("a new playbook of alice's bot: %d %s", code, body)
+	}
+	got, code, body = roleCheck(t, e, "fresh", "bot-bob", "builder")
+	if code != http.StatusOK || len(got.Roles) != 1 || got.Roles[0].Known || got.Roles[0].Reason != "no such account" {
+		t.Fatalf("a new playbook of bob's bot has no builder of its own: %d %s", code, body)
+	}
+	// the bot of the owner may ask for its other bot too
+	got, code, body = roleCheck(t, e, "roll", "bot-alice2", "builder")
+	if code != http.StatusOK || !got.Roles[0].Known {
+		t.Fatalf("the owner's other bot: %d %s", code, body)
+	}
+}
+
+func TestTheRoleCheckRouteRefusesABadListAndABadName(t *testing.T) {
+	e := newTrigEnv(t)
+	e.shareConcept("", "")
+	if _, code, body := roleCheck(t, e, "bad_name", "bot-alice", "builder"); code != http.StatusBadRequest {
+		t.Fatalf("a bad playbook name: %d %s", code, body)
+	}
+	if _, code, body := roleCheck(t, e, "roll", "bot-alice", ""); code != http.StatusBadRequest {
+		t.Fatalf("no names: %d %s", code, body)
+	}
+	many := make([]string, 51)
+	for i := range many {
+		many[i] = fmt.Sprintf("role%d", i)
+	}
+	if _, code, body := roleCheck(t, e, "roll", "bot-alice", strings.Join(many, ",")); code != http.StatusBadRequest {
+		t.Fatalf("more than 50 names: %d %s", code, body)
+	}
+	if _, code, body := roleCheck(t, e, "roll", "bot-alice", "builder,,"); code != http.StatusBadRequest {
+		t.Fatalf("an empty name: %d %s", code, body)
+	}
+	if _, code, body := roleCheck(t, e, "roll", "bot-alice", strings.Repeat("a", 65)); code != http.StatusBadRequest {
+		t.Fatalf("a name too long: %d %s", code, body)
+	}
+	// a name with a space (or another forbidden character) is not a role name
+	if _, code, body := roleCheck(t, e, "roll", "bot-alice", url.QueryEscape("a b")); code != http.StatusBadRequest {
+		t.Fatalf("a name with a space: %d %s", code, body)
+	}
+}
