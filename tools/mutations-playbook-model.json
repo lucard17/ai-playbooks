@@ -127,8 +127,8 @@
  },
  {
   "file": "src/aipb/plan_store.py",
-  "old": "    if normalized is not None:\n        res = plan_source.contract_shas(normalized, {}, plan_key=\"plan\")\n        if res is not None:\n            sha = res[1][\"plan\"]",
-  "new": "    if False:\n        res = plan_source.contract_shas(normalized, {}, plan_key=\"plan\")",
+  "old": "    if normalized is not None:\n        res = plan_source.contract_shas(normalized, {}, plan_key=\"plan\")\n        if res is not None:\n            sha = res[1][\"plan\"]\n        elif plan_source._has_nonstrict_mode(normalized):\n            raise ValueError(\"the flexible playbook has no contract sha: plan.md as written does not parse\")",
+  "new": "    if normalized is not None:\n        res = plan_source.contract_shas(normalized, {}, plan_key=\"plan\")\n        if False:\n            sha = res[1][\"plan\"]\n        elif plan_source._has_nonstrict_mode(normalized):\n            raise ValueError(\"the flexible playbook has no contract sha: plan.md as written does not parse\")",
   "why": "a lone plan.md is digested by its raw text"
  },
  {
@@ -580,5 +580,17 @@
   "old": "        if len(mode_lines) > 1:\n            errors.append(\"Mode: given twice\")",
   "new": "        if False:\n            errors.append(\"Mode: given twice\")",
   "why": "a repeated Mode line is accepted"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "        elif plan_source._has_nonstrict_mode(normalized):\n            raise ValueError(\"the flexible playbook has no contract sha: plan.md as written does not parse\")",
+  "new": "        elif False and plan_source._has_nonstrict_mode(normalized):\n            raise ValueError(\"the flexible playbook has no contract sha: plan.md as written does not parse\")",
+  "why": "a flexible plan.md that does not parse silently falls back to its raw sha"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "        rec = dict(files)\n        if \"plan.md\" in kept and \"plan\" in files:\n            rec[\"plan.md\"] = files[\"plan\"]",
+  "new": "        rec = dict(files)\n        if False and \"plan.md\" in kept and \"plan\" in files:\n            rec[\"plan.md\"] = files[\"plan\"]",
+  "why": "the agreed copy of a shared plan.md never matches the server's plan entry"
  }
 ]

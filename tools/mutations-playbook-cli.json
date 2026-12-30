@@ -322,5 +322,11 @@
   "old": "    src = {\"concept\": os.path.abspath(concept)}\n    if values:\n        src[\"values\"] = os.path.abspath(values)  # before the folder walk, so the values file is not also a concept-file\n    src = plan_source.with_includes(src)",
   "new": "    src = plan_source.with_includes({\"concept\": os.path.abspath(concept)})\n    if values:\n        src[\"values\"] = os.path.abspath(values)",
   "why": "a values file in the concept folder is counted twice"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    try:\n        shas = plan_source.files(src)\n    except ValueError as e:\n        return _fail(str(e))\n    digest = plan_source.digest(src, shas)\n    return _contract_out(digest, plan.get(\"mode\") or \"strict\", digest, as_json)",
+  "new": "    try:\n        shas = plan_source.files(src)\n    except ValueError as e:\n        return 0\n    digest = plan_source.digest(src, shas)\n    return _contract_out(digest, plan.get(\"mode\") or \"strict\", digest, as_json)",
+  "why": "the contract command hides a flexible concept that has no contract sha"
  }
 ]

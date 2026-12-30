@@ -331,8 +331,8 @@
  },
  {
   "file": "mattermost-plugin/server/store.go",
-  "old": "\t\tif a := &m.agreed[v.Playbook][i]; a.EndedAt == 0 && (derr != nil || !flexible || a.Digest != digest) {",
-  "new": "\t\tif a := &m.agreed[v.Playbook][i]; a.EndedAt == -1 && (derr != nil || !flexible || a.Digest != digest) {",
+  "old": "\t\tif a := &m.agreed[v.Playbook][i]; a.EndedAt == 0 && (!flexible || a.Digest != digest) {",
+  "new": "\t\tif a := &m.agreed[v.Playbook][i]; a.EndedAt == -1 && (!flexible || a.Digest != digest) {",
   "why": "a new version does not end the agreement of the earlier one"
  },
  {
@@ -8067,8 +8067,8 @@
  },
  {
   "file": "mattermost-plugin/server/store.go",
-  "old": "\t\tif a := &m.agreed[v.Playbook][i]; a.EndedAt == 0 && (derr != nil || !flexible || a.Digest != digest) {",
-  "new": "\t\tif a := &m.agreed[v.Playbook][i]; a.EndedAt == 0 && (derr != nil || !flexible || digest != \"\" || a.Digest != digest) {",
+  "old": "\t\tif a := &m.agreed[v.Playbook][i]; a.EndedAt == 0 && (!flexible || a.Digest != digest) {",
+  "new": "\t\tif a := &m.agreed[v.Playbook][i]; a.EndedAt == 0 && (true || !flexible || a.Digest != digest) {",
   "why": "an allowed edit ends the agreement"
  },
  {
@@ -8112,5 +8112,47 @@
   "old": "\t\tif !flexible {\n\t\t\treturn fmt.Sprintf(\"%sstep %s: note is only for a flexible playbook — add Mode: flexible to the playbook\", line, StepNum(s))\n\t\t}",
   "new": "\t\tif false && !flexible {\n\t\t\treturn fmt.Sprintf(\"%sstep %s: note is only for a flexible playbook — add Mode: flexible to the playbook\", line, StepNum(s))\n\t\t}",
   "why": "a note is accepted in a strict playbook on the server"
+ },
+ {
+  "file": "mattermost-plugin/server/digest.go",
+  "old": "\t\t\tif !endsWithLineEnd(concept[ix[0]:end]) {\n\t\t\t\tend = extendLineEnd(concept, end)\n\t\t\t}",
+  "new": "\t\t\tif false && !endsWithLineEnd(concept[ix[0]:end]) {\n\t\t\t\tend = extendLineEnd(concept, end)\n\t\t\t}",
+  "why": "a missing include loses its line ending and shifts every later origin"
+ },
+ {
+  "file": "mattermost-plugin/server/digest.go",
+  "old": "\tif badMode {\n\t\treturn nil, nil, true, false\n\t}",
+  "new": "\tif false && badMode {\n\t\treturn nil, nil, true, false\n\t}",
+  "why": "a raw Mode placeholder is read as a strict playbook and gets a raw digest"
+ },
+ {
+  "file": "mattermost-plugin/server/api.go",
+  "old": "\t}); derr != nil {\n\t\tfail(w, http.StatusBadRequest, \"the server refuses the playbook: \"+derr.Error())\n\t\treturn\n\t}",
+  "new": "\t}); false && derr != nil {\n\t\tfail(w, http.StatusBadRequest, \"the server refuses the playbook: \"+derr.Error())\n\t\treturn\n\t}",
+  "why": "publish does not refuse a playbook whose stored files have no digest"
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "\tif derr != nil {\n\t\treturn 0, false, derr // no version without a digest (a flexible text that cannot be masked is refused)\n\t}",
+  "new": "\tif false && derr != nil {\n\t\treturn 0, false, derr // no version without a digest (a flexible text that cannot be masked is refused)\n\t}",
+  "why": "the memory store keeps a version without a digest"
+ },
+ {
+  "file": "mattermost-plugin/server/gitstore.go",
+  "old": "\t\tdigest, flexible, derr := digestAndFlexibleOfVersion(v, blobOf) // an allowed edit of a flexible playbook keeps the agreement (D5)\n\t\tif derr != nil {\n\t\t\treturn res, fmt.Errorf(\"the playbook %s cannot be imported: %w\", name, derr)\n\t\t}",
+  "new": "\t\tdigest, flexible, derr := digestAndFlexibleOfVersion(v, blobOf) // an allowed edit of a flexible playbook keeps the agreement (D5)\n\t\tif false && derr != nil {\n\t\t\treturn res, fmt.Errorf(\"the playbook %s cannot be imported: %w\", name, derr)\n\t\t}",
+  "why": "the memory git import keeps a version without a digest"
+ },
+ {
+  "file": "mattermost-plugin/server/gitplaybooks.go",
+  "old": "\tif bad := noteProblems(plan); bad != \"\" {\n\t\treturn Version{}, nil, \"the server refuses the playbook: \" + bad, nil\n\t}",
+  "new": "\tif false && bad != \"\" {\n\t\treturn Version{}, nil, \"the server refuses the playbook: \" + bad, nil\n\t}",
+  "why": "a git import takes a strict playbook with a note or an invisible character in a note"
+ },
+ {
+  "file": "mattermost-plugin/server/gitagree.go",
+  "old": "\t\tplan, perrs := ParsePlan(v.Text)\n\t\tif plan == nil || len(perrs) > 0 || noteProblems(plan) != \"\" {\n\t\t\treturn nil\n\t\t}",
+  "new": "\t\tplan, perrs := ParsePlan(v.Text)\n\t\tif plan == nil || len(perrs) > 0 {\n\t\t\treturn nil\n\t\t}",
+  "why": "a git agreement press takes a strict playbook with a note or an invisible character in a note"
  }
 ]
