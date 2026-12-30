@@ -513,6 +513,18 @@ class BindThread(PlanWorld):
         self.assertEqual(plan_handover.thread_of("delivery"), ROOT)
         self.assertEqual(len(self.threads()), before)
 
+    def test_a_single_dash_token_is_a_malformed_id_not_a_flag(self):
+        from aipb import plan_handover
+        self.agree()
+        self.assertEqual(pb("thread", "delivery", ROOT)[0], 0)
+        before = len(self.threads())
+        for args in (("delivery", "-short"), ("delivery", "-short", "--move"), ("delivery", "--move", "-short")):
+            rc, _, err = pb("thread", *args)
+            self.assertEqual(rc, 1, args)
+            self.assertIn("not a thread id", err)
+        self.assertEqual(plan_handover.thread_of("delivery"), ROOT)
+        self.assertEqual(len(self.threads()), before)
+
     def test_move_without_a_root_is_a_usage_error(self):
         from aipb import plan_handover
         self.agree()

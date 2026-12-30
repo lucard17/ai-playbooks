@@ -1337,7 +1337,7 @@ def _main(argv: list, cfg: dict) -> int:
     if cmd == "thread":  # `--move` may stand before, between or after the two positionals
         move = "--move" in rest
         rest = [a for a in rest if a != "--move"]
-        if any(a.startswith("-") for a in rest):
+        if any(a.startswith("--") for a in rest):
             raise _Usage("unknown flag for thread: aipb playbook thread <name> <root> [--move]")
     if cmd in ("adopt", "thread") and rest and not plan_store.valid(rest[0]):  # a name that is no playbook's makes no folder, no traceback
         print("aipb playbook %s: %r is no playbook name (a-z, 0-9, '-')" % (cmd, rest[0]), file=sys.stderr)
