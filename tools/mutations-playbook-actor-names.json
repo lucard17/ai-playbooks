@@ -49,8 +49,8 @@
  },
  {
   "file": "src/aipb/plan_md.py",
-  "old": "plan_cards.who_shown(cfg, str(s[\"who\"]), escape)",
-  "new": "escape(str(s[\"who\"]))",
+  "old": "    out = [\"**%s %s — %s**\" % (tr(cfg, \"md.step\"), plan_cards.name(s), plan_cards.who_shown(cfg, str(s[\"who\"]), escape))]",
+  "new": "    out = [\"**%s %s — %s**\" % (tr(cfg, \"md.step\"), plan_cards.name(s), escape(str(s[\"who\"])))]",
   "why": "the markdown post names the actors by their session names"
  },
  {

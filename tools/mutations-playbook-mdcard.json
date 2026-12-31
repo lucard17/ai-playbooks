@@ -421,20 +421,20 @@
  },
  {
   "file": "src/aipb/plan_md.py",
-  "old": "    if s.get(\"kind\") == \"recovery\":",
-  "new": "    if False:",
+  "old": "    if s.get(\"kind\") == \"recovery\":\n        out.append(\"- **%s**\" % tr(cfg, \"md.recovery\"))",
+  "new": "    if False:\n        out.append(\"- **%s**\" % tr(cfg, \"md.recovery\"))",
   "why": "a recovery is not said to be one"
  },
  {
   "file": "src/aipb/plan_md.py",
-  "old": "    b = s.get(\"branch\")\n    if b:",
-  "new": "    b = s.get(\"branch\")\n    if False:",
+  "old": "    b = s.get(\"branch\")\n    if b:\n        out.append(\"- **%s:** %s\" % (tr(cfg, \"md.branch\"), tr(cfg, \"md.then\" if b[1] == \"then\" else \"md.otherwise\", _code(str(b[0])))))",
+  "new": "    b = s.get(\"branch\")\n    if False:\n        out.append(\"- **%s:** %s\" % (tr(cfg, \"md.branch\"), tr(cfg, \"md.then\" if b[1] == \"then\" else \"md.otherwise\", _code(str(b[0])))))",
   "why": "the branch of a step is not shown"
  },
  {
   "file": "src/aipb/plan_md.py",
-  "old": "    if str(s[\"num\"]) in [str(x) for x in (plan or {}).get(\"noreturn\") or []]:",
-  "new": "    if False:",
+  "old": "    if str(s[\"num\"]) in [str(x) for x in (plan or {}).get(\"noreturn\") or []]:\n        out.append(\"- **%s**\" % tr(cfg, \"md.noreturn\"))",
+  "new": "    if False:\n        out.append(\"- **%s**\" % tr(cfg, \"md.noreturn\"))",
   "why": "a point of no return is not shown"
  },
  {
@@ -445,8 +445,8 @@
  },
  {
   "file": "src/aipb/plan_md.py",
-  "old": "        if arms:",
-  "new": "        if False:",
+  "old": "        if arms:\n            for arm, label in ((\"then\", \"md.if_yes\"), (\"otherwise\", \"md.if_no\")):\n                out.append(\"- **%s:** %s\" % (tr(cfg, label), \", \".join(_code(x) for x in arms[arm]) or tr(cfg, \"md.nothing\")))",
+  "new": "        if False:\n            for arm, label in ((\"then\", \"md.if_yes\"), (\"otherwise\", \"md.if_no\")):\n                out.append(\"- **%s:** %s\" % (tr(cfg, label), \", \".join(_code(x) for x in arms[arm]) or tr(cfg, \"md.nothing\")))",
   "why": "the two branches of an if are not shown on it"
  },
  {
@@ -478,5 +478,41 @@
   "old": "plan_md.card_why(cfg, mask(goal",
   "new": "plan_md.card_why(cfg, plan_md.plain(goal",
   "why": "the card's words are escaped like the post (a zero-width space on the card)"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "    if (plan or {}).get(\"mode\") == \"flexible\":\n        return flex_step_block(cfg, s, plan)",
+  "new": "    if True:\n        return flex_step_block(cfg, s, plan)",
+  "why": "a strict playbook's post is split into Agreed and Explanations"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "    out.append(\"- **%s:**\" % tr(cfg, \"md.agreed\"))",
+  "new": "    out.append(\"- **%s:**\" % tr(cfg, \"md.explanations\"))",
+  "why": "the agreed part of a flexible step is not labelled Agreed"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "        out += [\"    > \" + escape(x) if x.strip() else \"    >\" for x in text.split(\"\\n\")]",
+  "new": "        out += [\"    > \" + x if x.strip() else \"    >\" for x in text.split(\"\\n\")]",
+  "why": "a line of a say or note is not escaped and can pose as markup"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "        out += [\"    > \" + escape(x) if x.strip() else \"    >\" for x in text.split(\"\\n\")]",
+  "new": "        out += [escape(x) if x.strip() else \"\" for x in text.split(\"\\n\")]",
+  "why": "a line of a say or note is not indented under its explanation block"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "    expl = _explanation_lines(cfg, s)\n    if expl:",
+  "new": "    expl = []\n    if expl:",
+  "why": "the explanations of a flexible step are not shown apart"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "    for key, label in ((\"what\", \"md.what\"), (\"note\", \"md.note\")):",
+  "new": "    for key, label in ((\"what\", \"md.what\"),):",
+  "why": "a note is not shown under Explanations"
  }
 ]

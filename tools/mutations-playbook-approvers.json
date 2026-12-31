@@ -67,7 +67,7 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "        plan_store.keep_agreed(name, sha, kept)  # what a later edit is compared with",
+  "old": "        plan_store.keep_agreed(name, sha, kept, rec.get(\"files\"))  # what a later edit is compared with",
   "new": "        pass",
   "why": "the agreed text is not kept"
  },

@@ -205,7 +205,7 @@
  },
  {
   "file": "src/aipb/plan_values.py",
-  "old": "    if st.get(\"current\"):\n        old, marks = plan, st[\"marks\"]\n    else:\n        old = agreed_plan(name, st)\n        if old is None:\n            return []\n        marks = plan_store.fold(old, recs, (st.get(\"agreed\") or {}).get(\"sha\"))[\"marks\"]",
+  "old": "    if st.get(\"current\"):\n        old, marks = plan, st[\"marks\"]\n    else:\n        old = agreed_plan(name, st)\n        if old is None:\n            return []\n        marks = plan_store.fold(old, recs, (st.get(\"agreed\") or {}).get(\"sha\"), name=name)[\"marks\"]",
   "new": "    old, marks = plan, st[\"marks\"]",
   "why": "a started step is judged by the marks of the pending plan"
  },

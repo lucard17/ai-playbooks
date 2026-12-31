@@ -7,7 +7,7 @@
  },
  {
   "file": "src/aipb/plan_store.py",
-  "old": "            if r.get(\"sha\") != agreed.get(\"sha\") and r.get(\"sfp\") != fps.get(n):",
+  "old": "            if other and (r.get(\"sfp\") != fps.get(n) or (carry is not None and not carry.get((r.get(\"sha\"), str(n)), False))):",
   "new": "            if False:",
   "why": "marks of other content count"
  },
@@ -592,5 +592,35 @@
   "old": "        rec = dict(files)\n        if \"plan.md\" in kept and \"plan\" in files:\n            rec[\"plan.md\"] = files[\"plan\"]",
   "new": "        rec = dict(files)\n        if False and \"plan.md\" in kept and \"plan\" in files:\n            rec[\"plan.md\"] = files[\"plan\"]",
   "why": "the agreed copy of a shared plan.md never matches the server's plan entry"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "            if n not in old_steps or n not in cur_steps or old_fps[n] != cur_fps[n]:",
+  "new": "            if n not in old_steps or n not in cur_steps:",
+  "why": "a changed step keeps its mark in a flexible re-agreement"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "            elif not _values_same(old_steps[n], cur_steps[n], old[\"defs\"], cur[\"defs\"]):",
+  "new": "            elif False:",
+  "why": "a changed value a step reads does not drop its mark"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "            elif not _files_same(old_steps[n], cur_steps[n], old[\"files\"], cur[\"files\"]):",
+  "new": "            elif False:",
+  "why": "a changed file a step names does not drop its mark"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "            memo[n] = any(a not in old_steps or a not in cur_steps or dropped(a) for a in deps)",
+  "new": "            memo[n] = any(a not in old_steps or a not in cur_steps for a in deps)",
+  "why": "a step that rests on a dropped step keeps its mark"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "        if prev.get(\"sha\") != sha and isinstance(prev.get(\"files\"), dict) and isinstance(prev.get(\"sha\"), str):",
+  "new": "        if False and isinstance(prev.get(\"files\"), dict) and isinstance(prev.get(\"sha\"), str):",
+  "why": "the previous agreed copy is not kept, so a flexible re-agreement drops every old mark"
  }
 ]
