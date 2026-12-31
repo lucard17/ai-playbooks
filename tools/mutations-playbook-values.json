@@ -574,5 +574,11 @@
   "old": "        if isinstance(new_texts.get(\"values\"), str) and \"values\" in new_files:\n            text = plan_source.text_of(plan_source.git_bytes(new_texts[\"values\"].encode(\"utf-8\"))) or \"\"\n            new_files[\"values\"] = dict(new_files[\"values\"], sha=plan_format.sha(text))",
   "new": "        if False and isinstance(new_texts.get(\"values\"), str) and \"values\" in new_files:\n            text = plan_source.text_of(plan_source.git_bytes(new_texts[\"values\"].encode(\"utf-8\"))) or \"\"\n            new_files[\"values\"] = dict(new_files[\"values\"], sha=plan_format.sha(text))",
   "why": "the set-value guard compares the old values file sha when the new values file is named by a started step"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "        if stale:\n            return P._fail(refuse_started(name, stale, \", \".join(sorted(assigned)), plural=len(assigned) > 1))",
+  "new": "        if stale:\n            return P._fail(refuse_started(name, stale, \", \".join(sorted(assigned)), plural=False))",
+  "why": "the set-value refusal keeps a singular mark wording for several values"
  }
 ]

@@ -8436,5 +8436,11 @@
   "old": "\tif latestVi.conceptDigest == vi.conceptDigest {\n\t\treturn false\n\t}",
   "new": "\tif false && latestVi.conceptDigest == vi.conceptDigest {\n\t\treturn false\n\t}",
   "why": "the right-to-give hint is added for an allowed edit whose contract digest did not change"
+ },
+ {
+  "file": "mattermost-plugin/server/reagree.go",
+  "old": "\tif _, ok := p.reagreeDrops[key]; !ok && len(p.reagreeDrops) >= maxReagreeDrops {",
+  "new": "\tif _, ok := p.reagreeDrops[key]; !ok && len(p.reagreeDrops) >= maxReagreeDrops && false {",
+  "why": "the re-agreement drop cache is never evicted when full"
  }
 ]

@@ -998,3 +998,33 @@ func reagreeStoreContract(t *testing.T, s Store) {
 		t.Fatalf("the open cards: %+v %v", open, err)
 	}
 }
+
+// The per-run cache of steps a re-agreement dropped is capped: putting past maxReagreeDrops evicts an entry, the newest
+// entry is kept, and overwriting an existing key at the cap evicts nothing.
+func TestReagreeDropCacheKeepsItsBound(t *testing.T) {
+	p := &Plugin{}
+	for i := 0; i <= maxReagreeDrops; i++ {
+		p.reagreeDropPut(fmt.Sprintf("k%d", i), map[string]bool{"0100-a": true})
+	}
+	p.reagreeDropsMu.Lock()
+	size := len(p.reagreeDrops)
+	p.reagreeDropsMu.Unlock()
+	if size != maxReagreeDrops {
+		t.Fatalf("cache size %d, want %d", size, maxReagreeDrops)
+	}
+	last := fmt.Sprintf("k%d", maxReagreeDrops)
+	got, ok := p.reagreeDropGet(last)
+	if !ok || !got["0100-a"] {
+		t.Fatalf("the most recent entry is missing: %v %v", got, ok)
+	}
+	p.reagreeDropPut(last, map[string]bool{"0200-b": true})
+	p.reagreeDropsMu.Lock()
+	size = len(p.reagreeDrops)
+	p.reagreeDropsMu.Unlock()
+	if size != maxReagreeDrops {
+		t.Fatalf("overwrite at the cap: cache size %d, want %d", size, maxReagreeDrops)
+	}
+	if got, ok := p.reagreeDropGet(last); !ok || !got["0200-b"] {
+		t.Fatalf("the overwritten entry is missing: %v %v", got, ok)
+	}
+}

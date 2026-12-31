@@ -622,20 +622,23 @@ step 0100-a
 step 0200-b
   who:     builder
   say:     Run the other work
-  do      run on ${VMID}
+  do      run on ${VMID} ${OTHER}
   ensure  `b` exits 0
   else    stop
 ```
 """
         name = "values-file-named"
-        c = self._flex_case(name, concept, "VMID=101\n", {}, ())
+        c = self._flex_case(name, concept, "VMID=101\nOTHER=one\n", {}, ())
         self.as_("builder")
         self.assertEqual(pb("start", name, "0100-a")[0], 0)
         rc, out, err = pb("set-value", name, "VMID=102")
         self.assertEqual(rc, 1, out + err)
         self.assertIn("step 0100-a is started and not done, and VMID would drop its mark", err)
+        rc, out, err = pb("set-value", name, "VMID=102", "OTHER=two")
+        self.assertEqual(rc, 1, out + err)
+        self.assertIn("step 0100-a is started and not done, and OTHER, VMID would drop their marks", err)
         with open(c["values"], encoding="utf-8") as f:
-            self.assertEqual(f.read(), "VMID=101\n")
+            self.assertEqual(f.read(), "VMID=101\nOTHER=one\n")
         self.assertFalse([r for r in plan_store.journal(name) if r.get("ev") == "set-value"])
 
     def test_an_unreadable_current_template_fails_closed(self):

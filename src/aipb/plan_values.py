@@ -268,10 +268,11 @@ def changed_steps(old: dict, new: dict) -> List[int]:
     return [n for n in order if fps.get(n) != now.get(n)]
 
 
-def refuse_started(name: str, nums: List[int], what: str) -> str:
+def refuse_started(name: str, nums: List[int], what: str, plural: bool = False) -> str:
     n = ", ".join(str(x) for x in nums)
-    return ("step %s is started and not done, and %s would drop its mark — stop it first: aipb playbook stop %s <step> --why "
-            "\"…\"; its mark would be lost with the old value" % (n, what, name))
+    mark = "their marks" if plural else "its mark"
+    return ("step %s is started and not done, and %s would drop %s — stop it first: aipb playbook stop %s <step> --why "
+            "\"…\"; %s would be lost with the old value" % (n, what, mark, name, mark))
 
 
 def _write_values(path: str, assigned: Dict[str, str]) -> Tuple[Optional[str], str]:
@@ -366,7 +367,7 @@ def set_value(cfg: dict, name: str, items: List[str]) -> int:
         new_texts["values"] = new_text
         stale = started(name, st, plan, new_plan, plan_store.journal(name), new_texts=new_texts)
         if stale:
-            return P._fail(refuse_started(name, stale, ", ".join(sorted(assigned))))
+            return P._fail(refuse_started(name, stale, ", ".join(sorted(assigned)), plural=len(assigned) > 1))
         changes = [(k, old_values.get(k, ""), v) for k, v in assigned.items() if old_values.get(k) != v]
         if not changes:
             print("aipb playbook: %s: unchanged — %s" % (name, ", ".join("%s=%s" % (k, "…" if secret(k) else v)

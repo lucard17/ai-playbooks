@@ -1698,7 +1698,7 @@ def standing_approvers(name: str, plan: dict, st: dict) -> List[str]:
 
 
 def started_by_values(name: str, plan: dict, st: dict) -> str:
-    """Why the new values cannot be agreed: a step is started and not done, and the change reaches its text. "" — nothing."""
+    """Why the new values cannot be agreed: a step is started and not done, and the change would drop its mark. "" — nothing."""
     if st["agreed"] and "values" in (st.get("pending") or []):
         from . import plan_values
         stale = plan_values.started(name, st, plan, plan, plan_store.journal(name))
