@@ -730,3 +730,54 @@ class ConfirmGo(PlanWorld):
         self.assertTrue(plan_run_marks.go_given(g, member))  # a start of a member does not take the group's go back
         g["events"].append({"ev": "take", "step": "2", "sha": "d"})
         self.assertFalse(plan_run_marks.go_given(g, member))  # a take does
+
+
+class VariantRunMarks(RunMarks):
+    def _variant_detail(self):
+        d = detail(marks=("wait", "wait"))
+        d["mode"] = "flexible"
+        d["steps"][0].update({"variants": ["fresh", "repair"], "attempt": 1, "variant": "repair"})
+        d["current_variant"] = "repair"
+        d["current_attempt"] = 1
+        return d
+
+    def test_a_choose_mark_and_a_variant_start_name_their_variant_and_attempt(self):
+        self.server.detail = self._variant_detail()
+        self.server.mark = ("ok", {"run": RUN, "seq": 3, "event": {"ev": "variant", "step": "1", "value": "fresh"},
+                                   "fold": {"marks": {"1": "wait", "2": "wait"}, "status": "running"}})
+        rc, out, err = pb("choose", RUN, "1", "fresh", "--why", "first")
+        self.assertEqual((rc, err), (0, ""))
+        body = self.server.marks()[0][2]
+        self.assertEqual((body["ev"], body["value"], body["why"]), ("variant", "fresh", "first"))
+        self.assertIn("chose variant fresh", out)
+        self.server.mark = ("ok", {"run": RUN, "seq": 4, "event": {"ev": "start", "step": "1", "value": "repair"},
+                                   "attempt": 2, "fold": {"marks": {"1": "run", "2": "wait"}, "status": "running"}})
+        rc, out, err = pb("start", RUN, "1", "--variant", "repair", "--why", "go")
+        self.assertEqual((rc, err), (0, ""))
+        body = self.server.marks()[1][2]
+        self.assertEqual((body["ev"], body["value"], body["why"]), ("start", "repair", "go"))
+        self.assertIn("attempt 2", out)
+        self.server.mark = ("ok", {"run": RUN, "seq": 5, "event": {"ev": "done", "step": "1"},
+                                   "fold": {"marks": {"1": "done", "2": "wait"}, "status": "running"}})
+        rc, out, err = pb("done", RUN, "1", "--attempt", "2", "--variant", "repair", "--proof", "ok")
+        self.assertEqual((rc, err), (0, ""))
+        body = self.server.marks()[2][2]
+        self.assertEqual((body["ev"], body["attempt"], body["value"], body["proof"]), ("done", 2, "repair", "ok"))
+
+    def test_a_running_variant_step_refuses_a_choice_before_the_plugin_is_asked(self):
+        d = self._variant_detail()
+        d["steps"][0]["mark"] = "run"
+        self.server.detail = d
+        rc, _, err = pb("choose", RUN, "1", "fresh", "--why", "x")
+        self.assertEqual(rc, 1)
+        self.assertIn("the step is started: close it first", err)
+        self.assertEqual(self.server.marks(), [])
+
+    def test_show_names_the_mode_the_variants_and_the_chosen_variant(self):
+        self.server.detail = self._variant_detail()
+        rc, out, err = pb("show", RUN)
+        self.assertEqual(rc, 0, err)
+        self.assertIn("Mode: flexible — 2 variants in 1 steps", out)
+        self.assertIn("variants: fresh, repair", out)
+        self.assertIn("chosen: repair", out)
+        self.assertIn("attempt 1", out)

@@ -75,6 +75,8 @@ T = {
     "md.agreed": {"en": "Agreed (object, operations, criteria)", "ru": "Согласовано (объект, операции, критерии)"},
     "md.explanations": {"en": "Explanations (may change without a new agreement)", "ru": "Пояснения (могут меняться без нового согласия)"},
     "md.note": {"en": "Note", "ru": "Заметка"},
+    "md.variants": {"en": "Variants", "ru": "Варианты"},
+    "md.variant": {"en": "Variant %s", "ru": "Вариант %s"},
     "ask.card_steps": {"en": "The steps, who does each, and the values are in the post above — read it before you press.",
                        "ru": "Шаги, кто что делает, и значения — в сообщении выше: прочитайте его, прежде чем нажимать."},
     "ask.mode_flexible": {

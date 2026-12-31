@@ -22,7 +22,7 @@ from . import plan_format, state
 
 NAME = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 MARKS = {"wait": "⏳", "run": "▶", "done": "✅", "stop": "⛔", "rollback": "↩", "skip": "⏭", "off": "·"}
-MARK_EVS = ("start", "done", "fail", "rolled-back", "stop", "wait", "skip", "take", "decide", "go")  # the lines that move a step (plan_runs.MARK_EVS)
+MARK_EVS = ("start", "done", "fail", "rolled-back", "stop", "wait", "skip", "take", "decide", "go", "variant")  # the lines that move a step (plan_runs.MARK_EVS)
 DONE = ("done", "skip")  # what counts as done for After and for the end of the plan
 
 
@@ -368,7 +368,7 @@ def _step_agreed_texts(step: dict, keys) -> List[str]:
     if "variants" in keys and isinstance(step.get("variants"), dict):
         for v in step["variants"].values():
             if isinstance(v, dict):
-                for k in ("do", "done"):
+                for k in ("do", "ensure", "done"):
                     x = v.get(k)
                     if isinstance(x, str):
                         out.append(x)
@@ -392,9 +392,11 @@ def _value_names_of(step: dict) -> set:
 
 
 def _named_files(step: dict, files: dict) -> set:
-    """{(path, base name, sha)} of the file entries of the playbook named by the step's `do`, `ensure`, `require` or `else`."""
+    """{(path, base name, sha)} of the file entries of the playbook named by the step's `do`, `ensure`, `require`, `else` or a
+    variant's `do`/`ensure`."""
     text = "\n".join(_step_agreed_texts(step, _FILE_NAME_TOKENS) +
-                     (_step_agreed_texts(step, ("if_not",)) if isinstance(step.get("if_not"), dict) else []))
+                     (_step_agreed_texts(step, ("if_not",)) if isinstance(step.get("if_not"), dict) else []) +
+                     _step_agreed_texts(step, ("variants",)))
     out = set()
     for key, f in (files or {}).items():
         if not isinstance(f, dict):
@@ -638,6 +640,89 @@ def step_ready(plan: dict, st: dict, s: dict) -> bool:
     return st["marks"].get(s["num"]) == "wait" and not step_waits(plan, st, s)
 
 
+def _rec_counts(r: dict, digest: str, fp: str) -> bool:
+    """Does a record count for the round and attempt of a step under `digest`? A record of another digest does not count for the
+    new one."""
+    sha = r.get("sha") or ""
+    return not digest or not sha or sha == digest
+
+
+def round_attempt(plan: dict, recs: List[dict], digest: str, num: str, name: Optional[str] = None) -> dict:
+    """The round, attempt, open attempt, its variant and the preliminary choice of step `num`, derived from the run's records
+    (design.md, D7). One rule for the tool and the plugin (tests/vectors/variants-rounds.json):
+    an attempt is the ordinal of the step's `start` records; a round opens where the mandate cap counts its start — round 1 at
+    first readiness, a new round on a failure of the step's own `else fix`/`else rollback` while it is held, a pass of its
+    loop (a `decide yes` of its condition), and for a recovery step each time the fold turns it on."""
+    steps = {str(s["num"]): s for s in plan.get("steps") or []}
+    s = steps.get(str(num))
+    if s is None:
+        return {"round": 1, "attempt": 0, "open": False, "variant": "", "choice": ""}
+    kept = []
+    for r in recs or []:
+        if not isinstance(r, dict) or r.get("ev") == "approve":
+            continue
+        if digest and r.get("sha") and r.get("sha") != digest:
+            continue
+        kept.append(r)
+    rnd, att, variant, choice = 1, 0, "", ""
+    opened, held = False, False
+    loop_cond, loop_mode = "", ""
+    if isinstance(s.get("loop"), str):
+        loop_cond = s["loop"]
+        cond = steps.get(loop_cond)
+        if cond and isinstance(cond.get("loop"), dict):
+            loop_mode = cond["loop"].get("mode") or "while"
+    while_passes = 0
+    recovery = s.get("kind") == "recovery"
+    prev_mark = "off"
+    opened_rounds = 0
+
+    def mark_after(upto: int) -> str:
+        sim = [{"ev": "approve", "sha": digest or "x", "ts": 0}] + kept[:upto]
+        st = fold(plan, sim, digest or "x")
+        return st["marks"].get(str(num), "off")
+
+    for i, r in enumerate(kept):
+        ev, step = r.get("ev") or "", str(r.get("step"))
+        val = r.get("value") or ""
+        if recovery:
+            now_mark = mark_after(i + 1)
+            if prev_mark == "off" and now_mark != "off":
+                opened_rounds += 1
+                rnd = opened_rounds
+                opened, choice, held = False, "", False
+            elif prev_mark != "off" and now_mark == "off":
+                opened, choice, held = False, "", False
+            prev_mark = now_mark
+        if loop_cond and step == loop_cond and ev == "decide" and val == "yes":
+            if loop_mode == "do":
+                rnd += 1
+            else:
+                while_passes += 1
+                rnd = max(rnd, while_passes)
+            opened, choice, held = False, "", False
+        if step == str(num):
+            if ev == "variant":
+                rr = r.get("round")
+                if not isinstance(rr, int) or rr == rnd:
+                    choice = val
+            elif ev == "start":
+                att += 1
+                variant = val
+                opened, choice, held = True, "", True
+            elif ev == "take":
+                choice = ""
+            elif ev == "wait":
+                opened, choice, held = False, "", False
+            elif ev in ("done", "skip", "stop", "rolled-back"):
+                opened, choice, held = False, "", False
+            elif ev == "fail":
+                if held and (s.get("if_not") or {}).get("kind") in ("fix", "rollback"):
+                    rnd += 1
+                opened, choice, held = False, "", False
+    return {"round": max(1, rnd), "attempt": att, "open": opened, "variant": variant, "choice": choice}
+
+
 def fold(plan: dict, recs: List[dict], current_sha: str, parts: Optional[dict] = None, name: Optional[str] = None,
          carry_source: Optional[dict] = None) -> dict:
     """{"agreed": the last approve or None, "current": it is of the current content, "marks": {num: mark},
@@ -649,6 +734,10 @@ def fold(plan: dict, recs: List[dict], current_sha: str, parts: Optional[dict] =
     steps = {s["num"]: s for s in plan["steps"]}
     mode = plan.get("mode") or "strict"
     fps = {n: step_fp(s, mode) for n, s in steps.items()}
+    var_steps = {n for n, s in steps.items() if s.get("variants")}
+    attempts = {n: 0 for n in var_steps}
+    attempt_variant = {n: "" for n in var_steps}
+    attempt_open = {n: False for n in var_steps}
     # a recovery step is off until a failure sends there (`else run <id>`)
     marks = {n: "off" if s.get("kind") == "recovery" else "wait" for n, s in steps.items()}
     decided = {}
@@ -683,6 +772,8 @@ def fold(plan: dict, recs: List[dict], current_sha: str, parts: Optional[dict] =
             why[b], started[b], rounds[b] = "", 0.0, 0
             holder.pop(b, None)
             decided.pop(b, None)
+            if b in attempt_open:
+                attempt_open[b] = False
         marks[c], why[c], started[c], rounds[c] = "wait", "", 0.0, 0
         holder.pop(c, None)
         decided.pop(c, None)
@@ -757,6 +848,11 @@ def fold(plan: dict, recs: List[dict], current_sha: str, parts: Optional[dict] =
                     holder[n] = {"by": r.get("by"), "as": r.get("as")}
                     started[n] = float(r.get("ts") or 0)
                 continue
+            if ev == "variant":
+                continue  # a preliminary choice: no step mark changes
+            if n in var_steps and ev in ("done", "fail", "wait", "rolled-back"):
+                if not attempt_open[n] or r.get("attempt") != attempts[n] or (r.get("value") or "") != attempt_variant[n]:
+                    continue  # a mark of another attempt or variant is refused
             if ev == "decide" and n in decided:
                 if steps[n].get("kind") != "while" or n not in dropped:
                     continue  # the first decision of a condition stands
@@ -776,18 +872,32 @@ def fold(plan: dict, recs: List[dict], current_sha: str, parts: Optional[dict] =
                 marks[n] = "run"
                 started[n] = float(r.get("ts") or 0)
                 holder[n] = {"by": r.get("by"), "as": r.get("as")}
+                if n in var_steps:
+                    attempts[n] += 1
+                    attempt_variant[n] = r.get("value") or ""
+                    attempt_open[n] = True
             elif ev == "wait":
                 marks[n], why[n], started[n] = "wait", r.get("why") or "", 0.0
                 holder.pop(n, None)
+                if n in var_steps:
+                    attempt_open[n] = False
             elif ev == "skip":
                 marks[n], why[n] = "skip", r.get("why") or ""
                 holder.pop(n, None)
+                if n in var_steps:
+                    attempt_open[n] = False
             elif ev == "done":
                 marks[n], why[n] = "done", r.get("proof") or ""
+                if n in var_steps:
+                    attempt_open[n] = False
             elif ev == "stop":
                 marks[n], why[n] = "stop", r.get("why") or ""
+                if n in var_steps:
+                    attempt_open[n] = False
             elif ev == "rolled-back":
                 marks[n], why[n] = "stop", "rolled back: " + (r.get("why") or why[n])
+                if n in var_steps:
+                    attempt_open[n] = False
             elif ev == "decide":
                 if steps[n].get("kind") == "while":
                     info = loops.get(n)
@@ -824,6 +934,8 @@ def fold(plan: dict, recs: List[dict], current_sha: str, parts: Optional[dict] =
             elif ev == "fail":
                 kind, limit = steps[n]["if_not"]["kind"], steps[n]["if_not"]["n"]
                 why[n] = r.get("why") or ""
+                if n in var_steps:
+                    attempt_open[n] = False
                 if kind == "run":
                     target = steps[n]["if_not"]["run"]
                     marks[n], why[n] = "stop", "failed → recovery %s: %s" % (target, why[n])
@@ -863,6 +975,10 @@ def fold(plan: dict, recs: List[dict], current_sha: str, parts: Optional[dict] =
         status = "agreed"
     out = {"agreed": agreed, "current": current, "marks": marks, "rounds": rounds, "why": why, "started": started,
            "status": status, "decided": decided, "holder": holder}
+    if var_steps:
+        out["attempts"] = attempts
+        out["variant"] = attempt_variant
+        out["attempt_open"] = attempt_open
     if loops:
         out["loops"] = loops
     if pending is not None:

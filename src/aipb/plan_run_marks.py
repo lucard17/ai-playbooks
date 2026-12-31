@@ -82,6 +82,13 @@ def _check(cfg: dict, d: dict, step: str, ev: str) -> Tuple[Optional[dict], str,
             s["num"], s.get("who") or "nobody", called or "unknown", " (bot %s)" % bot if bot else "")
     if ev == "decide" and (s.get("mark") or "wait") != "wait":
         return None, "", "step %s is %s: it takes no decide now" % (s["num"], s.get("mark"))
+    if ev == "variant":
+        mark = s.get("mark") or "wait"
+        if mark in READY:
+            return None, "", "the step is started: close it first — fail or wait — then choose in the next attempt"
+        if mark != "wait":
+            return None, "", "step %s is %s: it takes no variant now" % (s["num"], mark)
+        return s, me, ""
     if ev != "decide":
         mark = s.get("mark") or "wait"
         st = {"marks": {s["num"]: mark}, "holder": {s["num"]: {"as": s.get("by")}} if s.get("by") and mark in READY else {}}
@@ -228,7 +235,7 @@ def ask_go(cfg: dict, run: str, d: dict, s: dict) -> Tuple[Optional[dict], str]:
         return {"record": record, "by": presser}, ""
 
 
-def mark(cfg: dict, ev: str, run: str, step: str, proof: str = "", why: str = "", value: str = "") -> int:
+def mark(cfg: dict, ev: str, run: str, step: str, proof: str = "", why: str = "", value: str = "", attempt: int = 0) -> int:
     """One mark of a plugin run by the caller; exit 0 when the plugin took it, 1 when it (or the check before it) refused."""
     d, err = fetch(cfg, run)
     if d is None:
@@ -250,6 +257,8 @@ def mark(cfg: dict, ev: str, run: str, step: str, proof: str = "", why: str = ""
         print("aipb playbook: the go of step %s «%s» given by @%s." % (plan_cards.name(s), plan_cards.spoken(s), go["by"] or "?"))
     rec = {"ev": ev, "step": s["num"], "sid": os.environ.get("CLAUDE_CODE_SESSION_ID", ""), "ts": time.time(), "value": value,
            "proof": proof.strip(), "why": why.strip()}
+    if attempt:
+        rec["attempt"] = attempt
     res = bridge.api(cfg, "POST", plan_runs.MARKS % run, json.dumps(plan_runs._mark_body(rec)), timeout=plan_runs.TIMEOUT * 5, grace=plan_runs.GRACE)
     if not res.ok:
         return _fail("the plugin refuses: " + plan_runs._reason(res)) if res.kind == "client" else _fail("the plugin did not answer (%s): nothing was marked" % res.reason())
@@ -257,13 +266,20 @@ def mark(cfg: dict, ev: str, run: str, step: str, proof: str = "", why: str = ""
     if not isinstance(answer, dict) or not isinstance(answer.get("fold"), dict):
         return _fail("the plugin's answer is not understood: %.200s" % res.out.strip())
     say = {"start": "started", "done": "done", "fail": "failed", "rolled-back": "rolled back", "stop": "stopped the run at", "take": "taken over",
-           "decide": "answered %s" % value, "wait": "waits for its condition", "skip": "skipped"}.get(ev, ev)
-    print("aipb playbook: step %s «%s» %s%s. %s" % (plan_cards.name(s), plan_cards.spoken(s), say,
-                                                     " (already marked)" if answer.get("dup") else "", _next(d, answer["fold"])))
+           "decide": "answered %s" % value, "wait": "waits for its condition", "skip": "skipped", "variant": "chose variant %s" % value}.get(ev, ev)
+    att = answer.get("attempt")
+    print("aipb playbook: step %s «%s» %s%s. %s" % (
+        plan_cards.name(s), plan_cards.spoken(s), say, " (already marked)" if answer.get("dup") else "",
+        ("attempt %d. " % att if isinstance(att, int) and att > 0 else "") + _next(d, answer["fold"])))
     if ev == "start":
         if s.get("require"):
             print(require_hint(run, s["num"], s["require"]))
-        print("done when it is done: aipb playbook done %s %s --proof \"…\"" % (run, s["num"]))
+        if s.get("variants"):
+            print("done when it is done: aipb playbook done %s %s --attempt %s --variant %s --proof \"…\"" % (
+                run, s["num"], att if isinstance(att, int) and att > 0 else "<n>",
+                (value or (s.get("variant") or "")) or "<name>"))
+        else:
+            print("done when it is done: aipb playbook done %s %s --proof \"…\"" % (run, s["num"]))
     elif ev == "wait":
         print("waits for: %s — repeat aipb playbook start %s %s when it holds." % (
             (s.get("require") or "").replace("\n", "; "), run, s["num"]))
@@ -349,10 +365,19 @@ def show(cfg: dict, run: str, explanations: bool = False) -> int:
     if d is None:
         return _fail(err)
     print("run %s of %s (version %s): %s" % (run, d.get("playbook"), d.get("version"), d.get("state") or d.get("phase")))
+    if d.get("mode") == "flexible":
+        n = sum(len(s.get("variants") or []) for s in d["steps"] if isinstance(s, dict))
+        m = sum(1 for s in d["steps"] if isinstance(s, dict) and s.get("variants"))
+        print("Mode: flexible — %d variants in %d steps" % (n, m))
     for s in d["steps"]:
-        print("  step %s «%s» — %s — %s%s%s%s" % (plan_cards.name(s), plan_cards.spoken(s), s.get("who") or "?", s.get("mark") or "wait",
+        vs = [str(x) for x in (s.get("variants") or []) if isinstance(x, str)]
+        print("  step %s «%s» — %s — %s%s%s%s%s" % (plan_cards.name(s), plan_cards.spoken(s), s.get("who") or "?", s.get("mark") or "wait",
               (" by " + s["by"]) if s.get("by") else "", (" — iteration %d" % s["iter"]) if s.get("iter") else "",
+              (" — variants: " + ", ".join(vs)) if vs else "",
               (" — " + s["why"]) if s.get("why") else ""))
+    if d.get("current_variant") or d.get("current_attempt"):
+        print("  chosen: %s%s" % (d.get("current_variant") or "none",
+                                 (" · attempt %d" % d["current_attempt"]) if d.get("current_attempt") else ""))
     ev = d.get("explanations_version")
     if isinstance(ev, int) and ev > 0:
         if not explanations:

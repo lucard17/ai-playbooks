@@ -106,6 +106,25 @@ class FlexibleContract(unittest.TestCase):
             self.assertEqual(plan_source.digest_of_entries(entries), v["digest"], v["name"])
 
 
+class VariantsRounds(unittest.TestCase):
+    """tests/vectors/variants-rounds.json: the round and attempt of a step derived from a run's events — the plugin's Go
+    `roundAttemptOf` gives the same (mattermost-plugin/server/modes_test.go)."""
+
+    def test_vectors(self):
+        from aipb import plan_store
+        with open(os.path.join(ROOT, "tests", "vectors", "variants-rounds.json"), encoding="utf-8") as f:
+            vectors = json.load(f)
+        self.assertGreaterEqual(len(vectors), 8)
+        names = {v["name"] for v in vectors}
+        self.assertTrue({"first-start", "fail-fix-new-round", "wait-new-attempt", "loop-pass-while", "recovery",
+                         "take-keeps-the-attempt", "reagreement-old-digest-does-not-count"} <= names, names)
+        for v in vectors:
+            plan, errors = plan_format.parse(v["text"])
+            self.assertEqual(errors, [], v["name"])
+            got = plan_store.round_attempt(plan, v["events"], v["digest"], v["step"])
+            self.assertEqual(got, v["state"], v["name"])
+
+
 class RunFold(unittest.TestCase):
     """tests/vectors/run-fold.json: runs as events and the state the tool's fold makes of them — the plugin's Go fold gives the
     same (mattermost-plugin/server/runs_test.go). The file is made by tools/gen-run-fold-vector.py."""

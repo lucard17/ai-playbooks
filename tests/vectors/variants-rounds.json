@@ -1,0 +1,512 @@
+[
+ {
+  "name": "first-start",
+  "text": "# Playbook: flex rounds\nGoal: the app moves\nMode: flexible\n\n## Proposal\n**Why.** a\n**What changes.** b\n**What does not change.** c\n**Risks.** d\n**Rollback.** e\n\n```playbook\nstep 0100-work\n  who:     builder\n  say:     Do the work\n  variant a\n    do      work a\n    ensure  `a` exits 0\n  variant b\n    do      work b\n    ensure  `b` exits 0\n  else    fix 2\n```\n",
+  "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "events": [
+   {
+    "ev": "start",
+    "step": "0100-work",
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "value": "a",
+    "attempt": 1,
+    "round": 1
+   }
+  ],
+  "step": "0100-work",
+  "state": {
+   "round": 1,
+   "attempt": 1,
+   "open": true,
+   "variant": "a",
+   "choice": ""
+  }
+ },
+ {
+  "name": "fail-fix-new-round",
+  "text": "# Playbook: flex rounds\nGoal: the app moves\nMode: flexible\n\n## Proposal\n**Why.** a\n**What changes.** b\n**What does not change.** c\n**Risks.** d\n**Rollback.** e\n\n```playbook\nstep 0100-work\n  who:     builder\n  say:     Do the work\n  variant a\n    do      work a\n    ensure  `a` exits 0\n  variant b\n    do      work b\n    ensure  `b` exits 0\n  else    fix 2\n```\n",
+  "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "events": [
+   {
+    "ev": "start",
+    "step": "0100-work",
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "value": "a",
+    "attempt": 1,
+    "round": 1
+   },
+   {
+    "ev": "fail",
+    "step": "0100-work",
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "value": "a",
+    "attempt": 1,
+    "why": "broke"
+   }
+  ],
+  "step": "0100-work",
+  "state": {
+   "round": 2,
+   "attempt": 1,
+   "open": false,
+   "variant": "a",
+   "choice": ""
+  }
+ },
+ {
+  "name": "fail-fix-then-new-start",
+  "text": "# Playbook: flex rounds\nGoal: the app moves\nMode: flexible\n\n## Proposal\n**Why.** a\n**What changes.** b\n**What does not change.** c\n**Risks.** d\n**Rollback.** e\n\n```playbook\nstep 0100-work\n  who:     builder\n  say:     Do the work\n  variant a\n    do      work a\n    ensure  `a` exits 0\n  variant b\n    do      work b\n    ensure  `b` exits 0\n  else    fix 2\n```\n",
+  "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "events": [
+   {
+    "ev": "start",
+    "step": "0100-work",
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "value": "a",
+    "attempt": 1,
+    "round": 1
+   },
+   {
+    "ev": "fail",
+    "step": "0100-work",
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "value": "a",
+    "attempt": 1,
+    "why": "broke"
+   },
+   {
+    "ev": "variant",
+    "step": "0100-work",
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "value": "b",
+    "round": 2,
+    "why": "the other way"
+   },
+   {
+    "ev": "start",
+    "step": "0100-work",
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "value": "b",
+    "attempt": 2,
+    "round": 2
+   }
+  ],
+  "step": "0100-work",
+  "state": {
+   "round": 2,
+   "attempt": 2,
+   "open": true,
+   "variant": "b",
+   "choice": ""
+  }
+ },
+ {
+  "name": "wait-new-attempt",
+  "text": "# Playbook: flex rounds\nGoal: the app moves\nMode: flexible\n\n## Proposal\n**Why.** a\n**What changes.** b\n**What does not change.** c\n**Risks.** d\n**Rollback.** e\n\n```playbook\nstep 0100-work\n  who:     builder\n  say:     Do the work\n  variant a\n    do      work a\n    ensure  `a` exits 0\n  variant b\n    do      work b\n    ensure  `b` exits 0\n  else    fix 2\n```\n",
+  "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "events": [
+   {
+    "ev": "start",
+    "step": "0100-work",
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "value": "a",
+    "attempt": 1,
+    "round": 1
+   },
+   {
+    "ev": "wait",
+    "step": "0100-work",
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "value": "a",
+    "attempt": 1,
+    "why": "require: not yet"
+   },
+   {
+    "ev": "start",
+    "step": "0100-work",
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "value": "a",
+    "attempt": 2,
+    "round": 1
+   }
+  ],
+  "step": "0100-work",
+  "state": {
+   "round": 1,
+   "attempt": 2,
+   "open": true,
+   "variant": "a",
+   "choice": ""
+  }
+ },
+ {
+  "name": "loop-pass-while",
+  "text": "# Playbook: flex rounds\nGoal: the app moves\nMode: flexible\n\n## Proposal\n**Why.** a\n**What changes.** b\n**What does not change.** c\n**Risks.** d\n**Rollback.** e\n\n```playbook\nwhile 0200-loop: `more` exits 0\n  max:     2\n  who:     builder\n  say:     Keep going\n  body\n    step 0210-body\n      who:     builder\n      say:     Do a pass\n      variant a\n        do      pass a\n        ensure  `pass` exits 0\n      variant b\n        do      pass b\n        ensure  `pass` exits 0\n      else    stop\n```\n",
+  "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "events": [
+   {
+    "ev": "decide",
+    "step": "0200-loop",
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "value": "yes",
+    "proof": "more"
+   },
+   {
+    "ev": "start",
+    "step": "0210-body",
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "value": "a",
+    "attempt": 1,
+    "round": 1
+   },
+   {
+    "ev": "done",
+    "step": "0210-body",
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "value": "a",
+    "attempt": 1,
+    "proof": "ok"
+   },
+   {
+    "ev": "decide",
+    "step": "0200-loop",
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "value": "yes",
+    "proof": "more"
+   },
+   {
+    "ev": "start",
+    "step": "0210-body",
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "value": "b",
+    "attempt": 2,
+    "round": 2
+   }
+  ],
+  "step": "0210-body",
+  "state": {
+   "round": 2,
+   "attempt": 2,
+   "open": true,
+   "variant": "b",
+   "choice": ""
+  }
+ },
+ {
+  "name": "loop-pass-do",
+  "text": "# Playbook: flex rounds\nGoal: the app moves\nMode: flexible\n\n## Proposal\n**Why.** a\n**What changes.** b\n**What does not change.** c\n**Risks.** d\n**Rollback.** e\n\n```playbook\ndo 0200-loop: `more` exits 0\n  max:     2\n  who:     builder\n  say:     Keep going\n  body\n    step 0210-body\n      who:     builder\n      say:     Do a pass\n      variant a\n        do      pass a\n        ensure  `pass` exits 0\n      variant b\n        do      pass b\n        ensure  `pass` exits 0\n      else    stop\n```\n",
+  "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "events": [
+   {
+    "ev": "start",
+    "step": "0210-body",
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "value": "a",
+    "attempt": 1,
+    "round": 1
+   },
+   {
+    "ev": "done",
+    "step": "0210-body",
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "value": "a",
+    "attempt": 1,
+    "proof": "ok"
+   },
+   {
+    "ev": "decide",
+    "step": "0200-loop",
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "value": "yes",
+    "proof": "more"
+   },
+   {
+    "ev": "start",
+    "step": "0210-body",
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "value": "a",
+    "attempt": 2,
+    "round": 2
+   }
+  ],
+  "step": "0210-body",
+  "state": {
+   "round": 2,
+   "attempt": 2,
+   "open": true,
+   "variant": "a",
+   "choice": ""
+  }
+ },
+ {
+  "name": "recovery",
+  "text": "# Playbook: flex rounds\nGoal: the app moves\nMode: flexible\n\n## Proposal\n**Why.** a\n**What changes.** b\n**What does not change.** c\n**Risks.** d\n**Rollback.** e\n\n```playbook\nstep 0100-work\n  who:     builder\n  say:     Do the work\n  variant a\n    do      work a\n    ensure  `a` exits 0\n  variant b\n    do      work b\n    ensure  `b` exits 0\n  else    run 0900-back\n\nrecovery 0900-back\n  who:     builder\n  say:     Roll back\n  variant undo\n    do      undo it\n    ensure  `undo` exits 0\n  variant restore\n    do      restore it\n    ensure  `restore` exits 0\n  else    stop\n```\n",
+  "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "events": [
+   {
+    "ev": "start",
+    "step": "0100-work",
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "value": "a",
+    "attempt": 1,
+    "round": 1
+   },
+   {
+    "ev": "fail",
+    "step": "0100-work",
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "value": "a",
+    "attempt": 1,
+    "why": "broke"
+   },
+   {
+    "ev": "start",
+    "step": "0900-back",
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "value": "undo",
+    "attempt": 1,
+    "round": 1
+   },
+   {
+    "ev": "wait",
+    "step": "0900-back",
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "value": "undo",
+    "attempt": 1,
+    "why": "busy"
+   },
+   {
+    "ev": "start",
+    "step": "0900-back",
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "value": "restore",
+    "attempt": 2,
+    "round": 1
+   }
+  ],
+  "step": "0900-back",
+  "state": {
+   "round": 1,
+   "attempt": 2,
+   "open": true,
+   "variant": "restore",
+   "choice": ""
+  }
+ },
+ {
+  "name": "take-keeps-the-attempt",
+  "text": "# Playbook: flex rounds\nGoal: the app moves\nMode: flexible\n\n## Proposal\n**Why.** a\n**What changes.** b\n**What does not change.** c\n**Risks.** d\n**Rollback.** e\n\n```playbook\nstep 0100-work\n  who:     builder\n  say:     Do the work\n  variant a\n    do      work a\n    ensure  `a` exits 0\n  variant b\n    do      work b\n    ensure  `b` exits 0\n  else    fix 2\n```\n",
+  "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "events": [
+   {
+    "ev": "start",
+    "step": "0100-work",
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "value": "a",
+    "attempt": 1,
+    "round": 1
+   },
+   {
+    "ev": "take",
+    "step": "0100-work",
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "by": "other",
+    "as": "other"
+   }
+  ],
+  "step": "0100-work",
+  "state": {
+   "round": 1,
+   "attempt": 1,
+   "open": true,
+   "variant": "a",
+   "choice": ""
+  }
+ },
+ {
+  "name": "reagreement-old-digest-does-not-count",
+  "text": "# Playbook: flex rounds\nGoal: the app moves\nMode: flexible\n\n## Proposal\n**Why.** a\n**What changes.** b\n**What does not change.** c\n**Risks.** d\n**Rollback.** e\n\n```playbook\nstep 0100-work\n  who:     builder\n  say:     Do the work\n  variant a\n    do      work a\n    ensure  `a` exits 0\n  variant b\n    do      work b\n    ensure  `b` exits 0\n  else    fix 2\n```\n",
+  "digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "events": [
+   {
+    "ev": "start",
+    "step": "0100-work",
+    "sha": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "value": "a",
+    "attempt": 1,
+    "round": 1
+   },
+   {
+    "ev": "done",
+    "step": "0100-work",
+    "sha": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "value": "a",
+    "attempt": 1,
+    "proof": "ok"
+   },
+   {
+    "ev": "start",
+    "step": "0100-work",
+    "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "value": "b",
+    "attempt": 2,
+    "round": 2
+   }
+  ],
+  "step": "0100-work",
+  "state": {
+   "round": 1,
+   "attempt": 1,
+   "open": true,
+   "variant": "b",
+   "choice": ""
+  }
+ },
+ {
+  "name": "choose-then-start",
+  "text": "# Playbook: flex rounds\nGoal: the app moves\nMode: flexible\n\n## Proposal\n**Why.** a\n**What changes.** b\n**What does not change.** c\n**Risks.** d\n**Rollback.** e\n\n```playbook\nstep 0100-work\n  who:     builder\n  say:     Do the work\n  variant a\n    do      work a\n    ensure  `a` exits 0\n  variant b\n    do      work b\n    ensure  `b` exits 0\n  else    fix 2\n```\n",
+  "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "events": [
+   {
+    "ev": "variant",
+    "step": "0100-work",
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "value": "a",
+    "round": 1,
+    "why": "first"
+   },
+   {
+    "ev": "variant",
+    "step": "0100-work",
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "value": "b",
+    "round": 1,
+    "why": "second"
+   },
+   {
+    "ev": "start",
+    "step": "0100-work",
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "value": "b",
+    "attempt": 1,
+    "round": 1
+   }
+  ],
+  "step": "0100-work",
+  "state": {
+   "round": 1,
+   "attempt": 1,
+   "open": true,
+   "variant": "b",
+   "choice": ""
+  }
+ },
+ {
+  "name": "choose-after-wait",
+  "text": "# Playbook: flex rounds\nGoal: the app moves\nMode: flexible\n\n## Proposal\n**Why.** a\n**What changes.** b\n**What does not change.** c\n**Risks.** d\n**Rollback.** e\n\n```playbook\nstep 0100-work\n  who:     builder\n  say:     Do the work\n  variant a\n    do      work a\n    ensure  `a` exits 0\n  variant b\n    do      work b\n    ensure  `b` exits 0\n  else    fix 2\n```\n",
+  "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "events": [
+   {
+    "ev": "start",
+    "step": "0100-work",
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "value": "a",
+    "attempt": 1,
+    "round": 1
+   },
+   {
+    "ev": "wait",
+    "step": "0100-work",
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "value": "a",
+    "attempt": 1,
+    "why": "require: not yet"
+   },
+   {
+    "ev": "variant",
+    "step": "0100-work",
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "value": "b",
+    "round": 1,
+    "why": "second try"
+   }
+  ],
+  "step": "0100-work",
+  "state": {
+   "round": 1,
+   "attempt": 1,
+   "open": false,
+   "variant": "a",
+   "choice": "b"
+  }
+ },
+ {
+  "name": "take-drops-preliminary-choice",
+  "text": "# Playbook: flex rounds\nGoal: the app moves\nMode: flexible\n\n## Proposal\n**Why.** a\n**What changes.** b\n**What does not change.** c\n**Risks.** d\n**Rollback.** e\n\n```playbook\nstep 0100-work\n  who:     builder\n  say:     Do the work\n  variant a\n    do      work a\n    ensure  `a` exits 0\n  variant b\n    do      work b\n    ensure  `b` exits 0\n  else    fix 2\n```\n",
+  "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "events": [
+   {
+    "ev": "variant",
+    "step": "0100-work",
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "value": "a",
+    "round": 1,
+    "why": "first"
+   },
+   {
+    "ev": "take",
+    "step": "0100-work",
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "by": "other",
+    "as": "other"
+   }
+  ],
+  "step": "0100-work",
+  "state": {
+   "round": 1,
+   "attempt": 0,
+   "open": false,
+   "variant": "",
+   "choice": ""
+  }
+ },
+ {
+  "name": "stale-round-choice",
+  "text": "# Playbook: flex rounds\nGoal: the app moves\nMode: flexible\n\n## Proposal\n**Why.** a\n**What changes.** b\n**What does not change.** c\n**Risks.** d\n**Rollback.** e\n\n```playbook\nstep 0100-work\n  who:     builder\n  say:     Do the work\n  variant a\n    do      work a\n    ensure  `a` exits 0\n  variant b\n    do      work b\n    ensure  `b` exits 0\n  else    fix 2\n```\n",
+  "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "events": [
+   {
+    "ev": "start",
+    "step": "0100-work",
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "value": "a",
+    "attempt": 1,
+    "round": 1
+   },
+   {
+    "ev": "fail",
+    "step": "0100-work",
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "value": "a",
+    "attempt": 1,
+    "why": "broke"
+   },
+   {
+    "ev": "variant",
+    "step": "0100-work",
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "value": "b",
+    "round": 1,
+    "why": "stale round"
+   }
+  ],
+  "step": "0100-work",
+  "state": {
+   "round": 2,
+   "attempt": 1,
+   "open": false,
+   "variant": "a",
+   "choice": ""
+  }
+ }
+]

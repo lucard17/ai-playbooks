@@ -296,6 +296,15 @@ def flex_step_block(cfg: dict, s: dict, plan: Optional[dict] = None) -> List[str
         for label, v in ((tr(cfg, "md.require"), s.get("require")), (tr(cfg, "md.do"), s.get("do"))):
             if v:
                 agreed += _field(label, v, "  ")
+        if s.get("variants"):
+            agreed.append("  - **%s:**" % tr(cfg, "md.variants"))
+            for vname, v in s["variants"].items():
+                agreed.append("    - **%s**" % _code(str(vname)))
+                if isinstance(v, dict):
+                    if v.get("do"):
+                        agreed += _field(tr(cfg, "md.do"), v["do"], "      ")
+                    if v.get("ensure"):
+                        agreed += _field(tr(cfg, "md.done"), v["ensure"], "      ")
         after = s.get("after")
         if after:
             agreed.append("  - **%s:** %s" % (tr(cfg, "md.after"), ", ".join(_code(str(x)) for x in after)))
@@ -303,7 +312,7 @@ def flex_step_block(cfg: dict, s: dict, plan: Optional[dict] = None) -> List[str
             agreed += _field(tr(cfg, "md.within"), s["within"], "  ")
         if s.get("confirm") == "yes":
             agreed.append("  - **%s**" % tr(cfg, "md.go"))
-        if s.get("done"):
+        if s.get("done") and not s.get("variants"):
             agreed += _field(tr(cfg, "md.done"), s["done"], "  ")
         agreed += _field(tr(cfg, "md.else"), _else(s["if_not"]), "  ")
     out.append("- **%s:**" % tr(cfg, "md.agreed"))
@@ -524,8 +533,12 @@ def _required(plan: dict) -> List[str]:
     out = [plan.get("title") or "", plan.get("goal") or ""]
     for s in plan["steps"]:
         if flexible:
-            out += [s.get("require") or "", s.get("do") or "", s.get("done") or "", (s.get("if_not") or {}).get("text") or "",
-                    plan_cards.say_of(s), s.get("note") or ""]
+            if s.get("variants"):
+                vs = [x for v in s["variants"].values() for x in ((v or {}).get("do") or "", (v or {}).get("ensure") or "")]
+                out += [s.get("require") or ""] + vs + [(s.get("if_not") or {}).get("text") or "", plan_cards.say_of(s), s.get("note") or ""]
+            else:
+                out += [s.get("require") or "", s.get("do") or "", s.get("done") or "", (s.get("if_not") or {}).get("text") or "",
+                        plan_cards.say_of(s), s.get("note") or ""]
         else:
             out += [plan_cards.say_of(s), s.get("require") or "", s.get("do") or "", s.get("done") or "",
                     (s.get("if_not") or {}).get("text") or ""]

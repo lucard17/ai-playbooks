@@ -665,6 +665,12 @@ def full(s: dict) -> str:
     for k, v in (("require", s.get("require")), ("do", s.get("do")), ("ensure", s.get("done"))):
         if v:
             out.append("%s: %s" % (k, str(v).replace("\n", "\n    ")))
+    for nm, v in (s.get("variants") or {}).items():
+        out.append("variant %s:" % nm)
+        if isinstance(v, dict):
+            for k, val in (("do", v.get("do")), ("ensure", v.get("ensure"))):
+                if val:
+                    out.append("    %s: %s" % (k, str(val).replace("\n", "\n      ")))
     n = s["if_not"]
     out.append("else: %s" % (n.get("kind", "") + (" %d" % n["n"] if n.get("n") else "") + (" " + str(n["run"]) if n.get("run") else "")
                              + (" (%s)" % n["text"] if n.get("text") else "")))
