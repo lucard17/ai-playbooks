@@ -8283,20 +8283,20 @@
  },
  {
   "file": "mattermost-plugin/server/reagree.go",
-  "old": "\t\tif Fingerprint(os, \"flexible\") != Fingerprint(ns, \"flexible\") {\n\t\t\tchanged[n] = \"reagree.why_step\"\n\t\t\tcontinue\n\t\t}",
-  "new": "\t\tif false {\n\t\t\tchanged[n] = \"reagree.why_step\"\n\t\t\tcontinue\n\t\t}",
+  "old": "\t\tcase Fingerprint(os, oldMode) != Fingerprint(ns, newMode):\n\t\t\tchanged[n] = \"reagree.why_step\"",
+  "new": "\t\tcase false:\n\t\t\tchanged[n] = \"reagree.why_step\"",
   "why": "a step whose template text changed keeps its mark in a flexible re-agreement"
  },
  {
   "file": "mattermost-plugin/server/reagree.go",
-  "old": "\t\tif !d6ValuesSame(os, ns, oldDefs, newDefs) {\n\t\t\tchanged[n] = \"reagree.why_value\"\n\t\t\tcontinue\n\t\t}",
-  "new": "\t\tif !d6ValuesSame(os, ns, oldDefs, newDefs) && false {\n\t\t\tchanged[n] = \"reagree.why_value\"\n\t\t\tcontinue\n\t\t}",
+  "old": "\t\tcase !d6ValuesSame(ots, nts, oldDefs, newDefs):\n\t\t\tchanged[n] = \"reagree.why_value\"",
+  "new": "\t\tcase !d6ValuesSame(ots, nts, oldDefs, newDefs) && false:\n\t\t\tchanged[n] = \"reagree.why_value\"",
   "why": "a changed value a step reads does not drop its mark"
  },
  {
   "file": "mattermost-plugin/server/reagree.go",
-  "old": "\t\tif d6NamedFiles(os, oldFiles) != d6NamedFiles(ns, newFiles) {\n\t\t\tchanged[n] = \"reagree.why_file\"\n\t\t}",
-  "new": "\t\tif d6NamedFiles(os, oldFiles) != d6NamedFiles(ns, newFiles) && false {\n\t\t\tchanged[n] = \"reagree.why_file\"\n\t\t}",
+  "old": "\t\tcase d6NamedFiles(os, oldFiles) != d6NamedFiles(ns, newFiles):\n\t\t\tchanged[n] = \"reagree.why_file\"",
+  "new": "\t\tcase d6NamedFiles(os, oldFiles) != d6NamedFiles(ns, newFiles) && false:\n\t\t\tchanged[n] = \"reagree.why_file\"",
   "why": "a changed file a step names does not drop its mark"
  },
  {
@@ -8343,8 +8343,8 @@
  },
  {
   "file": "mattermost-plugin/server/authority.go",
-  "old": "\t\t\tif !ok { // the actor pressing a mark reads what right to give (D6)\n\t\t\t\twhy += p.tr(\"right.to_give\", run.Playbook, run.RequestedBy, run.Playbook, run.RequestedBy)\n\t\t\t}",
-  "new": "\t\t\tif false { // the actor pressing a mark reads what right to give (D6)\n\t\t\t\twhy += p.tr(\"right.to_give\", run.Playbook, run.RequestedBy, run.Playbook, run.RequestedBy)\n\t\t\t}",
+  "old": "\t\t\tif !ok && noRightOfNewDigest(run, latestVi, st, gs, int64(now)) { // the actor reads what right to give (D6)\n\t\t\t\twhy = withRightToGive(why, p.tr(\"right.to_give\", run.Playbook, run.RequestedBy, run.Playbook, run.RequestedBy))\n\t\t\t}",
+  "new": "\t\t\tif false && !ok && noRightOfNewDigest(run, latestVi, st, gs, int64(now)) { // the actor reads what right to give (D6)\n\t\t\t\twhy = withRightToGive(why, p.tr(\"right.to_give\", run.Playbook, run.RequestedBy, run.Playbook, run.RequestedBy))\n\t\t\t}",
   "why": "the agreement-ended refusal does not name the right to give"
  },
  {
@@ -8382,5 +8382,53 @@
   "old": "\tif anyFlexible(items) {\n\t\tsteps = append(steps, trIn(lang, \"grant.step_flexible1\"), trIn(lang, \"grant.step_flexible2\"))\n\t}",
   "new": "\tif false {\n\t\tsteps = append(steps, trIn(lang, \"grant.step_flexible1\"), trIn(lang, \"grant.step_flexible2\"))\n\t}",
   "why": "the grant confirm card does not name the flexible allowance"
+ },
+ {
+  "file": "mattermost-plugin/server/reagree.go",
+  "old": "\tif when, ok := s[\"when\"].(string); ok && when != \"\" {\n\t\tif terms, err := parseWhenCondition(when); err == \"\" {",
+  "new": "\tif when, ok := s[\"when\"].(string); ok && when != \"\" {\n\t\tif terms, err := parseWhenCondition(when); err == \"\" && false {",
+  "why": "a value a step reads through when: is not counted in the carry"
+ },
+ {
+  "file": "mattermost-plugin/server/reagree.go",
+  "old": "\t\t\t\tfor k < len(text) && (text[k] == '.' || text[k] == '-') {\n\t\t\t\t\tk++\n\t\t\t\t}",
+  "new": "\t\t\t\tfor false && k < len(text) && (text[k] == '.' || text[k] == '-') {\n\t\t\t\t\tk++\n\t\t\t\t}",
+  "why": "a trailing dot or dash after a file name blocks matching it"
+ },
+ {
+  "file": "mattermost-plugin/server/reagree.go",
+  "old": "\t\t\tp.sayOn(card, p.tr(\"reagree.no_right\", run.ID, run.Version, row.Version))",
+  "new": "\t\t\tp.sayOn(card, p.tr(\"reagree.no_right\", run.Version, row.Version))",
+  "why": "the press-without-right card message loses its run id argument"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\treturn grantCurrent(gs, run.RequestedBy, run.Playbook, latestVi.conceptDigest, now) == nil",
+  "new": "\treturn true",
+  "why": "the right-to-give hint appears even when a right of the new digest stands"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\tif why != \"\" && !strings.HasSuffix(why, \".\") && !strings.HasSuffix(why, \"!\") && !strings.HasSuffix(why, \"?\") {\n\t\twhy += \".\"\n\t}",
+  "new": "\tif false && why != \"\" && !strings.HasSuffix(why, \".\") && !strings.HasSuffix(why, \"!\") && !strings.HasSuffix(why, \"?\") {\n\t\twhy += \".\"\n\t}",
+  "why": "the right-to-give hint is glued to the refusal without a full stop"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "\t\tif found != nil && found.plan != nil && planMode(found.plan) == \"flexible\" {\n\t\t\tout[i].flexible = true\n\t\t}",
+  "new": "\t\tif false {\n\t\t\tout[i].flexible = true\n\t\t}",
+  "why": "the withdraw card read back from a store does not mark a flexible playbook"
+ },
+ {
+  "file": "mattermost-plugin/server/reagree.go",
+  "old": "\t\tcase d6NamedFiles(os, oldFiles) != d6NamedFiles(ns, newFiles):\n\t\t\tchanged[n] = \"reagree.why_file\"",
+  "new": "\t\tcase d6NamedFiles(ots, oldFiles) != d6NamedFiles(nts, newFiles):\n\t\t\tchanged[n] = \"reagree.why_file\"",
+  "why": "a file named through a substituted value is not matched"
+ },
+ {
+  "file": "mattermost-plugin/server/reagree.go",
+  "old": "\t\tcase oldMode != newMode:\n\t\t\tchanged[n] = \"reagree.why_step\"\n\t\tcase Fingerprint(os, oldMode) != Fingerprint(ns, newMode):\n\t\t\tchanged[n] = \"reagree.why_step\"",
+  "new": "\t\tcase false:\n\t\t\tchanged[n] = \"reagree.why_step\"\n\t\tcase (Fingerprint(os, newMode) != Fingerprint(ns, newMode)) && oldMode != \"\\x00\":\n\t\t\tchanged[n] = \"reagree.why_step\"",
+  "why": "a step keeps its mark across a strict-flexible switch"
  }
 ]

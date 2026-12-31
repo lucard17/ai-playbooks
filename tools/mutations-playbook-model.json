@@ -595,26 +595,26 @@
  },
  {
   "file": "src/aipb/plan_store.py",
-  "old": "            if n not in old_steps or n not in cur_steps or old_fps[n] != cur_fps[n]:",
-  "new": "            if n not in old_steps or n not in cur_steps:",
+  "old": "            elif step_fp(old_res[n], old_mode) != step_fp(cur_res[n], cur_mode):",
+  "new": "            elif False:",
   "why": "a changed step keeps its mark in a flexible re-agreement"
  },
  {
   "file": "src/aipb/plan_store.py",
-  "old": "            elif not _values_same(old_steps[n], cur_steps[n], old[\"defs\"], cur[\"defs\"]):",
+  "old": "            elif not _values_same(old_tpl[n], cur_tpl[n], old[\"defs\"], cur[\"defs\"]):",
   "new": "            elif False:",
   "why": "a changed value a step reads does not drop its mark"
  },
  {
   "file": "src/aipb/plan_store.py",
-  "old": "            elif not _files_same(old_steps[n], cur_steps[n], old[\"files\"], cur[\"files\"]):",
+  "old": "            elif not _files_same(old_res[n], cur_res[n], old[\"files\"], cur[\"files\"]):",
   "new": "            elif False:",
   "why": "a changed file a step names does not drop its mark"
  },
  {
   "file": "src/aipb/plan_store.py",
-  "old": "            memo[n] = any(a not in old_steps or a not in cur_steps or dropped(a) for a in deps)",
-  "new": "            memo[n] = any(a not in old_steps or a not in cur_steps for a in deps)",
+  "old": "            memo[n] = any(a not in old_res or a not in cur_res or dropped(a) for a in deps)",
+  "new": "            memo[n] = any(a not in old_res or a not in cur_res for a in deps)",
   "why": "a step that rests on a dropped step keeps its mark"
  },
  {
@@ -622,5 +622,29 @@
   "old": "        if prev.get(\"sha\") != sha and isinstance(prev.get(\"files\"), dict) and isinstance(prev.get(\"sha\"), str):",
   "new": "        if False and isinstance(prev.get(\"files\"), dict) and isinstance(prev.get(\"sha\"), str):",
   "why": "the previous agreed copy is not kept, so a flexible re-agreement drops every old mark"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "    if isinstance(when, str) and when:\n        terms, _ = plan_when.parse_condition(when)\n        if terms:\n            out.update(name for name, _ in terms)",
+  "new": "    if isinstance(when, str) and when:\n        terms, _ = plan_when.parse_condition(when)\n        if terms and False:\n            out.update(name for name, _ in terms)",
+  "why": "a value a step reads through when: is not counted in the carry"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "                while k < len(text) and text[k] in \".-\":",
+  "new": "                while False and k < len(text) and text[k] in \".-\":",
+  "why": "a trailing dot or dash after a file name blocks matching it"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "    cur = _current_carry_context(name, plan, carry)\n    if cur is None:\n        return {}",
+  "new": "    cur = _current_carry_context(name, plan, carry)\n    if cur is None:\n        return None",
+  "why": "an unreadable current template falls back to the old sfp carry instead of failing closed"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "            elif not _files_same(old_res[n], cur_res[n], old[\"files\"], cur[\"files\"]):",
+  "new": "            elif not _files_same(old_tpl[n], cur_tpl[n], old[\"files\"], cur[\"files\"]):",
+  "why": "a file named through a substituted value is not matched"
  }
 ]

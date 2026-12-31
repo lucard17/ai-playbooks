@@ -205,7 +205,7 @@
  },
  {
   "file": "src/aipb/plan_values.py",
-  "old": "    if st.get(\"current\"):\n        old, marks = plan, st[\"marks\"]\n    else:\n        old = agreed_plan(name, st)\n        if old is None:\n            return []\n        marks = plan_store.fold(old, recs, (st.get(\"agreed\") or {}).get(\"sha\"), name=name)[\"marks\"]",
+  "old": "    if st.get(\"current\"):\n        old, marks = plan, st[\"marks\"]\n    else:\n        old = agreed_plan(name, st)\n        if old is None:\n            return []\n        a = st.get(\"agreed\") or {}\n        kept, shas = plan_store.kept_at(name, a.get(\"sha\"))\n        carry = {\"texts\": kept, \"files\": shas or a.get(\"files\")}\n        marks = plan_store.fold(old, recs, a.get(\"sha\"), name=name, carry_source=carry)[\"marks\"]",
   "new": "    old, marks = plan, st[\"marks\"]",
   "why": "a started step is judged by the marks of the pending plan"
  },
@@ -550,5 +550,11 @@
   "old": "P.config.owner_hint()",
   "new": "\"set playbook.owner\"",
   "why": "the values refusal loses the hint"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "        carry = {\"texts\": kept, \"files\": shas or a.get(\"files\")}\n        marks = plan_store.fold(old, recs, a.get(\"sha\"), name=name, carry_source=carry)[\"marks\"]",
+  "new": "        carry = {\"texts\": kept, \"files\": shas or a.get(\"files\")}\n        marks = plan_store.fold(old, recs, a.get(\"sha\"), name=name, carry_source=None)[\"marks\"]",
+  "why": "the agreed plan folded passes the live source as the current carry side"
  }
 ]
