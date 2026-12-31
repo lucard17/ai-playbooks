@@ -42,6 +42,7 @@ T = {
     "md.step": {"en": "Step", "ru": "Шаг"},
     "who.no_bot": {"en": "(no bot)", "ru": "(нет бота)"},
     "md.what": {"en": "What", "ru": "Что"},
+    "md.who": {"en": "Who", "ru": "Кто"},
     "md.condition": {"en": "Condition", "ru": "Условие"},
     "md.loop": {"en": "Loop", "ru": "Цикл"},
     "md.body": {"en": "Body", "ru": "Тело"},
@@ -71,6 +72,9 @@ T = {
     "md.done": {"en": "Done when", "ru": "Готово, когда"},
     "md.else": {"en": "If not", "ru": "Иначе"},
     "md.link": {"en": "%s at commit %s:", "ru": "%s в коммите %s:"},
+    "md.agreed": {"en": "Agreed (object, operations, criteria)", "ru": "Согласовано (объект, операции, критерии)"},
+    "md.explanations": {"en": "Explanations (may change without a new agreement)", "ru": "Пояснения (могут меняться без нового согласия)"},
+    "md.note": {"en": "Note", "ru": "Заметка"},
     "ask.card_steps": {"en": "The steps, who does each, and the values are in the post above — read it before you press.",
                        "ru": "Шаги, кто что делает, и значения — в сообщении выше: прочитайте его, прежде чем нажимать."},
     "ask.mode_flexible": {

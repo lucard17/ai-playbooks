@@ -370,7 +370,11 @@ def ask(cfg: dict, name: str) -> int:
     answer = res.json() or {}
     try:  # what was agreed, for a later diff of a changed playbook
         src = plan_store.source(name)
-        plan_store.keep_agreed(name, sha, plan_source.texts(src) if src else {"plan.md": text})
+        shas = None
+        if src:
+            now_shas = plan_source.files(src)
+            shas = {k: {"path": plan_source.entry_path(src, k), "sha": now_shas.get(k)} for k in plan_source.keys(src)}
+        plan_store.keep_agreed(name, sha, plan_source.texts(src) if src else {"plan.md": text}, shas)
     except OSError:
         pass
     print("aipb playbook: %s agreed by %s (version %s, @%s) — on the server" % (name, answer.get("agreed_by") or pressed.get("by"),
