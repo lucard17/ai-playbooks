@@ -562,5 +562,17 @@
   "old": "    drops = plan_store.carry_dropped(old_ctx, new_ctx)",
   "new": "    drops = set()",
   "why": "the started guard ignores the carry drops, so a started step loses its mark silently"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "    drops = plan_store.carry_dropped(old_ctx, new_ctx)\n    return [n for n in started_nums if n in drops]",
+  "new": "    drops = plan_store.carry_dropped(old_ctx, new_ctx)\n    return list(started_nums)",
+  "why": "any running step blocks a value change, even when only a dependent changes"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "        if isinstance(new_texts.get(\"values\"), str) and \"values\" in new_files:\n            text = plan_source.text_of(plan_source.git_bytes(new_texts[\"values\"].encode(\"utf-8\"))) or \"\"\n            new_files[\"values\"] = dict(new_files[\"values\"], sha=plan_format.sha(text))",
+  "new": "        if False and isinstance(new_texts.get(\"values\"), str) and \"values\" in new_files:\n            text = plan_source.text_of(plan_source.git_bytes(new_texts[\"values\"].encode(\"utf-8\"))) or \"\"\n            new_files[\"values\"] = dict(new_files[\"values\"], sha=plan_format.sha(text))",
+  "why": "the set-value guard compares the old values file sha when the new values file is named by a started step"
  }
 ]

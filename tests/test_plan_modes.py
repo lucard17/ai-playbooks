@@ -505,7 +505,7 @@ step 0200-b
         # a pending value edit that reaches the started step is refused on agreement
         self.write(values_p, "VMID=102\n")
         out = self.agree_prompt({"session_id": "human", "prompt": "/playbook agree %s" % name, "cwd": self.project})
-        self.assertIn("step 0100-a is started and not done, and the new value changes its text", out)
+        self.assertIn("step 0100-a is started and not done, and the new value would drop its mark", out)
 
     def test_a_started_step_dropped_by_a_when_value_refuses_approval(self):
         concept = """# Playbook: started when
@@ -537,7 +537,7 @@ step 0200-tail
         self.assertEqual(plan.load(name)[3]["marks"]["0100-main"], "run")
         self.write(c["values"], "TIER=sweep\n")
         out = self.agree_prompt({"session_id": "human", "prompt": "/playbook agree %s" % name, "cwd": self.project})
-        self.assertIn("step 0100-main is started and not done, and the new value changes its text", out)
+        self.assertIn("step 0100-main is started and not done, and the new value would drop its mark", out)
 
     def test_a_value_change_affecting_only_unrelated_steps_is_approved(self):
         concept = """# Playbook: unrelated value
@@ -572,6 +572,71 @@ step 0200-b
         st = plan.load(name)[3]
         self.assertTrue(st["current"])
         self.assertEqual((st["marks"]["0100-a"], st["marks"]["0200-b"]), ("run", "wait"))
+
+    def test_a_value_change_on_a_running_steps_dependent_is_approved(self):
+        concept = """# Playbook: running upstream
+Goal: the app moves
+Mode: flexible
+""" + PROPOSAL + """
+```playbook
+step 0100-a
+  who:     builder
+  say:     Start the work
+  do      start the work
+  ensure  `a` exits 0
+  else    stop
+
+step 0200-b
+  who:     builder
+  after:   0100-a
+  say:     Run the dependent
+  do      run on ${VMID}
+  ensure  `b` exits 0
+  else    stop
+```
+"""
+        name = "running-upstream"
+        c = self._flex_case(name, concept, "VMID=101\n", {}, ())
+        self.as_("builder")
+        self.assertEqual(pb("start", name, "0100-a")[0], 0)
+        self.write(c["values"], "VMID=102\n")
+        out = self.agree_prompt({"session_id": "human", "prompt": "/playbook agree %s" % name, "cwd": self.project})
+        self.assertIn("agreed %s" % name, out)
+        st = plan.load(name)[3]
+        self.assertTrue(st["current"])
+        self.assertEqual((st["marks"]["0100-a"], st["marks"]["0200-b"]), ("run", "wait"))
+
+    def test_a_set_value_dropping_a_started_step_by_its_values_file_refuses(self):
+        concept = """# Playbook: values file named
+Goal: the file moves
+Mode: flexible
+""" + PROPOSAL + """
+```playbook
+step 0100-a
+  who:     builder
+  say:     Touch the values
+  do      touch values.env
+  ensure  `a` exits 0
+  else    stop
+
+step 0200-b
+  who:     builder
+  say:     Run the other work
+  do      run on ${VMID}
+  ensure  `b` exits 0
+  else    stop
+```
+"""
+        name = "values-file-named"
+        c = self._flex_case(name, concept, "VMID=101\n", {}, ())
+        self.as_("builder")
+        self.assertEqual(pb("start", name, "0100-a")[0], 0)
+        rc, out, err = pb("set-value", name, "VMID=102")
+        self.assertEqual(rc, 1, out + err)
+        self.assertIn("step 0100-a is started and not done, and VMID would drop its mark", err)
+        with open(c["values"], encoding="utf-8") as f:
+            self.assertEqual(f.read(), "VMID=101\n")
+        self.assertFalse([r for r in plan_store.journal(name) if r.get("ev") == "set-value"])
 
     def test_an_unreadable_current_template_fails_closed(self):
         plan, errors = plan_format.parse(FLEX)

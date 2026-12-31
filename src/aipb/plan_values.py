@@ -202,33 +202,11 @@ def unknown_standing(name: str, st: Optional[dict]) -> bool:
     return bool((st or {}).get("agreed")) and prior_approvers(name, st) is None
 
 
-def _after_closures(plans) -> dict:
-    """{step: the steps it rests on through `after`, transitively} over the steps of the given plans."""
-    after = {}
-    for p in plans:
-        for s in p.get("steps") or []:
-            after[str(s["num"])] = {str(a) for a in (s.get("after") or [])}
-    memo = {}
-
-    def closure(n):
-        if n in memo:
-            return memo[n]
-        out = set(after.get(n) or ())
-        for a in list(out):
-            out |= closure(a)
-        memo[n] = out
-        return out
-
-    for n in after:
-        closure(n)
-    return memo
-
-
 def started(name: str, st: dict, plan: dict, new: dict, recs: List[dict], new_texts: Optional[dict] = None) -> List[int]:
-    """The started steps that a pending change would drop: the same D6 carry rule the fold applies after the agreement (a
-    changed step text, a value read including `when:`, a file named, or a step they or their dependents rest on). In a
-    strict playbook a changed step fingerprint. A step whose dependent would be dropped is named too, so no proof is lost
-    silently."""
+    """The started steps whose own mark a pending change would drop: the same D6 carry rule the fold applies after the
+    agreement (a changed step text, a value read including `when:`, a file named, or a step the started step rests on
+    through `after`). A changed dependent of a running step does not refuse the change: the started step's mark survives and
+    only the dependent is proved again. In a strict playbook a changed step fingerprint."""
     a = st.get("agreed") or {}
     old_ctx = None
     if st.get("current"):
@@ -266,7 +244,10 @@ def started(name: str, st: dict, plan: dict, new: dict, recs: List[dict], new_te
         return [n for n in started_nums if fps.get(n) != olds.get(n)]
     if new_texts is not None:
         src = plan_store.current_carry_source(name)
-        new_files = src["files"] if src else {}
+        new_files = dict(src["files"]) if src else {}
+        if isinstance(new_texts.get("values"), str) and "values" in new_files:
+            text = plan_source.text_of(plan_source.git_bytes(new_texts["values"].encode("utf-8"))) or ""
+            new_files["values"] = dict(new_files["values"], sha=plan_format.sha(text))
         new_block = new_texts
     else:
         src = plan_store.current_carry_source(name)
@@ -276,14 +257,8 @@ def started(name: str, st: dict, plan: dict, new: dict, recs: List[dict], new_te
     if old_ctx is None or new_ctx is None:
         return list(started_nums)
     drops = plan_store.carry_dropped(old_ctx, new_ctx)
-    closures = _after_closures([old, new])
-    affected = []
-    for n in started_nums:
-        for d in drops:
-            if d == n or n in closures.get(d, set()):
-                affected.append(n)
-                break
-    return affected
+    return [n for n in started_nums if n in drops]
+
 
 def changed_steps(old: dict, new: dict) -> List[int]:
     omode, nmode = old.get("mode") or "strict", new.get("mode") or "strict"
@@ -295,7 +270,7 @@ def changed_steps(old: dict, new: dict) -> List[int]:
 
 def refuse_started(name: str, nums: List[int], what: str) -> str:
     n = ", ".join(str(x) for x in nums)
-    return ("step %s is started and not done, and %s changes its text — stop it first: aipb playbook stop %s <step> --why "
+    return ("step %s is started and not done, and %s would drop its mark — stop it first: aipb playbook stop %s <step> --why "
             "\"…\"; its mark would be lost with the old value" % (n, what, name))
 
 
