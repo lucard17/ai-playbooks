@@ -70,6 +70,14 @@ step 0200-app
   ensure  `app` exits 0
   else    stop
 
+step 0250-mid
+  who:     builder
+  after:   0200-app
+  say:     Wire the app
+  do      wire the app
+  ensure  `wire` exits 0
+  else    stop
+
 step 0300-report
   who:     builder
   say:     Write the report
@@ -294,13 +302,13 @@ step 0200-second
         self.assertEqual(pb("new", name, "--concept", concept, "--values", values)[0], 0)
         self.agree(name)
         self.as_("builder")
-        for step in ("0100-vm", "0200-app", "0300-report"):
+        for step in ("0100-vm", "0200-app", "0250-mid", "0300-report"):
             rc, _, err = pb("start", name, step)
             self.assertEqual(rc, 0, err)
             rc, _, err = pb("done", name, step, "--proof", "ok")
             self.assertEqual(rc, 0, err)
         st = plan.load(name)[3]
-        self.assertEqual([st["marks"][k] for k in ("0100-vm", "0200-app", "0300-report")], ["done"] * 3)
+        self.assertEqual([st["marks"][k] for k in ("0100-vm", "0200-app", "0250-mid", "0300-report")], ["done"] * 4)
         return {"concept": concept, "values": values, "vm": vm, "report": report, "old": st["agreed"]["sha"]}
 
     def test_a_changed_value_file_or_parent_rechecks_the_dependents(self):
@@ -309,6 +317,8 @@ step 0200-second
             "file": lambda c: self.write(c["vm"], "#!/bin/sh\necho vm-102\n"),
             "parent": lambda c: self.write(c["concept"], FLEX_INTAKE.replace(
                 "run scripts/vm.sh for ${VMID}", "run scripts/vm.sh for ${VMID} now")),
+            "ensure": lambda c: self.write(c["concept"], FLEX_INTAKE.replace(
+                "ensure  `vm` exits 0", "ensure  `vm2` exits 0")),
         }
         for i, (label, edit) in enumerate(cases.items()):
             with self.subTest(label):
@@ -318,8 +328,9 @@ step 0200-second
                 self.agree(name)
                 st = plan.load(name)[3]
                 self.assertTrue(st["current"])
-                self.assertEqual((st["marks"]["0100-vm"], st["marks"]["0200-app"], st["marks"]["0300-report"]),
-                                 ("wait", "wait", "done"))
+                self.assertEqual((st["marks"]["0100-vm"], st["marks"]["0200-app"], st["marks"]["0250-mid"],
+                                  st["marks"]["0300-report"]),
+                                 ("wait", "wait", "wait", "done"))
                 # the journal keeps the old records under the old digest and the new agreement line
                 recs = plan_store.journal(name)
                 shas = {r.get("sha") for r in recs}
@@ -329,6 +340,181 @@ step 0200-second
                 self.assertTrue(any(r.get("ev") == "done" and r.get("step") == "0200-app" and r.get("sha") == c["old"]
                                     for r in recs))
                 self.assertTrue(any(r.get("ev") == "approve" and r.get("sha") == new_sha for r in recs))
+
+    def _flex_case(self, name, concept, values, files, marks):
+        repo = os.path.join(self.tmp, "repo-" + name)
+        subprocess.run(["git", "init", "-q", repo], check=True)
+        d = os.path.join(repo, "plans", "intake")
+        concept_p = os.path.join(d, "playbook.md")
+        values_p = os.path.join(d, "values.env")
+        self.write(concept_p, concept)
+        for rel, content in files.items():
+            self.write(os.path.join(d, rel), content)
+        self.write(values_p, values)
+        self.assertEqual(pb("new", name, "--concept", concept_p, "--values", values_p)[0], 0)
+        self.agree(name)
+        self.as_("builder")
+        for step in marks:
+            rc, _, err = pb("start", name, step)
+            self.assertEqual(rc, 0, err)
+            rc, _, err = pb("done", name, step, "--proof", "ok")
+            self.assertEqual(rc, 0, err)
+        return {"concept": concept_p, "values": values_p, "files": {rel: os.path.join(d, rel) for rel in files}}
+
+    def test_a_file_named_through_a_value_or_followed_by_a_dot_is_rechecked(self):
+        concept = """# Playbook: flex files
+Goal: the files hold
+Mode: flexible
+""" + PROPOSAL + """
+```playbook
+step 0100-script
+  who:     builder
+  say:     Run the script
+  do      run ${SCRIPT}
+  ensure  `script` exits 0
+  else    stop
+
+step 0200-dot
+  who:     builder
+  say:     Run the dotted file
+  do      run scripts/report.sh.
+  ensure  `report` exits 0
+  else    stop
+
+step 0300-dotted
+  who:     builder
+  say:     Run the dotted dir file
+  do      run a.d/vm2.sh
+  ensure  `vm2` exits 0
+  else    stop
+
+step 0350-dash
+  who:     builder
+  say:     Run the dashed file
+  do      run scripts/extra.sh-
+  ensure  `extra` exits 0
+  else    stop
+
+step 0400-tail
+  who:     builder
+  after:   0350-dash
+  say:     Finish
+  do      finish the work
+  ensure  `finish` exits 0
+  else    stop
+```
+"""
+        files = {
+            "scripts/vm.sh": "#!/bin/sh\necho vm-101\n",
+            "scripts/report.sh": "#!/bin/sh\necho report\n",
+            "a.d/vm2.sh": "#!/bin/sh\necho vm2\n",
+            "scripts/extra.sh": "#!/bin/sh\necho extra\n",
+        }
+        steps = ("0100-script", "0200-dot", "0300-dotted", "0350-dash")
+        cases = {
+            "value": ("scripts/vm.sh", "#!/bin/sh\necho vm-102\n", "0100-script"),
+            "trailing-dot": ("scripts/report.sh", "#!/bin/sh\necho report-2\n", "0200-dot"),
+            "dotted-dir": ("a.d/vm2.sh", "#!/bin/sh\necho vm2-2\n", "0300-dotted"),
+            "trailing-hyphen": ("scripts/extra.sh", "#!/bin/sh\necho extra-2\n", "0350-dash"),
+        }
+        for i, (label, (rel, body, hit)) in enumerate(cases.items()):
+            with self.subTest(label):
+                name = "files-%d" % i
+                c = self._flex_case(name, concept, "SCRIPT=scripts/vm.sh\n", files, steps)
+                self.write(c["files"][rel], body)
+                self.agree(name)
+                st = plan.load(name)[3]
+                self.assertTrue(st["current"])
+                self.assertEqual({s: st["marks"][s] for s in steps},
+                                 {s: ("wait" if s == hit else "done") for s in steps})
+                self.assertEqual(st["marks"]["0400-tail"], "wait")
+
+    def test_a_value_named_by_a_when_condition_drops_the_step(self):
+        concept = """# Playbook: when carrier
+Goal: the tier picks the work
+Mode: flexible
+""" + PROPOSAL + """
+```playbook
+step 0100-main
+  who:     builder
+  when:    TIER in (main, sweep)
+  say:     Run the main work
+  do      run the main work
+  ensure  `main` exits 0
+  else    stop
+
+step 0200-tail
+  who:     builder
+  after:   0100-main
+  say:     Finish
+  do      finish the work
+  ensure  `tail` exits 0
+  else    stop
+```
+"""
+        name = "when-carrier"
+        c = self._flex_case(name, concept, "TIER=main\n", {}, ("0100-main",))
+        self.write(c["values"], "TIER=sweep\n")
+        self.agree(name)
+        st = plan.load(name)[3]
+        self.assertTrue(st["current"])
+        self.assertEqual((st["marks"]["0100-main"], st["marks"]["0200-tail"]), ("wait", "wait"))
+
+    def test_a_started_step_carried_to_a_new_agreement_still_blocks_a_value_edit(self):
+        concept = """# Playbook: carried start
+Goal: the app moves
+Mode: flexible
+""" + PROPOSAL + """
+```playbook
+step 0100-a
+  who:     builder
+  say:     First
+  do      run on ${VMID}
+  ensure  `a` exits 0
+  else    stop
+
+step 0200-b
+  who:     builder
+  after:   0100-a
+  say:     Second
+  do      second step
+  ensure  `b` exits 0
+  else    stop
+```
+"""
+        name = "carried-start"
+        repo = os.path.join(self.tmp, "repo-" + name)
+        subprocess.run(["git", "init", "-q", repo], check=True)
+        d = os.path.join(repo, "plans", "move")
+        concept_p = os.path.join(d, "playbook.md")
+        values_p = os.path.join(d, "values.env")
+        self.write(concept_p, concept)
+        self.write(values_p, "VMID=101\n")
+        self.assertEqual(pb("new", name, "--concept", concept_p, "--values", values_p)[0], 0)
+        self.agree(name)
+        self.as_("builder")
+        self.assertEqual(pb("start", name, "0100-a")[0], 0)
+        # another step is edited and the playbook is agreed again: the started step is carried
+        self.write(concept_p, concept.replace("second step", "second step again"))
+        self.agree(name)
+        st = plan.load(name)[3]
+        self.assertTrue(st["current"])
+        self.assertEqual(st["marks"]["0100-a"], "run")
+        # a pending value edit that reaches the started step is refused on agreement
+        self.write(values_p, "VMID=102\n")
+        out = self.agree_prompt({"session_id": "human", "prompt": "/playbook agree %s" % name, "cwd": self.project})
+        self.assertIn("step 0100-a is started and not done, and the new value changes its text", out)
+
+    def test_an_unreadable_current_template_fails_closed(self):
+        plan, errors = plan_format.parse(FLEX)
+        self.assertEqual(errors, [])
+        sfp = plan_store.step_fp(plan["steps"][0], "flexible")
+        recs = [{"ev": "approve", "sha": "new", "by": "alice"},
+                {"ev": "start", "step": "0100-first", "sha": "old", "sfp": sfp, "by": "builder", "ts": 1},
+                {"ev": "done", "step": "0100-first", "sha": "old", "sfp": sfp, "proof": "ok", "by": "builder", "ts": 2}]
+        with mock.patch.object(plan_store, "_current_carry_context", lambda *a, **k: None):
+            st = plan_store.fold(plan, recs, "new", name="flex")
+        self.assertEqual(st["marks"]["0100-first"], "wait")
 
     def test_a_run_points_to_the_fresh_explanations(self):
         run = "run-bfda6e0ae4ca"

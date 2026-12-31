@@ -210,7 +210,10 @@ def started(name: str, st: dict, plan: dict, new: dict, recs: List[dict]) -> Lis
         old = agreed_plan(name, st)
         if old is None:
             return []
-        marks = plan_store.fold(old, recs, (st.get("agreed") or {}).get("sha"), name=name)["marks"]
+        a = st.get("agreed") or {}
+        kept, shas = plan_store.kept_at(name, a.get("sha"))
+        carry = {"texts": kept, "files": shas or a.get("files")}
+        marks = plan_store.fold(old, recs, a.get("sha"), name=name, carry_source=carry)["marks"]
     nmode, omode = new.get("mode") or "strict", old.get("mode") or "strict"
     fps = {s["num"]: plan_store.step_fp(s, nmode) for s in new["steps"]}
     return [s["num"] for s in old["steps"] if marks.get(s["num"]) in ("run", "rollback")
