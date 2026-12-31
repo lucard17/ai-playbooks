@@ -639,9 +639,12 @@ def variant_stats(plan: dict) -> Tuple[int, int]:
     return n, m
 
 
-def variant_problems(plan: dict) -> List[str]:
+def variant_problems(plan: dict, people=()) -> List[str]:
     """A `variant` block is only in a flexible playbook, on a step or recovery: two or more, each with do and ensure, a name
-    `[a-z][a-z0-9_-]*` at most 24 characters, unique, and no step-level do/ensure beside them."""
+    `[a-z][a-z0-9_-]*` at most 24 characters, unique, and no step-level do/ensure beside them; a variant step names a role or
+    bot only, not a person."""
+    from . import plan_format
+    people = set(people or ())
     out: List[str] = []
     flexible = plan.get("mode") == "flexible"
     for s in plan.get("steps") or []:
@@ -657,6 +660,9 @@ def variant_problems(plan: dict) -> List[str]:
             continue
         if s.get("do") or s.get("done"):
             out.append("%sstep %s: a step with variants takes no do or ensure of its own" % (line, s["num"]))
+        for who in plan_format.performers(s.get("who") or ""):
+            if who in people:
+                out.append("%sstep %s: a variant step is done by a role or bot, not by a person (%s)" % (line, s["num"], who))
         for name in vs:
             if not VARIANT_NAME.match(name):
                 out.append("%sstep %s: variant %r — a name is a-z, 0-9, _ and -, starting with a letter, at most 24 characters"
@@ -675,7 +681,7 @@ def check(plan: dict, people) -> List[str]:
     """What the table check does not know: run targets, recovery use, noreturn, if conditions, leftover ${…}, a `when:` that
     was not evaluated from the values of a case."""
     from .plan_format import checkable  # noqa: F401 — the words come from the caller's check
-    out = id_problems(plan) + say_problems(plan) + note_problems(plan) + variant_problems(plan)
+    out = id_problems(plan) + say_problems(plan) + note_problems(plan) + variant_problems(plan, people)
     if not plan.get("source_problems"):  # an expanded case already named what is wrong with a `when:` left in it
         from . import plan_when
         for s in plan["steps"]:

@@ -46,18 +46,19 @@ On this machine (a playbook never shared, or a plugin that cannot be reached; a 
                                              for it (no card); any other is cancelled on a person's card
   aipb playbook pause <run-id> <step> --why "<…>" --for <30m|1h>   hold the reminders (nudges and stand) of a step of a running run
                                              for 1m to 4h; only the actor of the step, through its bot; a mark of the step lifts the pause
-  aipb playbook start <name> <n>                  start step n — only inside the agreed playbook, only its actor, only
-                                             after the steps it waits for
-  aipb playbook done <name> <n> --proof "<…>"     the step is done — a proof is required (a link, a number, an output)
-  aipb playbook fail <name> <n> --why "<…>" [--rolled-back]   the step failed: follows its "If not"
+  aipb playbook start <name> <n> [--variant <name> --why "<…>"]   start step n — only inside the agreed playbook, only its
+                                             actor, only after the steps it waits for; a step with variants names one
+  aipb playbook choose <name> <n> <variant> --why "<…>"   a preliminary variant choice of a step in hand, not started
+  aipb playbook done <name> <n> [--attempt <n> --variant <name>] --proof "<…>"   the step is done — a proof is required (a link, a number, an output)
+  aipb playbook fail <name> <n> [--attempt <n> --variant <name>] --why "<…>" [--rolled-back]   the step failed: follows its "If not"
   aipb playbook take <name> <n> --why "<…>"       take a started step of several performers over from its holder
   aipb playbook stop <name> <n> --why "<…>"       stop the playbook at this step and ask the person
-  aipb playbook wait <name> <n> --why "<…>"       the step's require does not hold yet: it waits; repeat start when it does
+  aipb playbook wait <name> <n> [--attempt <n> --variant <name>] --why "<…>"   the step's require does not hold yet: it waits; repeat start when it does
   aipb playbook skip <name> <n> --why "<…>"       the step is not needed: it is skipped, the next step goes on
   aipb playbook watch                             one pass: steps running longer than their Within → the curator
   aipb playbook adopt <name>                      a shared playbook's local run becomes the plugin's when the plugin's fold of its lines
                                              equals the local one (else: the first step that differs); its marks then go through the plugin
-  aipb playbook start|done|fail|take|stop|wait|skip|decide <run-id> <step> …   mark a run the plugin made (`new --run` of a shared concept; id `run-…`):
+  aipb playbook start|done|fail|take|stop|wait|skip|decide|choose <run-id> <step> …   mark a run the plugin made (`new --run` of a shared concept; id `run-…`):
                                              no local playbook is needed, the plugin judges the mark; `aipb playbook show <run-id>` reads it
   aipb playbook thread <name>                     the playbook's chat thread (created at the agreement when the bridge is)
   aipb playbook thread <name> <root> [--move]     use an existing thread (the 26-character id of its root post) as the playbook's thread;
@@ -474,11 +475,14 @@ def show(name: str, full: bool = False) -> int:
             continue
         if n == cur:
             ra = plan_store.round_attempt(plan, plan_store.journal(name), sha, str(n), name=name)
-            att, var, choice = ra["attempt"], ra["variant"], ra["choice"]
-            chosen = var if att > 0 else (choice or "")
-            label = chosen if chosen else "none"
-            print("  step %s variants: %s — chosen: %s%s" % (
-                n, ", ".join(s["variants"]), label, (" · attempt %d" % att) if att > 0 else ""))
+            if ra["open"]:
+                print("  step %s variants: %s — chosen: %s · attempt %d" % (
+                    n, ", ".join(s["variants"]), ra["variant"], ra["attempt"]))
+            elif ra["choice"]:
+                print("  step %s variants: %s — choice: %s (not started)" % (
+                    n, ", ".join(s["variants"]), ra["choice"]))
+            else:
+                print("  step %s variants: %s" % (n, ", ".join(s["variants"])))
     return 0
 
 
@@ -708,6 +712,8 @@ def _start(cfg: dict, name: str, n: str, variant: str = "", why: str = "") -> in
             s["num"], "before" if where == "before" else "after", s.get("not_before") or "-", s.get("not_after") or "-"))
     vs = s.get("variants") or {}
     ra, att_new, chosen = None, 0, ""
+    if not vs and variant:
+        return _fail("step %s has no variants: --variant is for a step with variants" % s["num"])
     if vs:
         ra = plan_store.round_attempt(plan, plan_store.journal(name), sha, str(s["num"]), name=name)
         chosen = variant or ra["choice"]
@@ -858,13 +864,24 @@ def _first_mark_error(st: dict, s: dict, name: str, sha: str, plan: dict = None)
 
 def _variant_mark(plan: dict, st: dict, name: str, sha: str, s: dict, ev: str, attempt: int, variant: str):
     """(extra record fields, error) of a mark done/fail/wait/rolled-back of a variant step: the mark names its attempt and the
-    variant of that attempt, and is accepted only for the step's current open attempt."""
+    variant of that attempt. done/fail/wait are accepted only for the step's current open attempt; rolled-back closes the
+    attempt that failed into rollback."""
     vs = s.get("variants") or {}
     if not vs:
+        if attempt or variant:
+            return {}, "step %s has no variants: --attempt and --variant are for a step with variants" % s["num"]
         return {}, ""
     if not attempt or not variant:
         return {}, "the step has variants: a %s names its attempt and its variant (--attempt <n> --variant <name>)" % ev
     ra = plan_store.round_attempt(plan, plan_store.journal(name), sha, str(s["num"]), name=name)
+    if ev == "rolled-back":
+        cur_att, cur_var = ra.get("rollback_attempt", 0), ra.get("rollback_variant", "")
+        base = cur_att or ra["attempt"]
+        if not cur_att or attempt != cur_att:
+            return {}, "the step is in attempt %d: a mark of attempt %d is refused" % (base, attempt)
+        if variant != cur_var:
+            return {}, "the step's variant is %s: a %s of %s is refused" % (cur_var, ev, variant)
+        return {"attempt": attempt, "value": variant}, ""
     if not ra["open"] or attempt != ra["attempt"]:
         return {}, "the step is in attempt %d: a mark of attempt %d is refused" % (ra["attempt"], attempt)
     if variant != ra["variant"]:
@@ -894,8 +911,10 @@ def choose(cfg: dict, name: str, n: str, variant: str, why: str) -> int:
         if not vs:
             return _fail("step %s has no variants" % s["num"])
         mark = st["marks"].get(s["num"])
-        if mark in ("run", "rollback"):
+        if mark == "run":
             return _fail("the step is started: close it first — fail or wait — then choose in the next attempt")
+        if mark == "rollback":
+            return _fail("the step is rolling back: close the rollback with fail --rolled-back, then choose in the next attempt")
         if mark != "wait":
             return _fail("step %s is %s (%s)" % (s["num"], mark, plan_store.MARKS.get(mark, mark)))
         if variant not in vs:
@@ -969,8 +988,9 @@ def fail(cfg: dict, name: str, n: str, why: str, rolled_back: bool, attempt: int
             print("aipb playbook: step %s «%s» failed — recovery %s is handed to its actor; the playbook stops after it." % (
                 plan_cards.name(s), plan_cards.spoken(s), s["if_not"]["run"]))
         elif mark == "rollback":
-            print("aipb playbook: step %s «%s» failed — roll it back now, then: aipb playbook fail %s %s --why \"…\" --rolled-back"
-                  % (plan_cards.name(s), plan_cards.spoken(s), name, s["num"]))
+            flags = (" --attempt %d --variant %s" % (attempt, variant)) if s.get("variants") else ""
+            print("aipb playbook: step %s «%s» failed — roll it back now, then: aipb playbook fail %s %s%s --why \"…\" --rolled-back"
+                  % (plan_cards.name(s), plan_cards.spoken(s), name, s["num"], flags))
         else:
             print("aipb playbook: step %s «%s» stopped (%s) — the person is told." % (plan_cards.name(s), plan_cards.spoken(s), kind))
     _after_mark(cfg, name)
@@ -1455,6 +1475,10 @@ def _run_mark(cfg: dict, cmd: str, rest: List[str]) -> int:
     if cmd == "decide" and rest[2] not in ("yes", "no"):
         return _fail("the answer is yes or no", 2)
     if cmd in ("choose", "variant"):
+        if attempt_s:
+            return _fail("--attempt is for done, fail, wait or rolled-back, not choose", 2)
+        if not why.strip():
+            return _fail("why is required for choose", 2)
         return plan_run_marks.mark(cfg, "variant", run, rest[1], why=why, value=rest[2])
     value = rest[2] if cmd == "decide" else (variant if cmd in ("start", "done", "fail", "wait") else "")
     return plan_run_marks.mark(cfg, "rolled-back" if rolled and cmd == "fail" else cmd, run, rest[1], proof=proof, why=why,
@@ -1713,6 +1737,8 @@ def _main(argv: list, cfg: dict) -> int:
             if len(rest) == 2:
                 return start(cfg, rest[0], rest[1], variant, why)
         if cmd == "choose":
+            if attempt_s or variant:
+                return _fail("--attempt and --variant are not flags of choose: aipb playbook choose <playbook> <step> <variant> --why \"<reason>\"", 2)
             why, rest = _opt(rest, "--why")
             if len(rest) == 3:
                 return choose(cfg, rest[0], rest[1], rest[2], why)

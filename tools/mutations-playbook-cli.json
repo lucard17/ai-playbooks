@@ -349,7 +349,7 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "        if mark in (\"run\", \"rollback\"):\n            return _fail(\"the step is started: close it first — fail or wait — then choose in the next attempt\")",
+  "old": "        if mark == \"run\":\n            return _fail(\"the step is started: close it first — fail or wait — then choose in the next attempt\")",
   "new": "        if False:\n            return _fail(\"the step is started: close it first — fail or wait — then choose in the next attempt\")",
   "why": "a choice on a started step is accepted"
  },
@@ -361,8 +361,8 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "        if not why.strip():\n            return _fail(\"why is required for choose\", 2)",
-  "new": "        if False:\n            return _fail(\"why is required for choose\", 2)",
+  "old": "        if not why.strip():\n            return _fail(\"why is required for choose\", 2)\n        missing = _waits_for(st, s)",
+  "new": "        if False:\n            return _fail(\"why is required for choose\", 2)\n        missing = _waits_for(st, s)",
   "why": "a choice needs no reason"
  },
  {
@@ -379,8 +379,8 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "    return {\"attempt\": attempt, \"value\": variant}, \"\"",
-  "new": "    return {}, \"\"",
+  "old": "        return {}, \"the step's variant is %s: a %s of %s is refused\" % (cur_var, ev, variant)\n        return {\"attempt\": attempt, \"value\": variant}, \"\"",
+  "new": "        return {}, \"the step's variant is %s: a %s of %s is refused\" % (cur_var, ev, variant)\n        return {}, \"\"",
   "why": "a mark of a variant step records neither its attempt nor its variant"
  },
  {
@@ -394,5 +394,41 @@
   "old": "                return start(cfg, rest[0], rest[1], variant, why)",
   "new": "                return start(cfg, rest[0], rest[1], why=why)",
   "why": "the --variant flag of start is dropped"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "        if mark == \"rollback\":\n            return _fail(\"the step is rolling back: close the rollback with fail --rolled-back, then choose in the next attempt\")",
+  "new": "        if False:\n            return _fail(\"the step is rolling back: close the rollback with fail --rolled-back, then choose in the next attempt\")",
+  "why": "choose in rollback does not name the way out"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if not vs:\n        if attempt or variant:\n            return {}, \"step %s has no variants: --attempt and --variant are for a step with variants\" % s[\"num\"]\n        return {}, \"\"",
+  "new": "    if not vs:\n        return {}, \"\"",
+  "why": "a plain step accepts --attempt or --variant silently"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if not vs and variant:\n        return _fail(\"step %s has no variants: --variant is for a step with variants\" % s[\"num\"])",
+  "new": "    if False:\n        return _fail(\"step %s has no variants: --variant is for a step with variants\" % s[\"num\"])",
+  "why": "a plain step starts with --variant silently"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "            flags = (\" --attempt %d --variant %s\" % (attempt, variant)) if s.get(\"variants\") else \"\"",
+  "new": "            flags = \"\"",
+  "why": "the rollback hint leaves the attempt and variant flags out"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if ev == \"rolled-back\":\n        cur_att, cur_var = ra.get(\"rollback_attempt\", 0), ra.get(\"rollback_variant\", \"\")",
+  "new": "    if False:\n        cur_att, cur_var = ra.get(\"rollback_attempt\", 0), ra.get(\"rollback_variant\", \"\")",
+  "why": "a rolled-back mark is judged only against an open attempt"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "            elif ra[\"choice\"]:\n                print(\"  step %s variants: %s — choice: %s (not started)\" % (\n                    n, \", \".join(s[\"variants\"]), ra[\"choice\"]))",
+  "new": "            elif False:\n                print(\"  step %s variants: %s — choice: %s (not started)\" % (\n                    n, \", \".join(s[\"variants\"]), ra[\"choice\"]))",
+  "why": "show leaves a pending choice out"
  }
 ]

@@ -80,6 +80,10 @@ def wire(seq: int, rec: dict) -> dict:
         v = "" if v is None else v if isinstance(v, str) else str(v)
         v = CONTROL.sub("", v)  # the plugin refuses a control character other than a line feed or a tab
         out[k] = v[:LONG] if k in ("proof", "why") else v[:SHORT]
+    for k in ("attempt", "round"):
+        n = rec.get(k)
+        if isinstance(n, int) and not isinstance(n, bool) and n > 0:
+            out[k] = n
     return out
 
 

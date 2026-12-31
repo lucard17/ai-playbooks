@@ -432,3 +432,43 @@ class Curated(Handover):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class VariantReady(PlanWorld):
+    def setUp(self):
+        super().setUp()
+        self.aimost(0)
+
+    def test_the_ready_notice_of_a_variant_step_names_it_and_hints_variant(self):
+        text = """# Playbook: flex ready
+Goal: the app installs
+Mode: flexible
+
+## Proposal
+**Why.** a
+**What changes.** b
+**What does not change.** c
+**Risks.** d
+**Rollback.** e
+
+```playbook
+step 0100-install
+  who:     builder
+  say:     Install the application
+  variant fresh
+    do      install the application
+    ensure  `check` exits 0
+  variant repair
+    do      repair the application
+    ensure  `check` exits 0
+  else    stop
+```
+"""
+        ps.write("flex", text)
+        txt = ps.read("flex")[0]
+        ps.append("flex", {"ev": "approve", "by": "alice", "via": "terminal", "sha": ps.digest("flex", txt)})
+        plan_handover.notify(config.load(), "flex")
+        sent = self.sent()
+        self.assertIn("the step has variants: fresh, repair", sent)
+        self.assertIn("--variant <name>", sent)
+        self.assertIn("--why", sent)

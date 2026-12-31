@@ -76,7 +76,6 @@ T = {
     "md.explanations": {"en": "Explanations (may change without a new agreement)", "ru": "Пояснения (могут меняться без нового согласия)"},
     "md.note": {"en": "Note", "ru": "Заметка"},
     "md.variants": {"en": "Variants", "ru": "Варианты"},
-    "md.variant": {"en": "Variant %s", "ru": "Вариант %s"},
     "ask.card_steps": {"en": "The steps, who does each, and the values are in the post above — read it before you press.",
                        "ru": "Шаги, кто что делает, и значения — в сообщении выше: прочитайте его, прежде чем нажимать."},
     "ask.mode_flexible": {
@@ -197,6 +196,13 @@ T = {
               "without asking; anything not in it — aipb playbook stop and ask.",
         "ru": "playbook %s, шаг %s «%s» — ваш — aipb playbook start %s %s. Готово, когда: %s. Playbook согласован: делайте "
               "без вопросов; всё, чего в нём нет, — aipb playbook stop и спросите."},
+    "n.step_variant": {
+        "en": "playbook %s, step %s «%s» is yours — aipb playbook start %s %s --variant <name> --why \"<reason>\" "
+              "(the step has variants: %s). The playbook is agreed: do it without asking; anything not in it — "
+              "aipb playbook stop and ask.",
+        "ru": "playbook %s, шаг %s «%s» — ваш — aipb playbook start %s %s --variant <name> --why \"<reason>\" "
+              "(у шага есть варианты: %s). Playbook согласован: делайте без вопросов; всё, чего в нём нет, — "
+              "aipb playbook stop и спросите."},
     "n.confirm_suffix": {
         "en": " This step is marked Confirm: `aipb playbook start` asks the person for the go first.",
         "ru": " Шаг помечен «Confirm»: `aipb playbook start` сначала спросит у человека «поехали»."},
@@ -257,7 +263,7 @@ def lang_of(cfg: Optional[dict]) -> str:
 
 # Notices to an agent session, not to a person: the skill describes them in English and an agent acts on their commands, so
 # they stay English whatever `playbook.lang` says.
-FOR_AGENTS = ("n.cond_actor", "n.loop_actor", "n.step_actor", "n.confirm_suffix", "n.go", "n.taken", "n.overdue")
+FOR_AGENTS = ("n.cond_actor", "n.loop_actor", "n.step_actor", "n.step_variant", "n.confirm_suffix", "n.go", "n.taken", "n.overdue")
 for _id in FOR_AGENTS:
     T[_id]["ru"] = T[_id]["en"]
 

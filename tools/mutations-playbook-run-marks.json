@@ -271,8 +271,8 @@
  },
  {
   "file": "src/aipb/plan_run_marks.py",
-  "old": "    if d.get(\"current_variant\") or d.get(\"current_attempt\"):",
-  "new": "    if False:",
+  "old": "    if d.get(\"current_variant\") and d.get(\"current_attempt\"):\n        print(\"  chosen: %s · attempt %d\" % (d[\"current_variant\"], d[\"current_attempt\"]))",
+  "new": "    if False:\n        print(\"  chosen: %s · attempt %d\" % (d[\"current_variant\"], d[\"current_attempt\"]))",
   "why": "show of a plugin run leaves the chosen variant and attempt out"
  },
  {

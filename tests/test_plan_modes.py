@@ -361,6 +361,92 @@ step 0200-second
             self.assertEqual(rc, 0, err)
         return {"concept": concept_p, "values": values_p, "files": {rel: os.path.join(d, rel) for rel in files}}
 
+    def test_a_variant_step_carries_through_reagreement_and_never_reuses_attempts(self):
+        concept = """# Playbook: flex variant re
+Goal: the app moves
+Mode: flexible
+""" + PROPOSAL + """
+```playbook
+step 0100-v
+  who:     builder
+  say:     Run the variant
+  require the host is reachable
+  variant fresh
+    do      run fresh on host-a
+    ensure  `v` exits 0
+  variant repair
+    do      run repair on host-a
+    ensure  `v` exits 0
+  else    fix 2
+
+step 0200-tail
+  who:     builder
+  after:   0100-v
+  say:     Finish
+  do      finish the work
+  ensure  `tail` exits 0
+  else    stop
+
+step 0300-other
+  who:     builder
+  say:     Other work
+  do      other work
+  ensure  `other` exits 0
+  else    stop
+```
+"""
+        # (a) a carried running variant step stays usable after an unrelated contract edit
+        name = "vc-run"
+        plan_store.write(name, concept)
+        self.agree(name)
+        self.as_("builder")
+        self.assertEqual(pb("start", name, "0100-v", "--variant", "fresh", "--why", "first")[0], 0)
+        plan_store.write(name, concept.replace("do      other work", "do      other work now"))
+        self.agree(name)
+        self.assertEqual(plan.load(name)[3]["marks"]["0100-v"], "run")
+        rc, out, err = pb("show", name)
+        self.assertEqual(rc, 0, err)
+        self.assertIn("chosen: fresh", out)
+        self.assertIn("attempt 1", out)
+        rc, _, err = pb("done", name, "0100-v", "--attempt", "1", "--variant", "fresh", "--proof", "ok")
+        self.assertEqual(rc, 0, err)
+        # (b) a wait before re-agreement starts the next attempt as attempt 2
+        name = "vc-wait"
+        plan_store.write(name, concept)
+        self.agree(name)
+        self.as_("builder")
+        self.assertEqual(pb("start", name, "0100-v", "--variant", "fresh", "--why", "first")[0], 0)
+        self.assertEqual(pb("wait", name, "0100-v", "--attempt", "1", "--variant", "fresh", "--why", "require: no")[0], 0)
+        plan_store.write(name, concept.replace("do      other work", "do      other work now"))
+        self.agree(name)
+        rc, out, err = pb("start", name, "0100-v", "--variant", "fresh", "--why", "again")
+        self.assertEqual(rc, 0, err)
+        self.assertIn("attempt 2", out)
+        rc, _, err = pb("done", name, "0100-v", "--attempt", "1", "--variant", "fresh", "--proof", "ok")
+        self.assertEqual(rc, 1)
+        self.assertIn("the step is in attempt 2: a mark of attempt 1 is refused", err)
+        rc, _, err = pb("done", name, "0100-v", "--attempt", "2", "--variant", "fresh", "--proof", "ok")
+        self.assertEqual(rc, 0, err)
+        # (c) a variant text edit drops the old attempt, and the new attempt is numbered after it
+        name = "vc-drop"
+        plan_store.write(name, concept)
+        self.agree(name)
+        self.as_("builder")
+        self.assertEqual(pb("start", name, "0100-v", "--variant", "fresh", "--why", "first")[0], 0)
+        changed = concept.replace("do      run fresh on host-a", "do      run fresh on host-b")
+        plan_store.write(name, changed)
+        self.agree(name)
+        self.assertEqual(plan.load(name)[3]["marks"]["0100-v"], "wait")
+        rc, out, err = pb("start", name, "0100-v", "--variant", "fresh", "--why", "again")
+        self.assertEqual(rc, 0, err)
+        self.assertIn("attempt 2", out)
+        rc, _, err = pb("done", name, "0100-v", "--attempt", "1", "--variant", "fresh", "--proof", "ok")
+        self.assertEqual(rc, 1)
+        self.assertIn("the step is in attempt 2: a mark of attempt 1 is refused", err)
+        self.assertEqual(plan.load(name)[3]["marks"]["0100-v"], "run")
+        rc, _, err = pb("done", name, "0100-v", "--attempt", "2", "--variant", "fresh", "--proof", "ok")
+        self.assertEqual(rc, 0, err)
+
     def test_a_variant_value_or_file_drops_the_mark(self):
         concept = """# Playbook: flex variant carry
 Goal: the app moves
@@ -370,6 +456,7 @@ Mode: flexible
 step 0100-v
   who:     builder
   say:     Run the variant
+  require the host is reachable
   variant fresh
     do      run on ${VMID}
     ensure  `v` exits 0
@@ -1290,6 +1377,7 @@ class Variants(PlanWorld):
             "no-ensure": (VARIANTS.replace("    ensure  the service answers 200 on /healthz\n", ""), "has no ensure"),
             "no-do": (VARIANTS.replace("    do      find the missing parts and install only those\n", ""), "has no do"),
             "uncheckable-ensure": (VARIANTS.replace("    ensure  the service answers 200 on /healthz\n", "    ensure  do the thing\n"), "cannot be checked"),
+            "person": (VARIANTS.replace("who:     builder, ai-most", "who:     alice"), "not by a person"),
             "own-do": (VARIANTS.replace("  require the host is reachable\n",
                                         "  require the host is reachable\n  do      install it directly\n"), "takes no do or ensure of its own"),
             "strict": (VARIANTS.replace("Mode: flexible\n", ""), "only for a flexible playbook"),
@@ -1396,6 +1484,15 @@ class Variants(PlanWorld):
         self.assertIn("the step has variants: name one", err)
         rc, _, err = pb("choose", "flex", "0100-install", "fresh", "--why", "back")
         self.assertEqual(rc, 0, err)
+        rc, out, err = pb("show", "flex")
+        self.assertEqual(rc, 0, err)
+        self.assertIn("choice: fresh (not started)", out)
+        self.assertNotIn("chosen: repair", out)
+        # a second choose replaces the first
+        rc, _, err = pb("choose", "flex", "0100-install", "repair", "--why", "actually repair")
+        self.assertEqual(rc, 0, err)
+        rc, _, err = pb("choose", "flex", "0100-install", "fresh", "--why", "back")
+        self.assertEqual(rc, 0, err)
         rc, out, err = pb("start", "flex", "0100-install", "--why", "again")
         self.assertEqual(rc, 0, err)
         self.assertIn("attempt 3", out)
@@ -1458,6 +1555,59 @@ class Variants(PlanWorld):
         self.assertEqual(rc, 0, err)
         st = plan.load("flex")[3]
         self.assertEqual(st["marks"]["0100-install"], "done")
+
+
+    def test_a_rollback_attempt_closes_with_its_flags(self):
+        text = VARIANTS.replace("  else    fix 2", "  else    rollback (undo the install)")
+        plan_store.write("roll", text)
+        _agree_local("roll")
+        self.as_("builder")
+        self.assertEqual(pb("start", "roll", "0100-install", "--variant", "fresh", "--why", "first")[0], 0)
+        rc, out, err = pb("fail", "roll", "0100-install", "--attempt", "1", "--variant", "fresh", "--why", "broke")
+        self.assertEqual(rc, 0, err)
+        self.assertIn("--attempt 1 --variant fresh", out)
+        self.assertIn("--rolled-back", out)
+        rc, _, err = pb("choose", "roll", "0100-install", "repair", "--why", "other way")
+        self.assertEqual(rc, 1)
+        self.assertIn("rolling back", err)
+        self.assertIn("--rolled-back", err)
+        rc, _, err = pb("fail", "roll", "0100-install", "--attempt", "1", "--variant", "repair",
+                        "--why", "undone", "--rolled-back")
+        self.assertEqual(rc, 1)
+        self.assertIn("the step's variant is fresh", err)
+        rc, _, err = pb("fail", "roll", "0100-install", "--attempt", "1", "--variant", "fresh",
+                        "--why", "undone", "--rolled-back")
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(plan.load("roll")[3]["marks"]["0100-install"], "stop")
+
+    def test_plain_steps_refuse_variant_flags(self):
+        plan_store.write("plain", FLEX)
+        _agree_local("plain")
+        self.as_("builder")
+        rc, _, err = pb("start", "plain", "0100-first", "--variant", "fresh")
+        self.assertEqual(rc, 1)
+        self.assertIn("has no variants", err)
+        rc, _, err = pb("done", "plain", "0100-first", "--attempt", "1", "--proof", "ok")
+        self.assertEqual(rc, 1)
+        self.assertIn("has no variants", err)
+
+
+class ReadyVariants(PlanWorld):
+    def setUp(self):
+        super().setUp()
+        self.aimost(0)
+
+    def test_the_ready_notice_names_the_variants_and_the_variant_start(self):
+        plan_store.write("flex", VARIANTS.replace("who:     builder, ai-most", "who:     builder"))
+        _agree_local("flex")
+        from aipb import config as config_mod
+        from aipb import plan_handover
+        plan_handover.notify(config_mod.load(), "flex")
+        sent = self.sent()
+        self.assertIn("the step has variants: fresh, repair", sent)
+        self.assertIn("--variant <name>", sent)
+        self.assertIn("--why", sent)
+        self.assertNotIn("Done when: .", sent)
 
 
 class Card(PlanWorld):

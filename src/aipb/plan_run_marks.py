@@ -84,8 +84,10 @@ def _check(cfg: dict, d: dict, step: str, ev: str) -> Tuple[Optional[dict], str,
         return None, "", "step %s is %s: it takes no decide now" % (s["num"], s.get("mark"))
     if ev == "variant":
         mark = s.get("mark") or "wait"
-        if mark in READY:
+        if mark == "run":
             return None, "", "the step is started: close it first — fail or wait — then choose in the next attempt"
+        if mark == "rollback":
+            return None, "", "the step is rolling back: close the rollback with fail --rolled-back, then choose in the next attempt"
         if mark != "wait":
             return None, "", "step %s is %s: it takes no variant now" % (s["num"], mark)
         return s, me, ""
@@ -243,6 +245,10 @@ def mark(cfg: dict, ev: str, run: str, step: str, proof: str = "", why: str = ""
     s, me, err = _check(cfg, d, step, ev)
     if s is None:
         return _fail(err)
+    if ev in ("start", "done", "fail", "rolled-back", "wait") and attempt and not s.get("variants"):
+        return _fail("step %s has no variants: --attempt and --variant are for a step with variants" % s["num"])
+    if ev in ("start", "done", "fail", "rolled-back", "wait") and value and not s.get("variants"):
+        return _fail("step %s has no variants: --attempt and --variant are for a step with variants" % s["num"])
     if ev == "start" and s.get("confirm") == "yes" and not go_given(d, s):
         go, err = ask_go(cfg, run, d, s)
         if go is None:
@@ -375,9 +381,10 @@ def show(cfg: dict, run: str, explanations: bool = False) -> int:
               (" by " + s["by"]) if s.get("by") else "", (" — iteration %d" % s["iter"]) if s.get("iter") else "",
               (" — variants: " + ", ".join(vs)) if vs else "",
               (" — " + s["why"]) if s.get("why") else ""))
-    if d.get("current_variant") or d.get("current_attempt"):
-        print("  chosen: %s%s" % (d.get("current_variant") or "none",
-                                 (" · attempt %d" % d["current_attempt"]) if d.get("current_attempt") else ""))
+    if d.get("current_variant") and d.get("current_attempt"):
+        print("  chosen: %s · attempt %d" % (d["current_variant"], d["current_attempt"]))
+    elif d.get("current_choice"):
+        print("  choice: %s (not started)" % d["current_choice"])
     ev = d.get("explanations_version")
     if isinstance(ev, int) and ev > 0:
         if not explanations:

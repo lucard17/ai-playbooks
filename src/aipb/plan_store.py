@@ -640,31 +640,69 @@ def step_ready(plan: dict, st: dict, s: dict) -> bool:
     return st["marks"].get(s["num"]) == "wait" and not step_waits(plan, st, s)
 
 
-def _rec_counts(r: dict, digest: str, fp: str) -> bool:
-    """Does a record count for the round and attempt of a step under `digest`? A record of another digest does not count for the
-    new one."""
-    sha = r.get("sha") or ""
-    return not digest or not sha or sha == digest
+def variant_kept(r: dict, digest: str, fp: str, carry: Optional[dict] = None, dropped: Optional[set] = None,
+                 num: str = "") -> bool:
+    """Does a record stay for step `num` under the current agreement? A record of another digest stays only when the step's
+    fingerprint is unchanged and the D6 carry keeps it (the same rule the fold and the round/attempt derivation use)."""
+    if r.get("sha") == digest:
+        return True
+    if r.get("sfp") != fp:
+        return False
+    if dropped is not None:
+        return str(num) not in dropped
+    if carry is not None:
+        return bool(carry.get((r.get("sha"), str(num)), False))
+    return True
 
 
-def round_attempt(plan: dict, recs: List[dict], digest: str, num: str, name: Optional[str] = None) -> dict:
-    """The round, attempt, open attempt, its variant and the preliminary choice of step `num`, derived from the run's records
-    (design.md, D7). One rule for the tool and the plugin (tests/vectors/variants-rounds.json):
-    an attempt is the ordinal of the step's `start` records; a round opens where the mandate cap counts its start — round 1 at
-    first readiness, a new round on a failure of the step's own `else fix`/`else rollback` while it is held, a pass of its
-    loop (a `decide yes` of its condition), and for a recovery step each time the fold turns it on."""
+def round_attempt(plan: dict, recs: List[dict], digest: str, num: str, name: Optional[str] = None,
+                  dropped: Optional[set] = None) -> dict:
+    """The round, attempt, open attempt, its variant, the preliminary choice and a rollback's failed attempt of step `num`,
+    derived from the run's records (design.md, D7). One rule for the tool and the plugin (tests/vectors/variants-rounds.json):
+    an attempt is the ordinal of the step's `start` records in the run, never reused (old digests included); the records that
+    make up the open attempt are the ones the fold keeps (carried by sfp/D6 or of the current digest). A round opens where the
+    mandate cap counts its start — round 1 at first readiness, a new round on a failure of the step's own `else fix`/`else
+    rollback` while it held, a pass of its loop (a `decide yes` of its condition), and for a recovery step each time the fold
+    turns it on; every opening strictly increases the number."""
     steps = {str(s["num"]): s for s in plan.get("steps") or []}
     s = steps.get(str(num))
+    empty = {"round": 1, "attempt": 0, "open": False, "variant": "", "choice": "",
+             "rollback_attempt": 0, "rollback_variant": ""}
     if s is None:
-        return {"round": 1, "attempt": 0, "open": False, "variant": "", "choice": ""}
-    kept = []
+        return empty
+    mode = plan.get("mode") or "strict"
+    fps = {n: step_fp(x, mode) for n, x in steps.items()}
+    carry = None
+    if dropped is None and plan.get("mode") == "flexible" and name and recs:
+        agreed = None
+        for r in recs:
+            if isinstance(r, dict) and r.get("ev") == "approve":
+                agreed = r
+        if agreed is None:
+            agreed = {"sha": digest}
+        carry = flex_carry(name, plan, recs, agreed)
+        if carry is None:
+            carry = {}
+
+    def kept(r):
+        return variant_kept(r, digest, fps.get(str(r.get("step")), ""), carry=carry, dropped=dropped, num=str(r.get("step")))
+
+    kept_recs, ordinals = [], {}
+    start_ordinal = 0
     for r in recs or []:
         if not isinstance(r, dict) or r.get("ev") == "approve":
             continue
-        if digest and r.get("sha") and r.get("sha") != digest:
+        step = str(r.get("step"))
+        if r.get("ev") == "start" and step == str(num):
+            start_ordinal += 1
+            if not kept(r):
+                continue
+            ordinals[len(kept_recs)] = start_ordinal
+        elif not kept(r):
             continue
-        kept.append(r)
-    rnd, att, variant, choice = 1, 0, "", ""
+        kept_recs.append(r)
+    rnd, fallback_att, variant, choice = 1, 0, "", ""
+    rollback_attempt, rollback_variant = 0, ""
     opened, held = False, False
     loop_cond, loop_mode = "", ""
     if isinstance(s.get("loop"), str):
@@ -672,24 +710,25 @@ def round_attempt(plan: dict, recs: List[dict], digest: str, num: str, name: Opt
         cond = steps.get(loop_cond)
         if cond and isinstance(cond.get("loop"), dict):
             loop_mode = cond["loop"].get("mode") or "while"
-    while_passes = 0
+    while_seen, recovery_seen = False, False
     recovery = s.get("kind") == "recovery"
     prev_mark = "off"
-    opened_rounds = 0
 
     def mark_after(upto: int) -> str:
-        sim = [{"ev": "approve", "sha": digest or "x", "ts": 0}] + kept[:upto]
-        st = fold(plan, sim, digest or "x")
+        sim = [{"ev": "approve", "sha": digest or "x", "ts": 0}] + kept_recs[:upto]
+        st = fold(plan, sim, digest or "x", name=name)
         return st["marks"].get(str(num), "off")
 
-    for i, r in enumerate(kept):
+    for i, r in enumerate(kept_recs):
         ev, step = r.get("ev") or "", str(r.get("step"))
         val = r.get("value") or ""
         if recovery:
             now_mark = mark_after(i + 1)
             if prev_mark == "off" and now_mark != "off":
-                opened_rounds += 1
-                rnd = opened_rounds
+                if recovery_seen:
+                    rnd += 1
+                else:
+                    recovery_seen = True
                 opened, choice, held = False, "", False
             elif prev_mark != "off" and now_mark == "off":
                 opened, choice, held = False, "", False
@@ -697,31 +736,41 @@ def round_attempt(plan: dict, recs: List[dict], digest: str, num: str, name: Opt
         if loop_cond and step == loop_cond and ev == "decide" and val == "yes":
             if loop_mode == "do":
                 rnd += 1
+            elif while_seen:
+                rnd += 1
             else:
-                while_passes += 1
-                rnd = max(rnd, while_passes)
+                while_seen = True
             opened, choice, held = False, "", False
-        if step == str(num):
-            if ev == "variant":
-                rr = r.get("round")
-                if not isinstance(rr, int) or rr == rnd:
-                    choice = val
-            elif ev == "start":
-                att += 1
-                variant = val
-                opened, choice, held = True, "", True
-            elif ev == "take":
-                choice = ""
-            elif ev == "wait":
-                opened, choice, held = False, "", False
-            elif ev in ("done", "skip", "stop", "rolled-back"):
-                opened, choice, held = False, "", False
-            elif ev == "fail":
-                if held and (s.get("if_not") or {}).get("kind") in ("fix", "rollback"):
+        if step != str(num):
+            continue
+        if ev == "variant":
+            rr = r.get("round")
+            if not isinstance(rr, int) or rr == rnd:
+                choice = val
+        elif ev == "start":
+            if opened:
+                continue
+            fallback_att = ordinals.get(i, 0)
+            variant = val
+            opened, choice, held = True, "", True
+            rollback_attempt, rollback_variant = 0, ""
+        elif ev == "take":
+            choice = ""
+        elif ev == "wait":
+            opened, choice, held, variant = False, "", False, ""
+        elif ev in ("done", "skip", "stop", "rolled-back"):
+            opened, choice, held, variant = False, "", False, ""
+            rollback_attempt, rollback_variant = 0, ""
+        elif ev == "fail":
+            kind = (s.get("if_not") or {}).get("kind")
+            if held:
+                if kind in ("fix", "rollback"):
                     rnd += 1
-                opened, choice, held = False, "", False
-    return {"round": max(1, rnd), "attempt": att, "open": opened, "variant": variant, "choice": choice}
-
+                if kind == "rollback":
+                    rollback_attempt, rollback_variant = fallback_att, variant
+            opened, choice, held, variant = False, "", False, ""
+    return {"round": max(1, rnd), "attempt": start_ordinal, "open": opened, "variant": variant, "choice": choice,
+            "rollback_attempt": rollback_attempt, "rollback_variant": rollback_variant}
 
 def fold(plan: dict, recs: List[dict], current_sha: str, parts: Optional[dict] = None, name: Optional[str] = None,
          carry_source: Optional[dict] = None) -> dict:
@@ -738,6 +787,9 @@ def fold(plan: dict, recs: List[dict], current_sha: str, parts: Optional[dict] =
     attempts = {n: 0 for n in var_steps}
     attempt_variant = {n: "" for n in var_steps}
     attempt_open = {n: False for n in var_steps}
+    all_starts = {n: 0 for n in var_steps}
+    rollback_attempt = {n: 0 for n in var_steps}
+    rollback_variant = {n: "" for n in var_steps}
     # a recovery step is off until a failure sends there (`else run <id>`)
     marks = {n: "off" if s.get("kind") == "recovery" else "wait" for n, s in steps.items()}
     decided = {}
@@ -774,6 +826,7 @@ def fold(plan: dict, recs: List[dict], current_sha: str, parts: Optional[dict] =
             decided.pop(b, None)
             if b in attempt_open:
                 attempt_open[b] = False
+                rollback_attempt[b], rollback_variant[b] = 0, ""
         marks[c], why[c], started[c], rounds[c] = "wait", "", 0.0, 0
         holder.pop(c, None)
         decided.pop(c, None)
@@ -831,8 +884,12 @@ def fold(plan: dict, recs: List[dict], current_sha: str, parts: Optional[dict] =
             n, ev = r.get("step"), r.get("ev")
             if n not in steps:
                 continue
-            other = r.get("sha") != agreed.get("sha")
-            if other and (r.get("sfp") != fps.get(n) or (carry is not None and not carry.get((r.get("sha"), str(n)), False))):
+            if n in var_steps and ev == "start":
+                all_starts[n] += 1
+            other = not variant_kept(r, agreed.get("sha"), fps.get(n), carry=carry, num=n)
+            if other:
+                if n in var_steps and ev == "start" and not attempt_open[n]:
+                    attempts[n] = all_starts[n]
                 if ev in ("done", "skip") and isinstance(steps[n].get("loop"), str) and \
                         (loops.get(steps[n]["loop"]) or {}).get("phase") == "body":
                     dropped.add(steps[n]["loop"])
@@ -851,8 +908,13 @@ def fold(plan: dict, recs: List[dict], current_sha: str, parts: Optional[dict] =
             if ev == "variant":
                 continue  # a preliminary choice: no step mark changes
             if n in var_steps and ev in ("done", "fail", "wait", "rolled-back"):
-                if not attempt_open[n] or r.get("attempt") != attempts[n] or (r.get("value") or "") != attempt_variant[n]:
-                    continue  # a mark of another attempt or variant is refused
+                if ev == "rolled-back":
+                    ok = marks[n] == "rollback" and r.get("attempt") == rollback_attempt[n] and \
+                        (r.get("value") or "") == rollback_variant[n]
+                else:
+                    ok = attempt_open[n] and r.get("attempt") == attempts[n] and (r.get("value") or "") == attempt_variant[n]
+                if not ok:
+                    continue  # a mark of another attempt or variant, or a rollback of another attempt, is refused
             if ev == "decide" and n in decided:
                 if steps[n].get("kind") != "while" or n not in dropped:
                     continue  # the first decision of a condition stands
@@ -873,14 +935,16 @@ def fold(plan: dict, recs: List[dict], current_sha: str, parts: Optional[dict] =
                 started[n] = float(r.get("ts") or 0)
                 holder[n] = {"by": r.get("by"), "as": r.get("as")}
                 if n in var_steps:
-                    attempts[n] += 1
+                    attempts[n] = all_starts[n]
                     attempt_variant[n] = r.get("value") or ""
                     attempt_open[n] = True
+                    rollback_attempt[n], rollback_variant[n] = 0, ""
             elif ev == "wait":
                 marks[n], why[n], started[n] = "wait", r.get("why") or "", 0.0
                 holder.pop(n, None)
                 if n in var_steps:
                     attempt_open[n] = False
+                    rollback_attempt[n], rollback_variant[n] = 0, ""
             elif ev == "skip":
                 marks[n], why[n] = "skip", r.get("why") or ""
                 holder.pop(n, None)
@@ -898,6 +962,7 @@ def fold(plan: dict, recs: List[dict], current_sha: str, parts: Optional[dict] =
                 marks[n], why[n] = "stop", "rolled back: " + (r.get("why") or why[n])
                 if n in var_steps:
                     attempt_open[n] = False
+                    rollback_attempt[n], rollback_variant[n] = 0, ""
             elif ev == "decide":
                 if steps[n].get("kind") == "while":
                     info = loops.get(n)
@@ -935,6 +1000,8 @@ def fold(plan: dict, recs: List[dict], current_sha: str, parts: Optional[dict] =
                 kind, limit = steps[n]["if_not"]["kind"], steps[n]["if_not"]["n"]
                 why[n] = r.get("why") or ""
                 if n in var_steps:
+                    if kind == "rollback":
+                        rollback_attempt[n], rollback_variant[n] = attempts[n], attempt_variant[n]
                     attempt_open[n] = False
                 if kind == "run":
                     target = steps[n]["if_not"]["run"]

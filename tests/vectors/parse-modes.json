@@ -44,7 +44,8 @@
   },
   "fingerprints": {
    "0100-drain": "e09eb1ce6d8a7fce422fb035648bd474d912d35f641b97a13521c86d0c57f48a"
-  }
+  },
+  "variants_order": {}
  },
  {
   "name": "flexible-plan",
@@ -278,7 +279,8 @@
    "0310-pass": "011fd420bd5c20c08fbece5e2e86d816236e396f011adc54183f2c1c4f935a87",
    "0400-switch": "487bf30b14d688dfea1a17ba0eeb4c842f0e710fdba19863339a2967e751a2dc",
    "0500-back": "a14f66ae3c2e153c3a166bf0a8a3b5e39a6d0803075ace8a746fb4c0dcb354a4"
-  }
+  },
+  "variants_order": {}
  },
  {
   "name": "bad-mode",
@@ -287,7 +289,8 @@
    "Mode: 'fast' — use strict or flexible"
   ],
   "plan": null,
-  "fingerprints": {}
+  "fingerprints": {},
+  "variants_order": {}
  },
  {
   "name": "mode-twice",
@@ -296,7 +299,8 @@
    "Mode: given twice"
   ],
   "plan": null,
-  "fingerprints": {}
+  "fingerprints": {},
+  "variants_order": {}
  },
  {
   "name": "mode-in-table",
@@ -305,7 +309,8 @@
    "Mode: is for a playbook written as blocks"
   ],
   "plan": null,
-  "fingerprints": {}
+  "fingerprints": {},
+  "variants_order": {}
  },
  {
   "name": "note-twice",
@@ -314,7 +319,8 @@
    "line 21: note given twice"
   ],
   "plan": null,
-  "fingerprints": {}
+  "fingerprints": {},
+  "variants_order": {}
  },
  {
   "name": "variant-step",
@@ -370,6 +376,12 @@
   },
   "fingerprints": {
    "0400-install": "9f6596c5401df1fb9d96d79e811a854eeb8290befef7098ff7791b9d73d02515"
+  },
+  "variants_order": {
+   "0400-install": [
+    "fresh",
+    "repair"
+   ]
   }
  },
  {
@@ -449,6 +461,12 @@
   "fingerprints": {
    "0100-install": "f656b7fb7b9172e0cfe52732440fb9ffbbc39df05e7d54106ab58a4685715901",
    "0900-back": "61911d6ff7103b14a3af195ef7ef8418af7c2822de523b458f7b63e517caa3bb"
+  },
+  "variants_order": {
+   "0900-back": [
+    "undo",
+    "restore"
+   ]
   }
  },
  {
@@ -538,6 +556,16 @@
   "fingerprints": {
    "0110-install[a]": "0bc4c3118fb5bd6ed77cf385f48c30ce6ce1b0b997bfee94d6c98e2340a6dae2",
    "0110-install[b]": "6917130d3421a25354c5c29e08dae3c638e7dd1b376528c02372685a378c582e"
+  },
+  "variants_order": {
+   "0110-install[a]": [
+    "fresh",
+    "repair"
+   ],
+   "0110-install[b]": [
+    "fresh",
+    "repair"
+   ]
   }
  },
  {
@@ -547,6 +575,7 @@
    "line 18: variant is not allowed on an if — variants are for a step or a recovery"
   ],
   "plan": null,
-  "fingerprints": {}
+  "fingerprints": {},
+  "variants_order": {}
  }
 ]

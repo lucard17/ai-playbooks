@@ -7,8 +7,8 @@
  },
  {
   "file": "src/aipb/plan_store.py",
-  "old": "            if other and (r.get(\"sfp\") != fps.get(n) or (carry is not None and not carry.get((r.get(\"sha\"), str(n)), False))):",
-  "new": "            if False:",
+  "old": "            other = not variant_kept(r, agreed.get(\"sha\"), fps.get(n), carry=carry, num=n)",
+  "new": "            other = False",
   "why": "marks of other content count"
  },
  {
@@ -703,44 +703,68 @@
  },
  {
   "file": "src/aipb/plan_store.py",
-  "old": "        if digest and r.get(\"sha\") and r.get(\"sha\") != digest:\n            continue\n        kept.append(r)",
-  "new": "        if False:\n            continue\n        kept.append(r)",
+  "old": "    if r.get(\"sha\") == digest:\n        return True",
+  "new": "    if True:\n        return True",
   "why": "records under an old digest count for the new digest"
  },
  {
   "file": "src/aipb/plan_store.py",
-  "old": "                if held and (s.get(\"if_not\") or {}).get(\"kind\") in (\"fix\", \"rollback\"):\n                    rnd += 1",
+  "old": "                if kind in (\"fix\", \"rollback\"):\n                    rnd += 1",
   "new": "                if False:\n                    rnd += 1",
   "why": "a fail with fix does not open a new round"
  },
  {
   "file": "src/aipb/plan_store.py",
-  "old": "            if loop_mode == \"do\":\n                rnd += 1\n            else:",
-  "new": "            if loop_mode == \"do\":\n                pass\n            else:",
+  "old": "            if loop_mode == \"do\":\n                rnd += 1\n            elif while_seen:",
+  "new": "            if loop_mode == \"do\":\n                pass\n            elif while_seen:",
   "why": "a do loop pass does not open a new round"
  },
  {
   "file": "src/aipb/plan_store.py",
-  "old": "            elif ev == \"take\":\n                choice = \"\"",
-  "new": "            elif ev == \"take\":\n                pass",
+  "old": "        elif ev == \"take\":\n            choice = \"\"",
+  "new": "        elif ev == \"take\":\n            pass",
   "why": "a take does not drop the preliminary choice"
  },
  {
   "file": "src/aipb/plan_store.py",
-  "old": "                rr = r.get(\"round\")\n                if not isinstance(rr, int) or rr == rnd:\n                    choice = val",
-  "new": "                rr = r.get(\"round\")\n                if not isinstance(rr, int):\n                    choice = val",
+  "old": "            if not isinstance(rr, int) or rr == rnd:\n                choice = val",
+  "new": "            if not isinstance(rr, int):\n                choice = val",
   "why": "a stale round's choice is taken for the current round"
  },
  {
   "file": "src/aipb/plan_store.py",
-  "old": "            if not attempt_open[n] or r.get(\"attempt\") != attempts[n] or (r.get(\"value\") or \"\") != attempt_variant[n]:\n                    continue",
-  "new": "            if False:\n                    continue",
+  "old": "                    ok = attempt_open[n] and r.get(\"attempt\") == attempts[n] and (r.get(\"value\") or \"\") == attempt_variant[n]",
+  "new": "                    ok = True",
   "why": "a mark of another attempt or variant is folded into the step's mark"
  },
  {
   "file": "src/aipb/plan_store.py",
-  "old": "            if n in var_steps:\n                    attempts[n] += 1\n                    attempt_variant[n] = r.get(\"value\") or \"\"\n                    attempt_open[n] = True",
-  "new": "            if n in var_steps:\n                    attempts[n] += 0\n                    attempt_variant[n] = r.get(\"value\") or \"\"\n                    attempt_open[n] = True",
+  "old": "                if n in var_steps:\n                    attempts[n] = all_starts[n]",
+  "new": "                if n in var_steps:\n                    attempts[n] += 0",
   "why": "a start does not open a new attempt"
+ },
+ {
+  "file": "src/aipb/plan_blocks.py",
+  "old": "            if who in people:\n                out.append(\"%sstep %s: a variant step is done by a role or bot, not by a person (%s)\" % (line, s[\"num\"], who))",
+  "new": "            if False:\n                out.append(\"%sstep %s: a variant step is done by a role or bot, not by a person (%s)\" % (line, s[\"num\"], who))",
+  "why": "a variant step of a person passes the check"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "    if r.get(\"sfp\") != fp:\n        return False",
+  "new": "    if False:\n        return False",
+  "why": "a record of another digest with another fingerprint stays"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "    if dropped is not None:\n        return str(num) not in dropped",
+  "new": "    if dropped is not None:\n        return True",
+  "why": "a step dropped by the D6 carry keeps its old records"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "                if kind == \"rollback\":\n                    rollback_attempt, rollback_variant = fallback_att, variant",
+  "new": "                if kind == \"rollback\":\n                    rollback_attempt, rollback_variant = 0, \"\"",
+  "why": "the failed rollback attempt is not remembered"
  }
 ]

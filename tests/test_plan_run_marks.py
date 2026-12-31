@@ -781,3 +781,41 @@ class VariantRunMarks(RunMarks):
         self.assertIn("variants: fresh, repair", out)
         self.assertIn("chosen: repair", out)
         self.assertIn("attempt 1", out)
+
+    def test_show_names_a_pending_choice_without_an_attempt(self):
+        d = self._variant_detail()
+        d.pop("current_variant", None)
+        d.pop("current_attempt", None)
+        d["current_choice"] = "fresh"
+        d["steps"][0].pop("variant", None)
+        d["steps"][0].pop("attempt", None)
+        d["steps"][0]["choice"] = "fresh"
+        self.server.detail = d
+        rc, out, err = pb("show", RUN)
+        self.assertEqual(rc, 0, err)
+        self.assertIn("choice: fresh (not started)", out)
+        self.assertNotIn("chosen:", out)
+        self.assertNotIn("attempt", out)
+
+    def test_a_choose_in_rollback_names_the_rollback_and_choose_needs_a_why(self):
+        d = self._variant_detail()
+        d["steps"][0]["mark"] = "rollback"
+        self.server.detail = d
+        rc, _, err = pb("choose", RUN, "1", "fresh", "--why", "x")
+        self.assertEqual(rc, 1)
+        self.assertIn("rolling back", err)
+        self.assertIn("--rolled-back", err)
+        rc, _, err = pb("choose", RUN, "1", "fresh")
+        self.assertEqual(rc, 2)
+        self.assertIn("why is required", err)
+        rc, _, err = pb("choose", RUN, "1", "fresh", "--why", "x", "--attempt", "1")
+        self.assertEqual(rc, 2)
+
+    def test_a_plain_step_refuses_attempt_and_variant_flags(self):
+        self.server.detail = detail(marks=("wait", "wait"))
+        rc, _, err = pb("done", RUN, "1", "--attempt", "1", "--proof", "ok")
+        self.assertEqual(rc, 1)
+        self.assertIn("has no variants", err)
+        rc, _, err = pb("start", RUN, "1", "--variant", "fresh", "--why", "x")
+        self.assertEqual(rc, 1)
+        self.assertIn("has no variants", err)

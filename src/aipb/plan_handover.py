@@ -236,7 +236,10 @@ def notify(cfg: dict, name: str) -> list:
             msg = tr(cfg, "n.step_person", name, plan_cards.name(s), plan_cards.spoken(s), s["done"], name, n) + suffix
             once(key_of("person", s), n, person(msg))
         else:
-            msg = tr(cfg, "n.step_actor", name, plan_cards.name(s), plan_cards.spoken(s), name, n, s["done"])
+            if s.get("variants"):
+                msg = tr(cfg, "n.step_variant", name, plan_cards.name(s), plan_cards.spoken(s), name, n, ", ".join(s["variants"]))
+            else:
+                msg = tr(cfg, "n.step_actor", name, plan_cards.name(s), plan_cards.spoken(s), name, n, s["done"])
             if s.get("confirm") == "yes":
                 msg += tr(cfg, "n.confirm_suffix")
             announce(cfg, once, key_of("actor", s), n, s["who"], L(msg + suffix))

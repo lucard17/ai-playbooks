@@ -364,5 +364,11 @@
   "old": "json.dumps({k: v for k, v in step.items() if k not in skip}, sort_keys=True, ensure_ascii=False)",
   "new": "json.dumps(step, sort_keys=True, ensure_ascii=False)",
   "why": "a typo fixed in a say resets the marks of a step"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "    for k in (\"attempt\", \"round\"):\n        n = rec.get(k)\n        if isinstance(n, int) and not isinstance(n, bool) and n > 0:\n            out[k] = n",
+  "new": "    for k in (\"attempt\", \"round\"):\n        n = rec.get(k)\n        if False:\n            out[k] = n",
+  "why": "a mirrored variant mark carries no attempt or round"
  }
 ]
