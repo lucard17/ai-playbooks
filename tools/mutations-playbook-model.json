@@ -772,5 +772,11 @@
   "old": "            if \"${\" in who:\n                out.append(\"%sstep %s: a variant step's who: names a role or bot, not a value (%s)\" % (line, s[\"num\"], who))",
   "new": "            if False:\n                out.append(\"%sstep %s: a variant step's who: names a role or bot, not a value (%s)\" % (line, s[\"num\"], who))",
   "why": "a value in the who: of a variant step passes the check"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "        st = fold(plan, sim, digest or \"x\", name=name, carry_override=carry_map)",
+  "new": "        st = fold(plan, sim, digest or \"x\", name=name, carry_override=None)",
+  "why": "the recovery simulation drops the carried old-digest records"
  }
 ]

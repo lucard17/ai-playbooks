@@ -780,10 +780,52 @@
   }
  },
  {
-  "name": "recovery-with-old-digest-carried-fail",
-  "text": "# Playbook: flex rounds\nGoal: the app moves\nMode: flexible\n\n## Proposal\n**Why.** a\n**What changes.** b\n**What does not change.** c\n**Risks.** d\n**Rollback.** e\n\n```playbook\nstep 0100-work\n  who:     builder\n  say:     Do the work\n  variant a\n    do      work a\n    ensure  `a` exits 0\n  variant b\n    do      work b\n    ensure  `b` exits 0\n  else    run 0900-back\n\nrecovery 0900-back\n  who:     builder\n  say:     Roll back\n  variant undo\n    do      undo it\n    ensure  `undo` exits 0\n  variant restore\n    do      restore it\n    ensure  `restore` exits 0\n  else    stop\n```\n",
+  "name": "recovery-old-digest-carried-fail-opens-second-round",
+  "text": "# Playbook: flex rounds\nGoal: the app moves\nMode: flexible\n\n## Proposal\n**Why.** a\n**What changes.** b\n**What does not change.** c\n**Risks.** d\n**Rollback.** e\n\n```playbook\nstep 0100-work\n  who:     builder\n  say:     Do the work\n  variant a\n    do      work a\n    ensure  `a` exits 0\n  variant b\n    do      work b\n    ensure  `b` exits 0\n  else    run 0900-back\n\nstep 0150-broke\n  who:     builder\n  say:     Break it\n  ensure  `check` exits 0\n  else    run 0900-back\n\nwhile 0200-loop: `more` exits 0\n  max:     2\n  who:     builder\n  say:     Keep going\n  body\n    step 0210-body\n      who:     builder\n      say:     Do a pass\n      ensure  `pass` exits 0\n      else    stop\n    recovery 0900-back\n      who:     builder\n      say:     Roll back\n      variant undo\n        do      undo it\n        ensure  `undo` exits 0\n      variant restore\n        do      restore it\n        ensure  `restore` exits 0\n      else    stop\n```\n",
   "digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
   "events": [
+   {
+    "ev": "decide",
+    "step": "0200-loop",
+    "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "value": "yes",
+    "proof": "more"
+   },
+   {
+    "ev": "fail",
+    "step": "0150-broke",
+    "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "why": "broke"
+   },
+   {
+    "ev": "start",
+    "step": "0900-back",
+    "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "value": "undo",
+    "attempt": 1,
+    "round": 1
+   },
+   {
+    "ev": "done",
+    "step": "0900-back",
+    "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "value": "undo",
+    "attempt": 1,
+    "proof": "ok"
+   },
+   {
+    "ev": "done",
+    "step": "0210-body",
+    "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "proof": "ok"
+   },
+   {
+    "ev": "decide",
+    "step": "0200-loop",
+    "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "value": "yes",
+    "proof": "more"
+   },
    {
     "ev": "start",
     "step": "0100-work",
@@ -801,22 +843,14 @@
     "value": "a",
     "attempt": 1,
     "why": "broke"
-   },
-   {
-    "ev": "start",
-    "step": "0900-back",
-    "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-    "value": "undo",
-    "attempt": 1,
-    "round": 1
    }
   ],
   "step": "0900-back",
   "state": {
-   "round": 1,
+   "round": 3,
    "attempt": 1,
-   "open": true,
-   "variant": "undo",
+   "open": false,
+   "variant": "",
    "choice": "",
    "rollback_attempt": 0,
    "rollback_variant": ""
