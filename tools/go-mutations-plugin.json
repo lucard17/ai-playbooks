@@ -8343,8 +8343,8 @@
  },
  {
   "file": "mattermost-plugin/server/authority.go",
-  "old": "\t\t\tif !ok && noRightOfNewDigest(run, latestVi, st, gs, int64(now)) { // the actor reads what right to give (D6)\n\t\t\t\twhy = withRightToGive(why, p.tr(\"right.to_give\", run.Playbook, run.RequestedBy, run.Playbook, run.RequestedBy))\n\t\t\t}",
-  "new": "\t\t\tif false && !ok && noRightOfNewDigest(run, latestVi, st, gs, int64(now)) { // the actor reads what right to give (D6)\n\t\t\t\twhy = withRightToGive(why, p.tr(\"right.to_give\", run.Playbook, run.RequestedBy, run.Playbook, run.RequestedBy))\n\t\t\t}",
+  "old": "\t\t\tif !ok && noRightOfNewDigest(vi, latestVi, run, st, gs, int64(now)) { // the actor reads what right to give (D6)\n\t\t\t\twhy = withRightToGive(why, p.tr(\"right.to_give\", run.Playbook, run.RequestedBy, run.Playbook, run.RequestedBy))\n\t\t\t}",
+  "new": "\t\t\tif false && !ok && noRightOfNewDigest(vi, latestVi, run, st, gs, int64(now)) { // the actor reads what right to give (D6)\n\t\t\t\twhy = withRightToGive(why, p.tr(\"right.to_give\", run.Playbook, run.RequestedBy, run.Playbook, run.RequestedBy))\n\t\t\t}",
   "why": "the agreement-ended refusal does not name the right to give"
  },
  {
@@ -8430,5 +8430,11 @@
   "old": "\t\tcase oldMode != newMode:\n\t\t\tchanged[n] = \"reagree.why_step\"\n\t\tcase Fingerprint(os, oldMode) != Fingerprint(ns, newMode):\n\t\t\tchanged[n] = \"reagree.why_step\"",
   "new": "\t\tcase false:\n\t\t\tchanged[n] = \"reagree.why_step\"\n\t\tcase (Fingerprint(os, newMode) != Fingerprint(ns, newMode)) && oldMode != \"\\x00\":\n\t\t\tchanged[n] = \"reagree.why_step\"",
   "why": "a step keeps its mark across a strict-flexible switch"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\tif latestVi.conceptDigest == vi.conceptDigest {\n\t\treturn false\n\t}",
+  "new": "\tif false && latestVi.conceptDigest == vi.conceptDigest {\n\t\treturn false\n\t}",
+  "why": "the right-to-give hint is added for an allowed edit whose contract digest did not change"
  }
 ]

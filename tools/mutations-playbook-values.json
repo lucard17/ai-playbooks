@@ -205,8 +205,8 @@
  },
  {
   "file": "src/aipb/plan_values.py",
-  "old": "    if st.get(\"current\"):\n        old, marks = plan, st[\"marks\"]\n    else:\n        old = agreed_plan(name, st)\n        if old is None:\n            return []\n        a = st.get(\"agreed\") or {}\n        kept, shas = plan_store.kept_at(name, a.get(\"sha\"))\n        carry = {\"texts\": kept, \"files\": shas or a.get(\"files\")}\n        marks = plan_store.fold(old, recs, a.get(\"sha\"), name=name, carry_source=carry)[\"marks\"]",
-  "new": "    old, marks = plan, st[\"marks\"]",
+  "old": "    old_ctx = None\n    if st.get(\"current\"):",
+  "new": "    old_ctx = None\n    if True:",
   "why": "a started step is judged by the marks of the pending plan"
  },
  {
@@ -217,8 +217,8 @@
  },
  {
   "file": "src/aipb/plan_values.py",
-  "old": "and fps.get(s[\"num\"]) != plan_store.step_fp(s, omode)]\n\n\ndef changed_steps",
-  "new": "]\n\n\ndef changed_steps",
+  "old": "        return [n for n in started_nums if fps.get(n) != olds.get(n)]",
+  "new": "        return [n for n in started_nums]",
   "why": "any started step blocks, not only a changed one"
  },
  {
@@ -553,8 +553,14 @@
  },
  {
   "file": "src/aipb/plan_values.py",
-  "old": "        carry = {\"texts\": kept, \"files\": shas or a.get(\"files\")}\n        marks = plan_store.fold(old, recs, a.get(\"sha\"), name=name, carry_source=carry)[\"marks\"]",
-  "new": "        carry = {\"texts\": kept, \"files\": shas or a.get(\"files\")}\n        marks = plan_store.fold(old, recs, a.get(\"sha\"), name=name, carry_source=None)[\"marks\"]",
+  "old": "        marks = plan_store.fold(old, recs, a.get(\"sha\"), name=name, carry_source=carry)[\"marks\"]",
+  "new": "        marks = plan_store.fold(old, recs, a.get(\"sha\"), name=name, carry_source=None)[\"marks\"]",
   "why": "the agreed plan folded passes the live source as the current carry side"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "    drops = plan_store.carry_dropped(old_ctx, new_ctx)",
+  "new": "    drops = set()",
+  "why": "the started guard ignores the carry drops, so a started step loses its mark silently"
  }
 ]
