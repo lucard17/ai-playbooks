@@ -562,6 +562,31 @@ func variantProblems(plan *Plan) string {
 	return ""
 }
 
+// variantPersonProblem refuses a variant step whose who: resolves to a person account: a variant step is done by a role or
+// bot (the tool's check refuses it the same way).
+func (p *Plugin) variantPersonProblem(plan *Plan, owner string) (string, *markRefusal) {
+	if plan == nil {
+		return "", nil
+	}
+	book := p.authorityBookOf(owner)
+	for _, s := range plan.Steps {
+		if len(stepVariants(s)) == 0 {
+			continue
+		}
+		who, _ := s["who"].(string)
+		perfs, why := p.performersOf(book, who)
+		if why != nil {
+			return "", why
+		}
+		for _, pf := range perfs {
+			if pf.id != "" && !pf.bot {
+				return fmt.Sprintf("step %s: a variant step is done by a role or bot, not by a person (%s)", StepNum(s), pf.name), nil
+			}
+		}
+	}
+	return "", nil
+}
+
 // playbookProblems is what the server refuses a version for on publish and agreement: a `note` outside its rules and a
 // `variant` outside its rules.
 func playbookProblems(plan *Plan) string {

@@ -512,7 +512,7 @@ func (c *markCtx) decide(run Run, evs []RunEvent, ags []Agreement) (MarkDecision
 		}
 	}
 	if len(stepVariants(c.step)) > 0 {
-		ra := roundAttemptOf(c.steps, evs, c.digest, num, c.mode)
+		ra := roundAttemptOf(c.steps, evs, c.digest, num, c.mode, c.dropped)
 		c.round = ra.Round
 		switch c.req.Ev {
 		case "variant":
@@ -640,6 +640,9 @@ func (c *markCtx) guard(f Fold, evs []RunEvent) *markRefusal {
 		return waits()
 	}
 	hasVar := len(stepVariants(s)) > 0
+	if !hasVar && (c.req.Attempt != 0 || (isIn(ev, "start", "done", "fail", "rolled-back", "wait") && c.req.Value != "")) {
+		return bad("state", "step %s has no variants: --attempt and --variant are for a step with variants", num)
+	}
 	variantMark := func() *markRefusal { // done, fail, wait and rolled-back of a variant step name its attempt and variant
 		if !hasVar {
 			return nil
@@ -647,7 +650,20 @@ func (c *markCtx) guard(f Fold, evs []RunEvent) *markRefusal {
 		if c.req.Attempt == 0 || c.req.Value == "" {
 			return refuseMark(http.StatusBadRequest, "missing", num, "the step has variants: a %s names its attempt and its variant (--attempt <n> --variant <name>)", ev)
 		}
-		ra := roundAttemptOf(c.steps, evs, c.digest, num, c.mode)
+		ra := roundAttemptOf(c.steps, evs, c.digest, num, c.mode, c.dropped)
+		if ev == "rolled-back" {
+			base := ra.RollbackAttempt
+			if base == 0 {
+				base = ra.Attempt
+			}
+			if ra.RollbackAttempt == 0 || c.req.Attempt != ra.RollbackAttempt {
+				return bad("state", "the step is in attempt %d: a mark of attempt %d is refused", base, c.req.Attempt)
+			}
+			if c.req.Value != ra.RollbackVariant {
+				return bad("state", "the step's variant is %s: a %s of %s is refused", ra.RollbackVariant, ev, c.req.Value)
+			}
+			return nil
+		}
 		if !ra.Open || c.req.Attempt != ra.Attempt {
 			return bad("state", "the step is in attempt %d: a mark of attempt %d is refused", ra.Attempt, c.req.Attempt)
 		}
@@ -660,8 +676,14 @@ func (c *markCtx) guard(f Fold, evs []RunEvent) *markRefusal {
 		if !hasVar {
 			return bad("state", "step %s has no variants", num)
 		}
-		if isIn(mark, "run", "rollback") {
+		if c.req.Attempt != 0 {
+			return bad("state", "a choose takes no attempt")
+		}
+		if mark == "run" {
 			return bad("state", "the step is started: close it first — fail or wait — then choose in the next attempt")
+		}
+		if mark == "rollback" {
+			return bad("state", "the step is rolling back: close the rollback with fail --rolled-back, then choose in the next attempt")
 		}
 		if mark != "wait" {
 			return bad("state", "%s", c.stateWord(f, num))
@@ -698,7 +720,7 @@ func (c *markCtx) guard(f Fold, evs []RunEvent) *markRefusal {
 			if r := needs(c.req.Why, "why"); r != nil {
 				return r
 			}
-			ra := roundAttemptOf(c.steps, evs, c.digest, num, c.mode)
+			ra := roundAttemptOf(c.steps, evs, c.digest, num, c.mode, c.dropped)
 			v := c.req.Value
 			if v == "" {
 				v = ra.Choice
@@ -967,7 +989,7 @@ const maxMarkBody = 64 << 10
 
 // badMarkRequest says what is wrong with a body before the run is looked at; "" when it is fine (tests/vectors/mark-body.json).
 func badMarkRequest(req markRequest, now float64) string {
-	if !isIn(req.Ev, markEvs...) && req.Ev != "choose" {
+	if !isIn(req.Ev, markEvs...) {
 		return "the ev is not a mark: " + strconv.Quote(clip(req.Ev, 40))
 	}
 	if req.Step == "" || req.SID == "" {

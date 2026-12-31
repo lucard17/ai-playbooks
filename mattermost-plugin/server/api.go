@@ -169,11 +169,27 @@ func (p *Plugin) publish(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, "the playbook text sent is not the text the server builds from the files sent")
 		return
 	}
-	if plan, perrs := ParsePlan(req.Text); plan == nil {
+	plan, perrs := ParsePlan(req.Text)
+	if plan == nil {
 		fail(w, http.StatusBadRequest, "the server cannot parse the playbook: "+strings.Join(perrs, "; "))
 		return
-	} else if bad := playbookProblems(plan); bad != "" {
+	}
+	if bad := playbookProblems(plan); bad != "" {
 		fail(w, http.StatusBadRequest, "the server refuses the playbook: "+bad)
+		return
+	}
+	owner := uid
+	if o, oerr := p.store.Owner(name); oerr == nil {
+		owner = o
+	} else if !errors.Is(oerr, ErrNotFound) {
+		storeErr(w, oerr)
+		return
+	}
+	if msg, why := p.variantPersonProblem(plan, owner); why != nil {
+		why.write(w)
+		return
+	} else if msg != "" {
+		fail(w, http.StatusBadRequest, "the server refuses the playbook: "+msg)
 		return
 	}
 	if _, _, derr := digestAndFlexibleOfVersion(Version{Files: refs}, func(sha string) ([]byte, error) {

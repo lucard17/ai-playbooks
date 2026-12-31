@@ -1831,8 +1831,14 @@
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "str(d.current_variant) ? h(\"div\", {key: \"cv\", style: S.muted}, \"chosen variant: \" + str(d.current_variant) +",
+  "old": "str(d.current_variant) && Number(d.current_attempt) > 0 ? h(\"div\", {key: \"cv\", style: S.muted}, \"chosen variant: \" + str(d.current_variant) +",
   "new": "false ? h(\"div\", {key: \"cv\", style: S.muted}, \"chosen variant: \" + str(d.current_variant) +",
   "why": "the run page leaves the chosen variant out"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "choice && !variant ? \"choice \" + choice + \" (not started)\" : \"\"",
+  "new": "false ? \"choice \" + choice + \" (not started)\" : \"\"",
+  "why": "the run page leaves a pending choice out"
  }
 ]

@@ -100,11 +100,11 @@ type consentWorld struct {
 	digests map[string]string
 }
 
-// seedVersion17 makes a database at version 17 and puts the standing agreements, the grants, the open cards and the runs under them in
-// it, and returns the plugin over it. The caller passes the database from openPG.
+// seedVersion17 (the name is historical) migrates a database to the latest schema and puts the standing agreements, the
+// grants, the open cards and the runs under them in it, and returns the plugin over it. The caller passes the database from openPG.
 func seedVersion17(t *testing.T, db *sql.DB) *consentWorld {
 	t.Helper()
-	if err := migrateTo(db, 17); err != nil {
+	if err := Migrate(db); err != nil { // the latest schema: the plugin's code writes its newest columns
 		t.Fatal(err)
 	}
 	return seedConsent(t, NewSQLStore(db))
@@ -308,14 +308,14 @@ func TestConsentAnswersOfTheMemoryStore(t *testing.T) {
 	checkConsentAnswers(t, got)
 }
 
-// TestConsentAnswersOnSQLStore seeds a real database at version 17 and expects the very answers of the memory store. The name holds
-// `SQLStore`, which pgtest.sh selects.
+// TestConsentAnswersOnSQLStore seeds a real database at the latest schema and expects the very answers of the memory store. The
+// name holds `SQLStore`, which pgtest.sh selects.
 func TestConsentAnswersOnSQLStore(t *testing.T) {
 	db := openPG(t)
 	w := seedVersion17(t, db)
 	var top int
-	if err := db.QueryRow("SELECT MAX(version) FROM aipb_migration").Scan(&top); err != nil || top != 17 {
-		t.Fatalf("the seeded database is at version %d (%v), not 17", top, err)
+	if err := db.QueryRow("SELECT MAX(version) FROM aipb_migration").Scan(&top); err != nil || top != Migrations[len(Migrations)-1].Version {
+		t.Fatalf("the seeded database is at version %d (%v), not the latest", top, err)
 	}
 	for _, q := range []struct {
 		table string

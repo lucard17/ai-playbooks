@@ -833,6 +833,7 @@ func (p *Plugin) announce(run Run, by string, only []string, restrict bool) {
 	f := FoldRunWith(steps, foldRecords(evs, digest), digest, p.reagreeDropped(run), planMode(planObj))
 	lang := p.lang()
 	var ready []string
+	anyVariants := false
 	owner, _ := p.store.Owner(run.Playbook)
 	book := p.actorBookOf(owner)
 	for _, s := range steps {
@@ -851,6 +852,10 @@ func (p *Plugin) announce(run Run, by string, only []string, restrict bool) {
 		if say := asString(s["say"]); say != "" {
 			line += ": " + say
 		}
+		if names := variantNames(s); len(names) > 0 {
+			anyVariants = true
+			line += " (" + trIn(lang, "step.variants", strings.Join(names, ", ")) + ")"
+		}
 		ready = append(ready, line)
 	}
 	var msg string
@@ -860,7 +865,7 @@ func (p *Plugin) announce(run Run, by string, only []string, restrict bool) {
 		msg = trIn(lang, "run.started", run.ID, run.Playbook)
 	}
 	if len(ready) > 0 {
-		msg += trIn(lang, "run.ready_head") + strings.Join(ready, "\n- ") + "\n" + startHintIn(lang, run)
+		msg += trIn(lang, "run.ready_head") + strings.Join(ready, "\n- ") + "\n" + startHintFor(lang, run, anyVariants)
 	}
 	p.say(run, msg)
 }

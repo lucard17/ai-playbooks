@@ -288,6 +288,10 @@ CREATE TABLE IF NOT EXISTS aipb_grant_card (
 );
 ALTER TABLE aipb_run ADD COLUMN IF NOT EXISTS grant_id BIGINT NOT NULL DEFAULT 0;
 CREATE INDEX IF NOT EXISTS aipb_run_grant ON aipb_run (grant_id) WHERE grant_id > 0;`},
+	// playbook-modes, slice 3 (D99): the attempt and the round of a mark of a step with variants.
+	{Version: 18, SQL: `
+ALTER TABLE aipb_run_event ADD COLUMN IF NOT EXISTS attempt INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE aipb_run_event ADD COLUMN IF NOT EXISTS round INTEGER NOT NULL DEFAULT 0;`},
 }
 
 // Migrate applies the steps not yet applied, all in one transaction (so a failed step leaves nothing half done), and records

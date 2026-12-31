@@ -570,7 +570,7 @@
   "go/control": {
     "changed": true,
     "said": [
-      "Run run-X of roll started on the go of @carol. Ready now:\n- step 0100-roll — @alice-builder: Roll the release\nTo start a step: `aipb playbook start run-X \u003cstep\u003e` (a step with variants: add `--variant \u003cname\u003e --why \"\u003creason\u003e\"`)."
+      "Run run-X of roll started on the go of @carol. Ready now:\n- step 0100-roll — @alice-builder: Roll the release\nTo start a step: `aipb playbook start run-X \u003cstep\u003e`."
     ],
     "state": "run-X phase=running version=1 reagreed=false go=true stand=false events=run-requested:alice-builder,go-ordered:ai-playbooks,go-pressed:carol,run-started:ai-playbooks"
   },
@@ -1386,7 +1386,7 @@
     "changed": true,
     "said": [
       "Run run-X goes on by the decision of @alice.",
-      "Run run-X of roll — ready now:\n- step 0100-pre — @alice-builder: Roll staging\nTo start a step: `aipb playbook start run-X \u003cstep\u003e` (a step with variants: add `--variant \u003cname\u003e --why \"\u003creason\u003e\"`)."
+      "Run run-X of roll — ready now:\n- step 0100-pre — @alice-builder: Roll staging\nTo start a step: `aipb playbook start run-X \u003cstep\u003e`."
     ],
     "state": "run-X phase=running version=1 reagreed=false go=true stand=false events=run-requested:alice,go-ordered:ai-playbooks,go-pressed:carol,run-started:ai-playbooks,stood:ai-playbooks,stand-card:ai-playbooks,stand-pressed:alice,window-override:ai-playbooks"
   },

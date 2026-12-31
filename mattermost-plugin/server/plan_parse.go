@@ -44,7 +44,13 @@ type Plan struct {
 func (p *Plan) Canon() map[string]any {
 	steps := make([]any, len(p.Steps))
 	for i, s := range p.Steps {
-		steps[i] = map[string]any(s)
+		own := map[string]any{}
+		for k, v := range s {
+			if k != "_variants_order" {
+				own[k] = v
+			}
+		}
+		steps[i] = own
 	}
 	modes := map[string]any{}
 	for k, v := range p.Modes {
@@ -535,6 +541,7 @@ type node struct {
 	line           int
 	f              map[string]string // the fields of a step or an if
 	variants       map[string]map[string]string
+	variantOrder   []string
 	then, other    []*node
 	items          []string
 	body           []*node
@@ -856,6 +863,7 @@ func (p *blockParser) variantBlock(indent int, no int, own *node, name string) {
 	if !dup {
 		do, ens := fields["do"], fields["ensure"]
 		own.variants[name] = map[string]string{"do": do, "ensure": ens}
+		own.variantOrder = append(own.variantOrder, name)
 	}
 }
 
@@ -939,6 +947,7 @@ func unroll(nodes []*node, suffix string, env map[string]string, branch []any, g
 				vs[nm] = map[string]any{"do": subst(v["do"], env), "ensure": subst(v["ensure"], env)}
 			}
 			common["variants"] = vs
+			common["_variants_order"] = append([]string(nil), n.variantOrder...)
 		}
 		if w, ok := n.f["when"]; ok { // the condition on the values of a case; evaluated when the case is expanded
 			common["when"] = subst(w, env)

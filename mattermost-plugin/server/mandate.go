@@ -293,7 +293,7 @@ func (p *Plugin) mandateFor(rr *runReader, run Run, role, raw, cmd string) (mand
 	variantName, variantOpen := "", true
 	if cur != nil && len(stepVariants(cur)) > 0 {
 		varNames = variantNames(cur)
-		ra := roundAttemptOf(steps, evs, digest, d.Current, planMode(planObj))
+		ra := roundAttemptOf(steps, evs, digest, d.Current, planMode(planObj), p.reagreeDropped(run))
 		variantName, variantOpen = ra.Variant, ra.Open
 	} else if cur != nil {
 		do = normalizeCommand(asString(cur["do"]))

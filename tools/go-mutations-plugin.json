@@ -877,7 +877,7 @@
  },
  {
   "file": "mattermost-plugin/server/runs.go",
-  "old": "if r.SHA != agreed.SHA && (r.SFP != fps[n] || keepDropped[n]) {",
+  "old": "if !recKept(r, agreed.SHA, fps[n], keepDropped, n) {",
   "new": "if false {",
   "why": "a mark of an edited step counts"
  },
@@ -8445,20 +8445,20 @@
  },
  {
   "file": "mattermost-plugin/server/variants.go",
-  "old": "return digest == \"\" || r.SHA == \"\" || r.SHA == digest",
-  "new": "return true",
+  "old": "\tif r.SHA == digest {\n\t\treturn true\n\t}",
+  "new": "\tif true {\n\t\treturn true\n\t}",
   "why": "records under an old digest count for the new digest"
  },
  {
   "file": "mattermost-plugin/server/variants.go",
-  "old": "\t\t\tif loopMode == \"do\" {\n\t\t\t\tout.Round++\n\t\t\t} else {",
-  "new": "\t\t\tif loopMode == \"do\" {\n\t\t\t\tout.Round += 0\n\t\t\t} else {",
+  "old": "\t\t\tif loopMode == \"do\" {\n\t\t\t\tout.Round++\n\t\t\t}",
+  "new": "\t\t\tif loopMode == \"do\" {\n\t\t\t\tout.Round += 0\n\t\t\t}",
   "why": "a do loop pass does not open a new round"
  },
  {
   "file": "mattermost-plugin/server/variants.go",
-  "old": "\t\t\t\tif k := asString(ifn[\"kind\"]); k == \"fix\" || k == \"rollback\" {\n\t\t\t\t\tout.Round++\n\t\t\t\t}",
-  "new": "\t\t\t\tif k := asString(ifn[\"kind\"]); k == \"fix\" || k == \"rollback\" {\n\t\t\t\t\tout.Round += 0\n\t\t\t\t}",
+  "old": "\t\t\t\tif kind == \"fix\" || kind == \"rollback\" {\n\t\t\t\t\tout.Round++\n\t\t\t\t}",
+  "new": "\t\t\t\tif kind == \"fix\" || kind == \"rollback\" {\n\t\t\t\t\tout.Round += 0\n\t\t\t\t}",
   "why": "a fail with fix does not open a new round"
  },
  {
@@ -8505,8 +8505,8 @@
  },
  {
   "file": "mattermost-plugin/server/authority.go",
-  "old": "\t\tif isIn(mark, \"run\", \"rollback\") {\n\t\t\treturn bad(\"state\", \"the step is started: close it first — fail or wait — then choose in the next attempt\")\n\t\t}",
-  "new": "\t\tif isIn(mark, \"run\", \"rollback\") {\n\t\t\treturn nil\n\t\t}",
+  "old": "\t\tif mark == \"run\" {\n\t\t\treturn bad(\"state\", \"the step is started: close it first — fail or wait — then choose in the next attempt\")\n\t\t}",
+  "new": "\t\tif mark == \"run\" {\n\t\t\treturn nil\n\t\t}",
   "why": "a choice on a started step is accepted"
  },
  {
@@ -8550,5 +8550,71 @@
   "old": "\tparts = append(parts, d6StepStrings(s, \"variants\")...)",
   "new": "\t_ = d6StepStrings(s, \"variants\")",
   "why": "the files a variant names are not in the D6 carry"
+ },
+ {
+  "file": "mattermost-plugin/server/variants.go",
+  "old": "\t\t\t} else if whileSeen {\n\t\t\t\tout.Round++\n\t\t\t} else {\n\t\t\t\twhileSeen = true\n\t\t\t}",
+  "new": "\t\t\t} else if whileSeen {\n\t\t\t\tout.Round += 0\n\t\t\t} else {\n\t\t\t\twhileSeen = true\n\t\t\t}",
+  "why": "a while loop pass after a fail-fix does not increase the round"
+ },
+ {
+  "file": "mattermost-plugin/server/variants.go",
+  "old": "\t\t\t\tif kind == \"rollback\" {\n\t\t\t\t\tout.RollbackAttempt, out.RollbackVariant = fallbackAtt, out.Variant\n\t\t\t\t}",
+  "new": "\t\t\t\tif kind == \"rollback\" {\n\t\t\t\t\tout.RollbackAttempt, out.RollbackVariant = fallbackAtt, \"\"\n\t\t\t\t}",
+  "why": "the failed rollback attempt is not remembered"
+ },
+ {
+  "file": "mattermost-plugin/server/variants.go",
+  "old": "\t\tcase \"take\":\n\t\t\tout.Choice = \"\"",
+  "new": "\t\tcase \"take\":\n\t\t\tout.Choice = out.Choice",
+  "why": "a take does not drop the preliminary choice"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\t\tif ev == \"rolled-back\" {\n\t\t\tbase := ra.RollbackAttempt",
+  "new": "\t\tif false {\n\t\t\tbase := ra.RollbackAttempt",
+  "why": "a rolled-back mark is judged only against an open attempt"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\t\tif mark == \"rollback\" {\n\t\t\treturn bad(\"state\", \"the step is rolling back: close the rollback with fail --rolled-back, then choose in the next attempt\")\n\t\t}",
+  "new": "\t\tif false {\n\t\t\treturn bad(\"state\", \"the step is rolling back: close the rollback with fail --rolled-back, then choose in the next attempt\")\n\t\t}",
+  "why": "choose in rollback does not name the way out"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\tif !hasVar && (c.req.Attempt != 0 || (isIn(ev, \"start\", \"done\", \"fail\", \"rolled-back\", \"wait\") && c.req.Value != \"\")) {",
+  "new": "\tif false && (c.req.Attempt != 0 || (isIn(ev, \"start\", \"done\", \"fail\", \"rolled-back\", \"wait\") && c.req.Value != \"\")) {",
+  "why": "a plain step accepts --attempt or --variant silently"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\tif req.Ev == \"choose\" { // the CLI verb of the preliminary choice; its journal record is `variant` (D7)\n\t\treq.Ev = \"variant\"\n\t}",
+  "new": "\tif false {\n\t\treq.Ev = \"variant\"\n\t}",
+  "why": "an ev choose on the JSON route is refused"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "\t\t\t\tst.Choice = ra.Choice",
+  "new": "\t\t\t\tst.Choice = \"\"",
+  "why": "the run detail leaves the pending choice out"
+ },
+ {
+  "file": "mattermost-plugin/server/trigger.go",
+  "old": "\t\t\tif pf.id != \"\" && !pf.bot {\n\t\t\t\treturn fmt.Sprintf(\"step %s: a variant step is done by a role or bot, not by a person (%s)\", StepNum(s), pf.name), nil\n\t\t\t}",
+  "new": "\t\t\tif false {\n\t\t\t\treturn fmt.Sprintf(\"step %s: a variant step is done by a role or bot, not by a person (%s)\", StepNum(s), pf.name), nil\n\t\t\t}",
+  "why": "a variant step of a person is published"
+ },
+ {
+  "file": "mattermost-plugin/server/clockrules.go",
+  "old": "\tkey := \"start.hint\"\n\tif variant {\n\t\tkey = \"start.hint_variant\"\n\t}",
+  "new": "\tkey := \"start.hint\"\n\tif false {\n\t\tkey = \"start.hint_variant\"\n\t}",
+  "why": "the ready notice of a variant step gives no variant hint"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_parse.go",
+  "old": "\t\town.variantOrder = append(own.variantOrder, name)",
+  "new": "\t\t_ = own.variantOrder",
+  "why": "the parser loses the source order of variants"
  }
 ]

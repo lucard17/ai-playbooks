@@ -528,9 +528,12 @@
         const blocks = [];
         if (lab.id || short) {
             const variant = str(d.current_variant), attempt = Number(d.current_attempt) > 0 ? Number(d.current_attempt) : 0;
+            const choice = str(d.current_choice);
             blocks.push(h("section", {key: "hand", "aria-label": "Step in hand"},
                 h("h2", {style: S.h2}, "Step in hand"),
-                h("div", {style: S.callout}, joinDot([h("span", {style: S.stepId}, lab.id), short || "", variant ? "variant " + variant : "", attempt ? "attempt " + attempt : ""]))));
+                h("div", {style: S.callout}, joinDot([h("span", {style: S.stepId}, lab.id), short || "",
+                    variant && attempt ? "variant " + variant : "", attempt ? "attempt " + attempt : "",
+                    choice && !variant ? "choice " + choice + " (not started)" : ""]))));
         }
         const state = str(d.state), words = state === "requested" ? WAIT_WORDS.go : state === "stood" ? WAIT_WORDS.card : str(d.reagree_card) ? WAIT_WORDS.reagree : "";
         let actor = null;
@@ -1253,8 +1256,8 @@
                 str(d.mode) === "flexible" ? h("span", {style: S.muted}, "mode flexible") : null,
                 d.digest ? h("span", {style: S.muted, title: str(d.digest)}, "digest ", h("code", {}, shortHash(d.digest))) : null, copyBtn(d.digest, "digest"),
                 Link(h, href(encodeURIComponent(x.playbook)), "the playbook", () => nav(encodeURIComponent(x.playbook)))),
-            str(d.current_variant) ? h("div", {key: "cv", style: S.muted}, "chosen variant: " + str(d.current_variant) +
-                (Number(d.current_attempt) > 0 ? " · attempt " + Number(d.current_attempt) : "")) : null,
+            str(d.current_variant) && Number(d.current_attempt) > 0 ? h("div", {key: "cv", style: S.muted}, "chosen variant: " + str(d.current_variant) +
+                " · attempt " + Number(d.current_attempt)) : str(d.current_choice) ? h("div", {key: "cv", style: S.muted}, "choice: " + str(d.current_choice) + " (not started)") : null,
             d.standing_id ? h("div", {key: "sa", style: S.muted}, "under the ",
                 Link(h, href("permission/" + encodeURIComponent(d.standing_id)), "standing agreement #" + str(d.standing_id), () => nav("permission/" + encodeURIComponent(d.standing_id)))) : null,
             d.grant_id ? h("div", {key: "gr", style: S.muted}, "under the ",

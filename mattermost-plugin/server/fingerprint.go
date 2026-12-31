@@ -111,7 +111,7 @@ func Fingerprint(s Step, mode ...string) string {
 	flexible := len(mode) > 0 && mode[0] == "flexible"
 	own := Step{}
 	for k, v := range s {
-		if k == "say" || (flexible && (k == "note" || k == "line")) {
+		if k == "say" || k == "_variants_order" || (flexible && (k == "note" || k == "line")) {
 			continue
 		}
 		own[k] = v

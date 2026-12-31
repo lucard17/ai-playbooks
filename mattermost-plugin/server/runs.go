@@ -356,6 +356,9 @@ func FoldRunWith(steps []Step, recs []RunEvent, currentSHA string, keepDropped m
 			}
 		}
 	}
+	allStarts := map[string]int{}
+	rollbackAttempt := map[string]int{}
+	rollbackVariant := map[string]string{}
 	if len(varSteps) > 0 {
 		f.Attempts, f.Variants, f.AttemptOpen = map[string]int{}, map[string]string{}, map[string]bool{}
 		for n := range varSteps {
@@ -391,6 +394,7 @@ func FoldRunWith(steps []Step, recs []RunEvent, currentSHA string, keepDropped m
 			delete(f.Marked, b)
 			if varSteps[b] {
 				f.AttemptOpen[b] = false
+				rollbackAttempt[b], rollbackVariant[b] = 0, ""
 			}
 		}
 		f.Marks[c], f.Why[c], f.Started[c], f.Rounds[c] = "wait", "", 0, 0
@@ -479,7 +483,13 @@ func FoldRunWith(steps []Step, recs []RunEvent, currentSHA string, keepDropped m
 			if !ok {
 				continue
 			}
-			if r.SHA != agreed.SHA && (r.SFP != fps[n] || keepDropped[n]) {
+			if varSteps[n] && ev == "start" {
+				allStarts[n]++
+			}
+			if !recKept(r, agreed.SHA, fps[n], keepDropped, n) {
+				if varSteps[n] && ev == "start" && !f.AttemptOpen[n] {
+					f.Attempts[n] = allStarts[n]
+				}
 				if isIn(ev, "done", "skip") {
 					if cond, ok := s["loop"].(string); ok {
 						if info, has := f.Loops[cond]; has && info.Phase == "body" {
@@ -511,8 +521,14 @@ func FoldRunWith(steps []Step, recs []RunEvent, currentSHA string, keepDropped m
 					continue // a preliminary choice: no step mark changes
 				}
 				if isIn(ev, "done", "fail", "wait", "rolled-back") {
-					if !f.AttemptOpen[n] || r.Attempt != f.Attempts[n] || r.Value != f.Variants[n] {
-						continue // a mark of another attempt or variant is refused
+					ok := false
+					if ev == "rolled-back" {
+						ok = f.Marks[n] == "rollback" && r.Attempt == rollbackAttempt[n] && r.Value == rollbackVariant[n]
+					} else {
+						ok = f.AttemptOpen[n] && r.Attempt == f.Attempts[n] && r.Value == f.Variants[n]
+					}
+					if !ok {
+						continue // a mark of another attempt or variant, or a rollback of another attempt, is refused
 					}
 				}
 			}
@@ -541,15 +557,17 @@ func FoldRunWith(steps []Step, recs []RunEvent, currentSHA string, keepDropped m
 				}
 				f.Marks[n], f.Started[n], f.Holder[n] = "run", r.TS, Holder{By: r.By, As: r.As}
 				if varSteps[n] {
-					f.Attempts[n]++
+					f.Attempts[n] = allStarts[n]
 					f.Variants[n] = r.Value
 					f.AttemptOpen[n] = true
+					rollbackAttempt[n], rollbackVariant[n] = 0, ""
 				}
 			case "wait":
 				f.Marks[n], f.Why[n], f.Started[n] = "wait", r.Why, 0
 				delete(f.Holder, n)
 				if varSteps[n] {
 					f.AttemptOpen[n] = false
+					rollbackAttempt[n], rollbackVariant[n] = 0, ""
 				}
 			case "skip":
 				f.Marks[n], f.Why[n] = "skip", r.Why
@@ -575,6 +593,7 @@ func FoldRunWith(steps []Step, recs []RunEvent, currentSHA string, keepDropped m
 				f.Marks[n], f.Why[n] = "stop", "rolled back: "+why
 				if varSteps[n] {
 					f.AttemptOpen[n] = false
+					rollbackAttempt[n], rollbackVariant[n] = 0, ""
 				}
 			case "decide":
 				if asString(s["kind"]) == "while" {
@@ -633,6 +652,9 @@ func FoldRunWith(steps []Step, recs []RunEvent, currentSHA string, keepDropped m
 				limit, _ := ifNot["n"].(int)
 				f.Why[n] = r.Why
 				if varSteps[n] {
+					if kind == "rollback" {
+						rollbackAttempt[n], rollbackVariant[n] = f.Attempts[n], f.Variants[n]
+					}
 					f.AttemptOpen[n] = false
 				}
 				switch kind {
@@ -724,6 +746,7 @@ type StepState struct {
 	Variants []string `json:"variants,omitempty"`
 	Attempt  int      `json:"attempt,omitempty"`
 	Variant  string   `json:"variant,omitempty"`
+	Choice   string   `json:"choice,omitempty"`
 }
 
 // stepCalled is a step as people read it: its number and, when the plan gives one, its `say:` line — `0100-roll — Roll the
@@ -938,6 +961,7 @@ type RunDetail struct {
 	Mode           string `json:"mode,omitempty"`
 	CurrentVariant string `json:"current_variant,omitempty"`
 	CurrentAttempt int    `json:"current_attempt,omitempty"`
+	CurrentChoice  string `json:"current_choice,omitempty"`
 }
 
 // foldRecords are the lines a fold reads: the server's agreement stands in for the local approve records, which are left out.
@@ -977,11 +1001,12 @@ func deriveWith(r Run, steps []Step, evs []RunEvent, digest, agreement string, d
 		st := StepState{Num: n, What: what, Who: who, Mark: f.Marks[n], Why: f.Why[n], Round: f.Rounds[n], Require: asString(s["require"])}
 		if names := variantNames(s); len(names) > 0 {
 			st.Variants = names
-			ra := roundAttemptOf(steps, recs, digest, n, md)
-			st.Attempt = ra.Attempt
-			st.Variant = ra.Variant
-			if !ra.Open && ra.Choice != "" {
-				st.Variant = ra.Choice
+			ra := roundAttemptOf(steps, recs, digest, n, md, dropped)
+			if ra.Open {
+				st.Attempt = ra.Attempt
+				st.Variant = ra.Variant
+			} else {
+				st.Choice = ra.Choice
 			}
 		}
 		if lp, ok := s["loop"].(string); ok {
@@ -1060,6 +1085,7 @@ func deriveWith(r Run, steps []Step, evs []RunEvent, digest, agreement string, d
 		if i := slices.IndexFunc(d.Steps, func(x StepState) bool { return x.Num == n }); i >= 0 {
 			d.CurrentVariant = d.Steps[i].Variant
 			d.CurrentAttempt = d.Steps[i].Attempt
+			d.CurrentChoice = d.Steps[i].Choice
 		}
 		if isIn(f.Marks[n], "run", "rollback") {
 			d.CurrentBy = f.Holder[n].By

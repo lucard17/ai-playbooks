@@ -331,7 +331,7 @@ func isUniqueViolation(err error) bool {
 	return strings.Contains(msg, "23505") || strings.Contains(msg, "duplicate key value violates unique constraint")
 }
 
-const runEventColumns = "seq, ts, t, ev, step, actor, sid, sha, sfp, via, performer, value, proof, why, what, how, sent_by, origin, client_at, late, record"
+const runEventColumns = "seq, ts, t, ev, step, actor, sid, sha, sfp, via, performer, value, proof, why, what, how, sent_by, origin, client_at, late, record, attempt, round"
 
 // runEventInsert is the statement that stores one line of a run; its values are in runEventValues' order.
 var runEventInsert = func() string {
@@ -345,13 +345,13 @@ var runEventInsert = func() string {
 
 func runEventValues(id string, e RunEvent, sentBy string) []any {
 	return []any{id, e.Seq, e.TS, e.T, e.Ev, e.Step, e.By, e.SID, e.SHA, e.SFP, e.Via, e.As, e.Value, e.Proof, e.Why, e.What, e.How, sentBy,
-		e.Origin, e.ClientAt, e.Late, e.Record}
+		e.Origin, e.ClientAt, e.Late, e.Record, e.Attempt, e.Round}
 }
 
 func scanRunEvent(sc interface{ Scan(...any) error }) (RunEvent, error) {
 	var e RunEvent
 	err := sc.Scan(&e.Seq, &e.TS, &e.T, &e.Ev, &e.Step, &e.By, &e.SID, &e.SHA, &e.SFP, &e.Via, &e.As, &e.Value, &e.Proof, &e.Why, &e.What, &e.How, &e.SentBy,
-		&e.Origin, &e.ClientAt, &e.Late, &e.Record)
+		&e.Origin, &e.ClientAt, &e.Late, &e.Record, &e.Attempt, &e.Round)
 	return e, err
 }
 
@@ -637,7 +637,7 @@ func (s *SQLStore) EventsOfRuns(ids []string) (map[string][]RunEvent, error) {
 		var id string
 		var e RunEvent
 		if err := rows.Scan(&id, &e.Seq, &e.TS, &e.T, &e.Ev, &e.Step, &e.By, &e.SID, &e.SHA, &e.SFP, &e.Via, &e.As, &e.Value, &e.Proof, &e.Why, &e.What, &e.How, &e.SentBy,
-			&e.Origin, &e.ClientAt, &e.Late, &e.Record); err != nil {
+			&e.Origin, &e.ClientAt, &e.Late, &e.Record, &e.Attempt, &e.Round); err != nil {
 			return nil, err
 		}
 		out[id] = append(out[id], e)

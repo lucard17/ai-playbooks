@@ -428,6 +428,7 @@ func withinDue(start, notBefore, within int64) int64 {
 // reaches an agent only when it mentions that agent's bot).
 func (e *clockEnv) readyNotice(run Run, nums []string) *Notice {
 	var lines []string
+	anyVariants := false
 	for _, num := range nums {
 		s := e.step(num)
 		if s == nil {
@@ -442,6 +443,7 @@ func (e *clockEnv) readyNotice(run Run, nums []string) *Notice {
 			line += ": " + say
 		}
 		if names := variantNames(s); len(names) > 0 {
+			anyVariants = true
 			line += " (" + e.tr("step.variants", strings.Join(names, ", ")) + ")"
 		}
 		lines = append(lines, line)
@@ -449,7 +451,7 @@ func (e *clockEnv) readyNotice(run Run, nums []string) *Notice {
 	if len(lines) == 0 {
 		return nil
 	}
-	return &Notice{Way: "say", Msg: e.tr("clock.ready", run.ID, run.Playbook, strings.Join(lines, "\n- "), startHintIn(e.lang, run))}
+	return &Notice{Way: "say", Msg: e.tr("clock.ready", run.ID, run.Playbook, strings.Join(lines, "\n- "), startHintFor(e.lang, run, anyVariants))}
 }
 
 var pluginRunID = regexp.MustCompile(`^run-[0-9a-f]{12}$`) // the id `newRunID` makes; the tool reads only this shape as a run of the plugin
@@ -460,12 +462,19 @@ func startHint(run Run) string {
 	return startHintIn("en", run)
 }
 
-func startHintIn(lang string, run Run) string {
+func startHintIn(lang string, run Run) string { return startHintFor(lang, run, false) }
+
+// startHintFor is startHintIn, naming --variant and --why only when a ready step has variants (strict output stays as it was).
+func startHintFor(lang string, run Run, variant bool) string {
 	name := run.Playbook // a run the tool began keeps its local id: the tool reads that command by the name of the playbook
 	if pluginRunID.MatchString(run.ID) {
 		name = run.ID
 	}
-	return trIn(lang, "start.hint", name)
+	key := "start.hint"
+	if variant {
+		key = "start.hint_variant"
+	}
+	return trIn(lang, key, name)
 }
 
 func prefixAt(names []string) []string {

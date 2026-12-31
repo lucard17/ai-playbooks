@@ -2687,6 +2687,11 @@ test("a run page shows the chosen variant and attempt of the step in hand, and t
     assert.ok(runText.includes("mode flexible"), runText);
     assert.ok(runText.includes("chosen variant: repair · attempt 2"), runText);
     assert.ok(runText.includes("variant repair") && runText.includes("attempt 2"), runText);
+    const pending = Object.assign({}, d, {current_variant: "", current_attempt: 0, current_choice: "fresh"});
+    const pendingText = texts(lib.RunPageView(h, pending, o)).join("|");
+    assert.ok(pendingText.includes("choice: fresh (not started)"), pendingText);
+    assert.ok(pendingText.includes("choice fresh (not started)"), pendingText);
+    assert.ok(!pendingText.includes("chosen variant:"), pendingText);
     const rows = lib.stepRows({title: "t", goal: "g", mode: "flexible", steps: [{num: "0100-install", who: "builder", what: "0100-install",
         variants: {fresh: {do: "do fresh", ensure: "fresh ok"}, repair: {do: "do repair", ensure: "repair ok"}}}]});
     assert.strictEqual(rows.mode, "flexible");
