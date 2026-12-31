@@ -64,7 +64,7 @@ class PlaybooksPlugin(unittest.TestCase):
 
     def test_name_version_and_kinds(self):
         self.assertEqual(self.plugin.NAME, "playbooks")
-        self.assertEqual(self.plugin.VERSION, "0.4.0")
+        self.assertEqual(self.plugin.VERSION, "0.5.0")
         self.assertEqual(tuple(self.plugin.KINDS), ("grant",))
 
     def test_register_registers_the_grant(self):
@@ -195,7 +195,7 @@ class PlaybooksPlugin(unittest.TestCase):
         self.assertEqual(q.get("run"), ["run-37bd56371c68"])
 
     def test_every_mark_verb_names_its_run(self):
-        for verb in ("start", "done", "fail", "wait", "stop", "decide"):
+        for verb in ("start", "done", "fail", "wait", "stop", "decide", "choose"):
             self.install(status=200, body=b'{"ok": true, "why": "covered"}')
             self.plugin.grant("ops", "aipb playbook %s run-37bd56371c68 0100-spec" % verb, {})
             q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.fake.calls[0]["path"]).query)
@@ -208,6 +208,22 @@ class PlaybooksPlugin(unittest.TestCase):
             self.plugin.grant("ops", command, {})
             q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.fake.calls[0]["path"]).query)
             self.assertNotIn("run", q, command)
+
+    def test_a_choose_mark_names_its_run(self):
+        # a `choose` mark of a variant step names its run, with its variant and a trailing --attempt plain words
+        for command in ("aipb playbook choose run-37bd56371c68 0400-install fresh --why \"first attempt\"",
+                        "aipb playbook done run-37bd56371c68 0400-install --attempt 2 --variant repair --proof \"ok\""):
+            self.install(status=200, body=b'{"ok": true, "why": "covered"}')
+            self.plugin.grant("ops", command, {})
+            q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.fake.calls[0]["path"]).query)
+            self.assertEqual(q.get("run"), ["run-37bd56371c68"], command)
+
+    def test_the_grant_with_a_choose_mark_still_names_its_run_among_several_running_runs(self):
+        self.install(status=200, body=json.dumps({"ok": False, "why": "several running runs wait for ops: run-37bd56371c68, run-8cbb9f573010"}).encode())
+        command = "aipb playbook choose run-37bd56371c68 0400-install fresh --why \"first attempt\""
+        self.assertIsNone(self.plugin.grant("ops", command, {}))
+        q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.fake.calls[0]["path"]).query)
+        self.assertEqual(q.get("run"), ["run-37bd56371c68"])
 
     def test_a_command_with_a_mark_in_the_middle_names_the_run(self):
         self.install(status=200, body=b'{"ok": true, "why": "covered"}')

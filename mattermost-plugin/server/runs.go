@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -30,8 +31,11 @@ type RunEvent struct {
 	Value string  `json:"value"`
 	Proof string  `json:"proof"`
 	Why   string  `json:"why"`
-	What  string  `json:"what"`
-	How   string  `json:"how"`
+	// Attempt and Round are the attempt a mark names and the round it was made in (a step with variants); 0 when absent.
+	Attempt int    `json:"attempt,omitempty"`
+	Round   int    `json:"round,omitempty"`
+	What    string `json:"what"`
+	How     string `json:"how"`
 	// SentBy is the account that posted the line; the server sets it, a body never does, and it is not part of what makes two
 	// lines the same.
 	SentBy string `json:"sent_by"`
@@ -244,6 +248,10 @@ type Fold struct {
 	Decided   map[string]string    `json:"decided"`
 	Holder    map[string]Holder    `json:"holder"`
 	Loops     map[string]LoopState `json:"loops,omitempty"`
+	// Attempts, Variants and AttemptOpen hold the attempt state of a plan that has variant steps; nil when it has none.
+	Attempts    map[string]int    `json:"attempts,omitempty"`
+	Variants    map[string]string `json:"variant,omitempty"`
+	AttemptOpen map[string]bool   `json:"attempt_open,omitempty"`
 	// Marked is who made, and when, the line that set each step's mark as the fold counted it; a line the fold passed by is not
 	// here. It is a reading of this port only (the tool's fold keeps no such thing), so the vectors do not hold it.
 	Marked map[string]Mark `json:"-"`
@@ -317,6 +325,7 @@ func FoldRun(steps []Step, recs []RunEvent, currentSHA string, mode ...string) F
 func FoldRunWith(steps []Step, recs []RunEvent, currentSHA string, keepDropped map[string]bool, mode ...string) Fold {
 	byNum := map[string]Step{}
 	fps := map[string]string{}
+	varSteps := map[string]bool{}
 	f := Fold{Marks: map[string]string{}, Rounds: map[string]int{}, Why: map[string]string{}, Started: map[string]float64{},
 		Decided: map[string]string{}, Holder: map[string]Holder{}, Marked: map[string]Mark{}}
 	hasLoops := false
@@ -324,6 +333,9 @@ func FoldRunWith(steps []Step, recs []RunEvent, currentSHA string, keepDropped m
 		n := StepNum(s)
 		byNum[n] = s
 		fps[n] = Fingerprint(s, mode...)
+		if len(stepVariants(s)) > 0 {
+			varSteps[n] = true
+		}
 		if s["kind"] == "recovery" { // a recovery step is off until a failure sends there
 			f.Marks[n] = "off"
 		} else {
@@ -342,6 +354,12 @@ func FoldRunWith(steps []Step, recs []RunEvent, currentSHA string, keepDropped m
 					f.Loops[n] = LoopState{Iter: 0, Phase: "check"}
 				}
 			}
+		}
+	}
+	if len(varSteps) > 0 {
+		f.Attempts, f.Variants, f.AttemptOpen = map[string]int{}, map[string]string{}, map[string]bool{}
+		for n := range varSteps {
+			f.Attempts[n], f.Variants[n], f.AttemptOpen[n] = 0, "", false
 		}
 	}
 	applyBranches := func() {
@@ -371,6 +389,9 @@ func FoldRunWith(steps []Step, recs []RunEvent, currentSHA string, keepDropped m
 			delete(f.Holder, b)
 			delete(f.Decided, b)
 			delete(f.Marked, b)
+			if varSteps[b] {
+				f.AttemptOpen[b] = false
+			}
 		}
 		f.Marks[c], f.Why[c], f.Started[c], f.Rounds[c] = "wait", "", 0, 0
 		delete(f.Holder, c)
@@ -485,6 +506,16 @@ func FoldRunWith(steps []Step, recs []RunEvent, currentSHA string, keepDropped m
 				}
 				continue
 			}
+			if varSteps[n] {
+				if ev == "variant" {
+					continue // a preliminary choice: no step mark changes
+				}
+				if isIn(ev, "done", "fail", "wait", "rolled-back") {
+					if !f.AttemptOpen[n] || r.Attempt != f.Attempts[n] || r.Value != f.Variants[n] {
+						continue // a mark of another attempt or variant is refused
+					}
+				}
+			}
 			if _, done := f.Decided[n]; ev == "decide" && done {
 				if asString(s["kind"]) != "while" || !dropped[n] {
 					continue // the first decision of a condition stands
@@ -509,22 +540,42 @@ func FoldRunWith(steps []Step, recs []RunEvent, currentSHA string, keepDropped m
 					f.Why[n] = ""
 				}
 				f.Marks[n], f.Started[n], f.Holder[n] = "run", r.TS, Holder{By: r.By, As: r.As}
+				if varSteps[n] {
+					f.Attempts[n]++
+					f.Variants[n] = r.Value
+					f.AttemptOpen[n] = true
+				}
 			case "wait":
 				f.Marks[n], f.Why[n], f.Started[n] = "wait", r.Why, 0
 				delete(f.Holder, n)
+				if varSteps[n] {
+					f.AttemptOpen[n] = false
+				}
 			case "skip":
 				f.Marks[n], f.Why[n] = "skip", r.Why
 				delete(f.Holder, n)
+				if varSteps[n] {
+					f.AttemptOpen[n] = false
+				}
 			case "done":
 				f.Marks[n], f.Why[n] = "done", r.Proof
+				if varSteps[n] {
+					f.AttemptOpen[n] = false
+				}
 			case "stop":
 				f.Marks[n], f.Why[n] = "stop", r.Why
+				if varSteps[n] {
+					f.AttemptOpen[n] = false
+				}
 			case "rolled-back":
 				why := r.Why
 				if why == "" {
 					why = f.Why[n]
 				}
 				f.Marks[n], f.Why[n] = "stop", "rolled back: "+why
+				if varSteps[n] {
+					f.AttemptOpen[n] = false
+				}
 			case "decide":
 				if asString(s["kind"]) == "while" {
 					info, ok := f.Loops[n]
@@ -581,6 +632,9 @@ func FoldRunWith(steps []Step, recs []RunEvent, currentSHA string, keepDropped m
 				kind := anyStr(ifNot["kind"])
 				limit, _ := ifNot["n"].(int)
 				f.Why[n] = r.Why
+				if varSteps[n] {
+					f.AttemptOpen[n] = false
+				}
 				switch kind {
 				case "run":
 					target := anyStr(ifNot["run"])
@@ -665,6 +719,11 @@ type StepState struct {
 	Ensure  string         `json:"ensure,omitempty"`  // the step's ensure text (a Confirm step only)
 	Else    map[string]any `json:"else,omitempty"`    // the step's else as the parser gives it (a Confirm step only): kind, n, text, run
 	Iter    int            `json:"iter,omitempty"`    // the pass of a step in a loop (1-based; absent before the first pass)
+	// Variants are the names a step with variants declares (sorted); Attempt and Variant are its current attempt and its
+	// chosen variant (design.md, D7).
+	Variants []string `json:"variants,omitempty"`
+	Attempt  int      `json:"attempt,omitempty"`
+	Variant  string   `json:"variant,omitempty"`
 }
 
 // stepCalled is a step as people read it: its number and, when the plan gives one, its `say:` line — `0100-roll — Roll the
@@ -874,6 +933,11 @@ type RunDetail struct {
 	// ExplanationsVersion names a newer version with the same contract and other explanations (D5), 0 when there is none.
 	ExplanationsVersion int    `json:"explanations_version,omitempty"`
 	PlaybookLink        string `json:"playbook_link,omitempty"`
+	// Mode is the agreement mode of the run's version ("flexible" or ""); CurrentVariant and CurrentAttempt are the chosen
+	// variant and the attempt of the step in hand (design.md, D7, D9).
+	Mode           string `json:"mode,omitempty"`
+	CurrentVariant string `json:"current_variant,omitempty"`
+	CurrentAttempt int    `json:"current_attempt,omitempty"`
 }
 
 // foldRecords are the lines a fold reads: the server's agreement stands in for the local approve records, which are left out.
@@ -899,13 +963,27 @@ func derive(r Run, steps []Step, evs []RunEvent, digest, agreement string, mode 
 
 // deriveWith is derive with the steps a re-agreement dropped the marks of (design.md, D6).
 func deriveWith(r Run, steps []Step, evs []RunEvent, digest, agreement string, dropped map[string]bool, mode ...string) RunDetail {
-	f := FoldRunWith(steps, foldRecords(evs, agreement), digest, dropped, mode...)
-	d := RunDetail{RunView: RunView{Run: r, Status: f.Status}, Steps: []StepState{}, Events: evs}
+	recs := foldRecords(evs, agreement)
+	f := FoldRunWith(steps, recs, digest, dropped, mode...)
+	md := ""
+	if len(mode) > 0 {
+		md = mode[0]
+	}
+	d := RunDetail{RunView: RunView{Run: r, Status: f.Status}, Steps: []StepState{}, Events: evs, Mode: md}
 	for _, s := range steps {
 		n := StepNum(s)
 		what, _ := s["what"].(string)
 		who, _ := s["who"].(string)
 		st := StepState{Num: n, What: what, Who: who, Mark: f.Marks[n], Why: f.Why[n], Round: f.Rounds[n], Require: asString(s["require"])}
+		if names := variantNames(s); len(names) > 0 {
+			st.Variants = names
+			ra := roundAttemptOf(steps, recs, digest, n, md)
+			st.Attempt = ra.Attempt
+			st.Variant = ra.Variant
+			if !ra.Open && ra.Choice != "" {
+				st.Variant = ra.Choice
+			}
+		}
 		if lp, ok := s["loop"].(string); ok {
 			st.Iter = f.Loops[lp].Iter
 		} else if asString(s["kind"]) == "while" {
@@ -979,6 +1057,10 @@ func deriveWith(r Run, steps []Step, evs []RunEvent, digest, agreement string, d
 		d.CurrentWhat, _ = cur["what"].(string)
 		d.CurrentSay = asString(cur["say"])
 		d.CurrentWho, _ = cur["who"].(string)
+		if i := slices.IndexFunc(d.Steps, func(x StepState) bool { return x.Num == n }); i >= 0 {
+			d.CurrentVariant = d.Steps[i].Variant
+			d.CurrentAttempt = d.Steps[i].Attempt
+		}
 		if isIn(f.Marks[n], "run", "rollback") {
 			d.CurrentBy = f.Holder[n].By
 			d.WaitingSince = f.Started[n]

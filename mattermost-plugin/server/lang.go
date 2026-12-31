@@ -25,11 +25,12 @@ var chatText = map[string]struct{ en, ru string }{
 	"press.act_already": {"Nothing was changed: that press gave an act already.", "Ничего не изменено: это подтверждение уже дало действие."},
 	"term.until":        {" (term %s, until %s)", " (срок %s, до %s)"},
 	"step.line":         {"step %s — %s", "шаг %s — %s"},
+	"step.variants":     {"the step has variants: %s", "у шага есть варианты: %s"},
 	"step.iteration":    {" (iteration %d)", " (итерация %d)"},
 	"actors.or":         {" or ", " или "},
 	"actors.no_bot":     {" (no bot)", " (нет бота)"},
 	"notice.iteration":  {" (iteration %d)", " (итерация %d)"},
-	"start.hint":        {"To start a step: `aipb playbook start %s <step>`.", "Запустить шаг: `aipb playbook start %s <step>`."},
+	"start.hint":        {"To start a step: `aipb playbook start %s <step>` (a step with variants: add `--variant <name> --why \"<reason>\"`).", "Запустить шаг: `aipb playbook start %s <step>` (у шага с вариантами добавьте `--variant <name> --why \"<reason>\"`)."},
 
 	// --- the run watchdog (watchdog.go, D83) ---
 	"watchdog.post":              {"Run %s of %s: step %s has had no mark since %s; its deadline (%s) passed %s ago. The approvers are asked on the card below: keep waiting, postpone the question or end the run.", "Run %s из %s: шаг %s без отметки с %s; срок (%s) вышел %s назад. Согласующим задан вопрос на карточке ниже: ждать дальше, отложить вопрос или завершить run."},

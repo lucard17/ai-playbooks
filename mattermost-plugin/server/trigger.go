@@ -506,11 +506,79 @@ func noteProblems(plan *Plan) string {
 	return ""
 }
 
+// variantProblems mirrors the tool's `check` rule for `variant`: only in a flexible playbook, on a step or recovery, two or
+// more, each with do and ensure, a name [a-z][a-z0-9_-]* at most 24 characters, and no step-level do/ensure beside them.
+func variantProblems(plan *Plan) string {
+	if plan == nil {
+		return ""
+	}
+	flexible := plan.Mode == "flexible"
+	for _, s := range plan.Steps {
+		raw, has := s["variants"]
+		if !has {
+			continue
+		}
+		vs, ok := raw.(map[string]any)
+		if !ok || len(vs) == 0 {
+			continue
+		}
+		line := ""
+		if l, ok := s["line"].(int); ok && l > 0 {
+			line = fmt.Sprintf("line %d: ", l)
+		}
+		if kind := asString(s["kind"]); kind == "if" || kind == "while" {
+			return fmt.Sprintf("%s%s: variant is only for a step or a recovery — a condition takes no variant", line, StepNum(s))
+		}
+		if !flexible {
+			return fmt.Sprintf("%sstep %s: variant is only for a flexible playbook — add Mode: flexible to the playbook", line, StepNum(s))
+		}
+		if asString(s["do"]) != "" || asString(s["done"]) != "" {
+			return fmt.Sprintf("%sstep %s: a step with variants takes no do or ensure of its own", line, StepNum(s))
+		}
+		names := make([]string, 0, len(vs))
+		for n := range vs {
+			names = append(names, n)
+		}
+		sort.Strings(names)
+		for _, n := range names {
+			if !reVariantName.MatchString(n) {
+				return fmt.Sprintf("%sstep %s: variant %s — a name is a-z, 0-9, _ and -, starting with a letter, at most 24 characters",
+					line, StepNum(s), pyRepr(n))
+			}
+		}
+		if len(names) < 2 {
+			return fmt.Sprintf("%sstep %s: a step with variants names two or more (has %s)", line, StepNum(s), strings.Join(names, ", "))
+		}
+		for _, n := range names {
+			v, _ := vs[n].(map[string]any)
+			if asString(v["do"]) == "" {
+				return fmt.Sprintf("%sstep %s: variant %s has no do", line, StepNum(s), n)
+			}
+			if asString(v["ensure"]) == "" {
+				return fmt.Sprintf("%sstep %s: variant %s has no ensure", line, StepNum(s), n)
+			}
+		}
+	}
+	return ""
+}
+
+// playbookProblems is what the server refuses a version for on publish and agreement: a `note` outside its rules and a
+// `variant` outside its rules.
+func playbookProblems(plan *Plan) string {
+	if bad := noteProblems(plan); bad != "" {
+		return bad
+	}
+	return variantProblems(plan)
+}
+
 func planProblems(plan *Plan) string {
 	if bad := whenLeftover(plan); bad != "" {
 		return bad
 	}
 	if bad := noteProblems(plan); bad != "" {
+		return bad
+	}
+	if bad := variantProblems(plan); bad != "" {
 		return bad
 	}
 	if hp := plan.HeaderProblems(); len(hp) > 0 {

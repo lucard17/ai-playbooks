@@ -441,6 +441,9 @@ func (e *clockEnv) readyNotice(run Run, nums []string) *Notice {
 		if say := asString(s["say"]); say != "" {
 			line += ": " + say
 		}
+		if names := variantNames(s); len(names) > 0 {
+			line += " (" + e.tr("step.variants", strings.Join(names, ", ")) + ")"
+		}
 		lines = append(lines, line)
 	}
 	if len(lines) == 0 {

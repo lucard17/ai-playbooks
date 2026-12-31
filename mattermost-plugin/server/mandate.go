@@ -21,7 +21,7 @@ import (
 const mandateGoFresh = 2 * 3600
 
 var (
-	mandateMarkRe     = regexp.MustCompile(`^aipb\s+playbook\s+(start|done|fail|wait|stop|decide)\s+(run-[0-9a-f]{12})\s+(\S+)(\s+.*)?$`)
+	mandateMarkRe     = regexp.MustCompile(`^aipb\s+playbook\s+(start|done|fail|wait|stop|decide|choose)\s+(run-[0-9a-f]{12})\s+(\S+)(\s+.*)?$`)
 	mandateFileToken  = regexp.MustCompile(`^[A-Za-z0-9_./-]+\.(?:ya?ml|sh|py)$`)
 	mandateFileInDo   = regexp.MustCompile(`[A-Za-z0-9_./-]+\.(?:ya?ml|sh|py)`)
 	mandateWhitespace = regexp.MustCompile(`\s+`)
@@ -285,17 +285,49 @@ func (p *Plugin) mandateFor(rr *runReader, run Run, role, raw, cmd string) (mand
 		return no("step "+d.Current+" is "+d.CurrentWho+"'s, not "+role+"'s", d.Current)
 	}
 	do := ""
-	if cur != nil {
+	isMark := false
+	if m := mandateMarkRe.FindStringSubmatch(cmd); m != nil {
+		isMark = m[2] == run.ID && m[3] == d.Current && !hasShellControl(raw)
+	}
+	varNames := []string{}
+	variantName, variantOpen := "", true
+	if cur != nil && len(stepVariants(cur)) > 0 {
+		varNames = variantNames(cur)
+		ra := roundAttemptOf(steps, evs, digest, d.Current, planMode(planObj))
+		variantName, variantOpen = ra.Variant, ra.Open
+	} else if cur != nil {
 		do = normalizeCommand(asString(cur["do"]))
 	}
-	ok, what := mandateCovers(raw, cmd, run.ID, d.Current, do)
-	if !ok {
-		// what is the reason of the refusal; "" keeps the generic text (the reason names only the role's own words)
-		why := "the command is not of step " + d.Current + " of run " + run.ID
-		if what != "" {
-			why += ": " + what
+	ok, what := false, ""
+	if len(varNames) > 0 {
+		if isMark {
+			ok, what = true, "step's mark"
+		} else if !variantOpen {
+			return mandateAnswer{Why: mandateCut("the command is not of step "+d.Current+" of run "+run.ID+
+				": no attempt of the step is open — start it with a variant ("+strings.Join(varNames, ", ")+")", mandateWhyMax),
+				Run: run.ID, Step: d.Current, Kind: "command"}, nil
+		} else {
+			vdo := normalizeCommand(variantText(cur, variantName, "do"))
+			if ok2, why2 := mandateDoCovers(raw, cmd, vdo); ok2 {
+				ok, what = true, "step's command (variant "+variantName+")"
+			} else {
+				if why2 == "" {
+					why2 = "the command is not of the step's variant " + variantName
+				}
+				return mandateAnswer{Why: mandateCut("the command is not of step "+d.Current+" of run "+run.ID+": "+why2, mandateWhyMax),
+					Run: run.ID, Step: d.Current, Kind: "command"}, nil
+			}
 		}
-		return mandateAnswer{Why: mandateCut(why, mandateWhyMax), Run: run.ID, Step: d.Current, Kind: "command"}, nil
+	} else {
+		ok, what = mandateCovers(raw, cmd, run.ID, d.Current, do)
+		if !ok {
+			// what is the reason of the refusal; "" keeps the generic text (the reason names only the role's own words)
+			why := "the command is not of step " + d.Current + " of run " + run.ID
+			if what != "" {
+				why += ": " + what
+			}
+			return mandateAnswer{Why: mandateCut(why, mandateWhyMax), Run: run.ID, Step: d.Current, Kind: "command"}, nil
+		}
 	}
 	// D78: a run without a go card has no go to grow stale; its mandate for the step's work lives as long as the step's own
 	// `within` (at most mandateCapMax), else two hours, counted from the start of the step's round (mandateStepStart). The

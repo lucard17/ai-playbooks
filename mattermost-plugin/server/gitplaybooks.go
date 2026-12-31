@@ -527,7 +527,7 @@ func finishVersion(name string, files []publishFile) (Version, map[string][]byte
 	if plan == nil {
 		return Version{}, nil, "the server cannot parse the playbook: " + strings.Join(perrs, "; "), nil
 	}
-	if bad := noteProblems(plan); bad != "" {
+	if bad := playbookProblems(plan); bad != "" {
 		return Version{}, nil, "the server refuses the playbook: " + bad, nil
 	}
 	tsha := sha256.Sum256([]byte(text))

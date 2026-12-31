@@ -135,7 +135,7 @@ func (p *Plugin) agreePress(card, record string) bool {
 		}
 		v = vs[n-1]
 		plan, perrs := ParsePlan(v.Text)
-		if plan == nil || len(perrs) > 0 || noteProblems(plan) != "" {
+		if plan == nil || len(perrs) > 0 || playbookProblems(plan) != "" {
 			return nil
 		}
 		owner, err := p.store.Owner(name)

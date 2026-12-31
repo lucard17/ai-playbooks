@@ -93,7 +93,7 @@ func (r *markRefusal) write(w http.ResponseWriter) {
 }
 
 // markEvs are the lines that move a step; a body names one of them, nothing else is a mark.
-var markEvs = []string{"start", "done", "fail", "rolled-back", "stop", "wait", "skip", "take", "decide", "go"}
+var markEvs = []string{"start", "done", "fail", "rolled-back", "stop", "wait", "skip", "take", "decide", "go", "variant"}
 
 // markLine is the command block of the edge card a person's act rests on: it names the run, the step and the act.
 func markLine(run, step, ev string) string {
@@ -127,6 +127,7 @@ type markRequest struct {
 	Step     string  `json:"step"`
 	SID      string  `json:"sid"`
 	Value    string  `json:"value"`
+	Attempt  int     `json:"attempt"`
 	Proof    string  `json:"proof"`
 	Why      string  `json:"why"`
 	Record   string  `json:"record"`
@@ -382,6 +383,7 @@ type markCtx struct {
 	digest  string // of the version's content; the agreement's too when it is current
 	mode    string // planMode of the run's version: "flexible" or ""
 	version int
+	round   int // the round of a variant step's record (computed for c.line)
 	step    Step
 	actor   actorInfo
 	by      string // the account the line is written as
@@ -509,6 +511,19 @@ func (c *markCtx) decide(run Run, evs []RunEvent, ags []Agreement) (MarkDecision
 			return refuse(refuseMark(http.StatusConflict, "record", num, "this press record gave an act already; one press is one act"))
 		}
 	}
+	if len(stepVariants(c.step)) > 0 {
+		ra := roundAttemptOf(c.steps, evs, c.digest, num, c.mode)
+		c.round = ra.Round
+		switch c.req.Ev {
+		case "variant":
+			// the preliminary choice record carries its round; attempt stays none
+		case "start":
+			if c.req.Value == "" {
+				c.req.Value = ra.Choice
+			}
+			c.req.Attempt = ra.Attempt + 1
+		}
+	}
 	e := c.line(len(evs))
 	after := FoldRunWith(c.steps, foldRecords(append(append([]RunEvent(nil), evs...), e), c.digest), c.digest, c.dropped, c.mode)
 	return MarkDecision{Event: e, Phase: phaseOf(c.steps, after)}, nil
@@ -540,7 +555,8 @@ func (c *markCtx) line(seq int) RunEvent {
 		proof = "edge-card: ok from " + c.pressed
 	}
 	return RunEvent{Seq: seq, T: time.Unix(int64(c.now), 0).Format("2006-01-02T15:04:05-0700"), TS: c.now, Ev: c.req.Ev, Step: StepNum(c.step),
-		By: c.by, SID: c.req.SID, SHA: c.digest, SFP: Fingerprint(c.step, c.mode), Via: via, As: c.actor.as, Value: c.req.Value, Proof: proof, Why: c.req.Why,
+		By: c.by, SID: c.req.SID, SHA: c.digest, SFP: Fingerprint(c.step, c.mode), Via: via, As: c.actor.as, Value: c.req.Value,
+		Attempt: c.req.Attempt, Round: c.round, Proof: proof, Why: c.req.Why,
 		SentBy: c.sentBy, Origin: OriginPlugin, ClientAt: c.req.ClientAt, Late: c.req.Late, Record: c.record}
 }
 
@@ -623,6 +639,47 @@ func (c *markCtx) guard(f Fold, evs []RunEvent) *markRefusal {
 		}
 		return waits()
 	}
+	hasVar := len(stepVariants(s)) > 0
+	variantMark := func() *markRefusal { // done, fail, wait and rolled-back of a variant step name its attempt and variant
+		if !hasVar {
+			return nil
+		}
+		if c.req.Attempt == 0 || c.req.Value == "" {
+			return refuseMark(http.StatusBadRequest, "missing", num, "the step has variants: a %s names its attempt and its variant (--attempt <n> --variant <name>)", ev)
+		}
+		ra := roundAttemptOf(c.steps, evs, c.digest, num, c.mode)
+		if !ra.Open || c.req.Attempt != ra.Attempt {
+			return bad("state", "the step is in attempt %d: a mark of attempt %d is refused", ra.Attempt, c.req.Attempt)
+		}
+		if c.req.Value != ra.Variant {
+			return bad("state", "the step's variant is %s: a %s of %s is refused", ra.Variant, ev, c.req.Value)
+		}
+		return nil
+	}
+	if ev == "variant" { // a preliminary choice of a variant step, in hand and not started in its current attempt
+		if !hasVar {
+			return bad("state", "step %s has no variants", num)
+		}
+		if isIn(mark, "run", "rollback") {
+			return bad("state", "the step is started: close it first — fail or wait — then choose in the next attempt")
+		}
+		if mark != "wait" {
+			return bad("state", "%s", c.stateWord(f, num))
+		}
+		if r := waits(); r != nil {
+			return r
+		}
+		if strings.TrimSpace(c.req.Why) == "" {
+			return refuseMark(http.StatusBadRequest, "missing", num, "why is required for choose")
+		}
+		if c.req.Value == "" {
+			return bad("state", "the step has variants: name one — variant %s", variantNamesText(s))
+		}
+		if !variantDeclared(s, c.req.Value) {
+			return bad("state", "the step has no variant %q — its variants: %s", c.req.Value, variantNamesText(s))
+		}
+		return nil
+	}
 	switch ev {
 	case "start":
 		if isCond {
@@ -637,10 +694,29 @@ func (c *markCtx) guard(f Fold, evs []RunEvent) *markRefusal {
 		if r := window("started"); r != nil {
 			return r
 		}
+		if hasVar {
+			if r := needs(c.req.Why, "why"); r != nil {
+				return r
+			}
+			ra := roundAttemptOf(c.steps, evs, c.digest, num, c.mode)
+			v := c.req.Value
+			if v == "" {
+				v = ra.Choice
+			}
+			if v == "" {
+				return bad("state", "the step has variants: name one — variant %s", variantNamesText(s))
+			}
+			if !variantDeclared(s, v) {
+				return bad("state", "the step has no variant %q — its variants: %s", v, variantNamesText(s))
+			}
+		}
 		if confirm == "yes" && !goGiven(c.steps, evs, c.digest, s) {
 			return bad("go", "step %s needs the person's go at its start", num)
 		}
 	case "done":
+		if r := variantMark(); r != nil {
+			return r
+		}
 		if r := needs(c.req.Proof, "proof"); r != nil && c.record == "" {
 			return r
 		}
@@ -661,6 +737,9 @@ func (c *markCtx) guard(f Fold, evs []RunEvent) *markRefusal {
 		}
 		return holder()
 	case "fail":
+		if r := variantMark(); r != nil {
+			return r
+		}
 		if r := needs(c.req.Why, "why"); r != nil {
 			return r
 		}
@@ -681,6 +760,9 @@ func (c *markCtx) guard(f Fold, evs []RunEvent) *markRefusal {
 		}
 		return holder()
 	case "rolled-back":
+		if r := variantMark(); r != nil {
+			return r
+		}
 		if r := needs(c.req.Why, "why"); r != nil {
 			return r
 		}
@@ -716,6 +798,9 @@ func (c *markCtx) guard(f Fold, evs []RunEvent) *markRefusal {
 			return r
 		}
 	case "wait":
+		if r := variantMark(); r != nil {
+			return r
+		}
 		if r := needs(c.req.Why, "why"); r != nil {
 			return r
 		}
@@ -882,7 +967,7 @@ const maxMarkBody = 64 << 10
 
 // badMarkRequest says what is wrong with a body before the run is looked at; "" when it is fine (tests/vectors/mark-body.json).
 func badMarkRequest(req markRequest, now float64) string {
-	if !isIn(req.Ev, markEvs...) {
+	if !isIn(req.Ev, markEvs...) && req.Ev != "choose" {
 		return "the ev is not a mark: " + strconv.Quote(clip(req.Ev, 40))
 	}
 	if req.Step == "" || req.SID == "" {
@@ -916,6 +1001,9 @@ func (p *Plugin) runMark(w http.ResponseWriter, r *http.Request) {
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxMarkBody)).Decode(&req); err != nil {
 		fail(w, http.StatusBadRequest, "bad body")
 		return
+	}
+	if req.Ev == "choose" { // the CLI verb of the preliminary choice; its journal record is `variant` (D7)
+		req.Ev = "variant"
 	}
 	now := float64(p.now().UnixMilli()) / 1000
 	if why := badMarkRequest(req, now); why != "" {
@@ -1118,7 +1206,11 @@ func (p *Plugin) foldOf(run Run, evs []RunEvent) Fold {
 }
 
 func markAnswer(run string, e RunEvent, f Fold, dup bool) map[string]any {
-	return map[string]any{"run": run, "seq": e.Seq, "event": e, "fold": f, "dup": dup, "page": runPage(run)}
+	ans := map[string]any{"run": run, "seq": e.Seq, "event": e, "fold": f, "dup": dup, "page": runPage(run)}
+	if e.Attempt > 0 {
+		ans["attempt"] = e.Attempt
+	}
+	return ans
 }
 
 type adoptRequest struct {
