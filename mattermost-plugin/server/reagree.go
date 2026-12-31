@@ -680,12 +680,14 @@ func (p *Plugin) reagreeFit(run Run, version int) (kept, changed []string, plan 
 	if bad := planProblems(newPlan); bad != "" {
 		return nil, nil, nil, bad, nil, nil
 	}
-	if owner, oerr := p.store.Owner(run.Playbook); oerr == nil {
-		if msg, perr := p.variantPersonProblem(newPlan, owner); perr != nil {
-			return nil, nil, nil, perr.msg, nil, nil
-		} else if msg != "" {
-			return nil, nil, nil, msg, nil, nil
-		}
+	owner, oerr := p.store.Owner(run.Playbook)
+	if oerr != nil {
+		return nil, nil, nil, "", nil, oerr
+	}
+	if msg, perr := p.variantPersonProblem(newPlan, owner); perr != nil {
+		return nil, nil, nil, perr.msg, nil, nil
+	} else if msg != "" {
+		return nil, nil, nil, msg, nil, nil
 	}
 	evs, err := p.store.RunEvents(run.ID)
 	if err != nil {

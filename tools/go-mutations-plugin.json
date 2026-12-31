@@ -8643,8 +8643,14 @@
  },
  {
   "file": "mattermost-plugin/server/reagree.go",
-  "old": "\tif owner, oerr := p.store.Owner(run.Playbook); oerr == nil {\n\t\tif msg, perr := p.variantPersonProblem(newPlan, owner); perr != nil {\n\t\t\treturn nil, nil, nil, perr.msg, nil, nil\n\t\t} else if msg != \"\" {\n\t\t\treturn nil, nil, nil, msg, nil, nil\n\t\t}\n\t}",
-  "new": "\tif owner, oerr := p.store.Owner(run.Playbook); false && oerr == nil {\n\t\tif msg, perr := p.variantPersonProblem(newPlan, owner); perr != nil {\n\t\t\treturn nil, nil, nil, perr.msg, nil, nil\n\t\t} else if msg != \"\" {\n\t\t\treturn nil, nil, nil, msg, nil, nil\n\t\t}\n\t}",
+  "old": "\towner, oerr := p.store.Owner(run.Playbook)\n\tif oerr != nil {\n\t\treturn nil, nil, nil, \"\", nil, oerr\n\t}\n\tif msg, perr := p.variantPersonProblem(newPlan, owner); perr != nil {\n\t\treturn nil, nil, nil, perr.msg, nil, nil\n\t} else if msg != \"\" {\n\t\treturn nil, nil, nil, msg, nil, nil\n\t}",
+  "new": "\towner, oerr := p.store.Owner(run.Playbook)\n\tif oerr != nil {\n\t\treturn nil, nil, nil, \"\", nil, oerr\n\t}\n\tif msg, perr := p.variantPersonProblem(newPlan, owner); false && perr != nil {\n\t\treturn nil, nil, nil, perr.msg, nil, nil\n\t} else if false && msg != \"\" {\n\t\treturn nil, nil, nil, msg, nil, nil\n\t}",
   "why": "a re-agreement to a variant step of a person is offered"
+ },
+ {
+  "file": "mattermost-plugin/server/reagree.go",
+  "old": "\tif oerr != nil {\n\t\treturn nil, nil, nil, \"\", nil, oerr\n\t}",
+  "new": "\tif false && oerr != nil {\n\t\treturn nil, nil, nil, \"\", nil, oerr\n\t}",
+  "why": "a re-agreement skips the person check when the owner cannot be read"
  }
 ]

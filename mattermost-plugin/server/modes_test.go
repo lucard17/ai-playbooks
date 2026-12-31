@@ -2341,4 +2341,51 @@ func TestModVariantPersonIsRefusedOnTemplateImportRequestAndReagreement(t *testi
 	if err != nil || !strings.Contains(why, "not by a person") {
 		t.Fatalf("a re-agreement to a person variant step: why=%q err=%v", why, err)
 	}
+	// when the owner cannot be read, the re-agreement fails closed instead of skipping the person check
+	e3.p.store = &partyFailStore{MemoryStore: e3.p.store.(*MemoryStore), ownerErr: fmt.Errorf("boom")}
+	_, _, _, why, _, err = e3.p.reagreeFit(e3.run(id), 2)
+	if err == nil || why != "" {
+		t.Fatalf("a re-agreement whose owner read fails: why=%q err=%v", why, err)
+	}
+}
+
+func TestModVariantPersonIsRefusedOnAgreementAndGitAgreementPress(t *testing.T) {
+	bad := strings.Replace(modVariantPlan, "who:     alice-builder", "who:     alice", 1)
+	// the agreement route refuses a stored version whose variant step names a person
+	a := newAgreeEnv(t)
+	n := seedVersionDirect(t, a.p, a.name, bad)
+	w := a.agree("bot-alice", "rec", n)
+	if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "not by a person") {
+		t.Fatalf("an agreement to a person variant step: %d %s", w.Code, w.Body.String())
+	}
+	if a.agreed() {
+		t.Fatal("the agreement route agreed a person variant step")
+	}
+	// a press on the agreement card of a git version with a person variant step agrees nothing
+	g := newGitEnv(t)
+	sum := sha256hex(bad)
+	if err := g.p.store.PutBlob(sum, []byte(bad)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := g.p.store.ImportCommit(CommitImport{SHA: sh(1), At: g.now.Unix(), By: "pbot", Present: []string{"backend"},
+		Blobs: map[string][]byte{sum: []byte(bad)},
+		Items: []ImportItem{{Version: Version{Playbook: "backend", Text: bad, TextSHA: sum, Structure: "{}",
+			Files: []FileRef{{Key: "plan", Path: "plan.md", SHA256: sum}}}, Path: "ops/rollout/backend", Category: "rollout"}}}); err != nil {
+		t.Fatal(err)
+	}
+	vs := g.versions("backend")
+	if len(vs) != 1 {
+		t.Fatalf("versions: %d", len(vs))
+	}
+	digest, err := g.p.VersionDigest(vs[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := g.p.orderAgreement("backend", 1, digest); err != nil {
+		t.Fatalf("order card: %v", err)
+	}
+	g.pressAgreement(g.cardOf("backend", 1), "alice", "yes")
+	if g.agreedNow() {
+		t.Fatal("a git agreement press agreed a person variant step")
+	}
 }

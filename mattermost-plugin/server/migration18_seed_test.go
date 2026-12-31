@@ -310,7 +310,7 @@ func TestConsentAnswersOfTheMemoryStore(t *testing.T) {
 
 // TestMigration18KeepsOldRunEvents: a database at version 17 with a run line migrates to 18; the old line reads with attempt and
 // round 0, and a new variant line round-trips its attempt and round.
-func TestMigration18KeepsOldRunEvents(t *testing.T) {
+func TestSQLStoreMigration18KeepsOldRunEvents(t *testing.T) {
 	db := openPG(t)
 	if err := migrateTo(db, 17); err != nil {
 		t.Fatal(err)
