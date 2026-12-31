@@ -26,7 +26,8 @@ type Plugin struct {
 	grantSeen      sync.Map // "grant id|playbook" -> the last version number looked at
 	grantUnchecked sync.Map // grant id -> why it cannot be checked against edits
 	grantLogged    sync.Map // "grant id|playbook|n" -> true: the line was written
-	reagreeDrops   sync.Map // "d6|<run>|<version>|<digest>|<values>" -> map[string]bool of the steps a re-agreement dropped
+	reagreeDropsMu sync.Mutex
+	reagreeDrops   map[string]map[string]bool // "d6|<run>|<version>|<digest>|<values>" -> the steps a re-agreement dropped
 
 	// what a request reads of a version, kept by the version's content (plancache.go)
 	planOnce  sync.Once

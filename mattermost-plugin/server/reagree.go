@@ -569,8 +569,8 @@ func (p *Plugin) reagreeDropped(run Run) map[string]bool {
 		return nil
 	}
 	key := "d6|" + run.ID + "|" + strconv.Itoa(run.Version) + "|" + run.Reagreed + "|" + valuesHash(run.Values)
-	if got, ok := p.reagreeDrops.Load(key); ok {
-		return got.(map[string]bool)
+	if got, ok := p.reagreeDropGet(key); ok {
+		return got
 	}
 	viNew, err := p.versionInfoOf(run.Playbook, run.Version)
 	if err != nil || viNew.plan == nil || planMode(viNew.plan) != "flexible" {
@@ -622,8 +622,33 @@ func (p *Plugin) reagreeDropped(run Run) map[string]bool {
 	if dropped == nil {
 		dropped = map[string]bool{}
 	}
-	p.reagreeDrops.Store(key, dropped)
+	p.reagreeDropPut(key, dropped)
 	return dropped
+}
+
+// maxReagreeDrops bounds the per-run cache of dropped steps (a small cap; the oldest arbitrary entry is evicted).
+const maxReagreeDrops = 512
+
+func (p *Plugin) reagreeDropGet(key string) (map[string]bool, bool) {
+	p.reagreeDropsMu.Lock()
+	defer p.reagreeDropsMu.Unlock()
+	v, ok := p.reagreeDrops[key]
+	return v, ok
+}
+
+func (p *Plugin) reagreeDropPut(key string, v map[string]bool) {
+	p.reagreeDropsMu.Lock()
+	defer p.reagreeDropsMu.Unlock()
+	if p.reagreeDrops == nil {
+		p.reagreeDrops = map[string]map[string]bool{}
+	}
+	if _, ok := p.reagreeDrops[key]; !ok && len(p.reagreeDrops) >= maxReagreeDrops {
+		for k := range p.reagreeDrops {
+			delete(p.reagreeDrops, k)
+			break
+		}
+	}
+	p.reagreeDrops[key] = v
 }
 
 // ── fit: do the steps done and in hand have a step in the new plan? ─────────────────────────────────────────────
