@@ -484,8 +484,9 @@ func (p *Plugin) orderStand(runID, step, cause string) error {
 	if ch, appErr := p.API.GetChannel(run.Channel); appErr == nil && ch != nil {
 		team = ch.TeamId
 	}
+	life := p.standTTL(rc, step)
 	card, err := p.orderer().Order(CardOrder{Channel: run.Channel, Root: run.Thread, TeamID: team, ID: newConfirmID(),
-		Spec: standSpecLang(p.lang(), run, step, cause, standLine(run.ID, step, cause), p.runLink(run.ID), rc.plan.Steps), To: to, Mention: to, TTL: p.standTTL(rc, step)})
+		Spec: standSpecLang(p.lang(), run, step, cause, standLine(run.ID, step, cause), p.runLink(run.ID), rc.plan.Steps), To: to, Mention: to, TTL: life})
 	if err != nil {
 		return err
 	}
@@ -497,7 +498,9 @@ func (p *Plugin) orderStand(runID, step, cause string) error {
 		}
 		next := ctx.Run
 		next.StandCard = card
-		return Transition{Events: []RunEvent{stamp(p.now(), "stand-card", "ai-playbooks", card, "", "", "")}, Next: &next}, nil
+		ev := stamp(p.now(), "stand-card", "ai-playbooks", card, "", "", "")
+		ev.What = strconv.Itoa(life) // the life the card was ordered with, kept off the timeline (what is not rendered)
+		return Transition{Events: []RunEvent{ev}, Next: &next}, nil
 	})
 	if err != nil || lost {
 		_ = p.orderer().Close(card)
@@ -512,6 +515,8 @@ func (p *Plugin) standPress(card, record string, follow bool) {
 		return
 	}
 	var step, cause string
+	var cardAt float64
+	var orderedLife int
 	world := func(c *pressCtx) *pressShape {
 		evs, err := p.store.RunEvents(run.ID)
 		if err != nil {
@@ -524,6 +529,12 @@ func (p *Plugin) standPress(card, record string, follow bool) {
 			if e.Ev == "stood" {
 				step, cause = e.Step, e.Value
 			}
+			if e.Ev == "stand-card" && e.Value == card {
+				cardAt = e.TS
+				if n, err := strconv.Atoi(e.What); err == nil && n > 0 {
+					orderedLife = n
+				}
+			}
 		}
 		rc, err := p.runCtxOf(run)
 		if err != nil || step == "" {
@@ -534,13 +545,23 @@ func (p *Plugin) standPress(card, record string, follow bool) {
 			return nil
 		}
 		approvers := p.approvers(rc.version, rc.owner)
+		life := orderedLife
+		if life <= 0 { // a card ordered before its life was kept in the event
+			life = p.standTTL(rc, step)
+		}
+		expired := cardAt > 0 && p.now().Unix() >= int64(cardAt)+int64(life)
 		return &pressShape{
 			confirm: edgeCheck{owner: rc.owner, denied: "the decision", line: standLine(run.ID, step, cause),
 				titled:      func(rest string) bool { return standTitled(rest, run.ID, step, cause, rc.plan.Steps) },
 				titleHint:   fmt.Sprintf("%q", "🛡 **Confirm: "+standDo(run.ID, step, cause, rc.plan.Steps)+"**"),
 				requesterOK: func(id string) bool { return id == bot },
 				eligible:    func(id, l string) bool { return approvers[strings.ToLower(l)] && p.mayGive(approvers, id, l) == nil }},
-			mayGive: func(id, l string) *markRefusal { return p.mayGive(approvers, id, l) },
+			mayGive: func(id, l string) *markRefusal {
+				if expired {
+					return refuseMark(http.StatusForbidden, "card-expired", "", "%s", p.tr("card.expired", durText(int64(life))))
+				}
+				return p.mayGive(approvers, id, l)
+			},
 			refused: func(c *pressCtx, bad *markRefusal) {
 				if bad.earlier != "" && follow {
 					p.standPress(card, bad.earlier, false)

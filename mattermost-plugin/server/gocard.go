@@ -218,7 +218,32 @@ func (e edgeOrderer) Order(o CardOrder) (string, error) {
 		spec["to"], spec["mention"] = o.To, o.Mention
 		return e.request("ask", map[string]any{"q": o.Q, "spec": spec, "to": o.To, "mention": o.Mention, "place": place, "ask_button": false}, o.TeamID)
 	}
-	return e.request("confirm", map[string]any{"id": o.ID, "spec": o.Spec, "to": o.To, "mention": o.Mention, "place": place}, o.TeamID)
+	body := map[string]any{"id": o.ID, "spec": o.Spec, "to": o.To, "mention": o.Mention, "place": place}
+	if life, ok := cardLifeS(o.Spec); ok {
+		body["life_s"] = life
+	}
+	return e.request("confirm", body, o.TeamID)
+}
+
+// cardLifeS is the life of a confirm card as the edge reads it: the description's ttl clamped to whole seconds, 1 s to maxCardTTL.
+// The edge draws this number on the card; the age of a press is refused by the bridge and, for a stand card, by the plugin. With
+// no positive ttl in the description it reports false and no life_s is sent: the edge then uses its fixed 900 s.
+func cardLifeS(spec map[string]any) (int, bool) {
+	var n int
+	switch v := spec["ttl"].(type) {
+	case int:
+		n = v
+	case int64:
+		n = int(v)
+	case float64:
+		n = int(v)
+	default:
+		return 0, false
+	}
+	if n <= 0 {
+		return 0, false
+	}
+	return min(n, maxCardTTL), true
 }
 
 func (e edgeOrderer) Close(card string) error {
