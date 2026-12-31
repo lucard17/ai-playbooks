@@ -535,11 +535,7 @@ func variantProblems(plan *Plan) string {
 		if asString(s["do"]) != "" || asString(s["done"]) != "" {
 			return fmt.Sprintf("%sstep %s: a step with variants takes no do or ensure of its own", line, StepNum(s))
 		}
-		names := make([]string, 0, len(vs))
-		for n := range vs {
-			names = append(names, n)
-		}
-		sort.Strings(names)
+		names := variantNames(s)
 		for _, n := range names {
 			if !reVariantName.MatchString(n) {
 				return fmt.Sprintf("%sstep %s: variant %s — a name is a-z, 0-9, _ and -, starting with a letter, at most 24 characters",
@@ -556,6 +552,11 @@ func variantProblems(plan *Plan) string {
 			}
 			if asString(v["ensure"]) == "" {
 				return fmt.Sprintf("%sstep %s: variant %s has no ensure", line, StepNum(s), n)
+			}
+		}
+		for _, who := range performerNames(asString(s["who"])) {
+			if strings.Contains(who, "${") {
+				return fmt.Sprintf("%sstep %s: a variant step's who: names a role or bot, not a value (%s)", line, StepNum(s), who)
 			}
 		}
 	}

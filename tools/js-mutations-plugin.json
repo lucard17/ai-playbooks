@@ -1825,8 +1825,8 @@
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "variants: s.variants && typeof s.variants === \"object\" && !Array.isArray(s.variants) ? Object.keys(s.variants)",
-  "new": "variants: false && typeof s.variants === \"object\" && !Array.isArray(s.variants) ? Object.keys(s.variants)",
+  "old": "const keys = s.variants && typeof s.variants === \"object\" && !Array.isArray(s.variants) ? Object.keys(s.variants).filter((k) => typeof k === \"string\") : [];",
+  "new": "const keys = false && typeof s.variants === \"object\" && !Array.isArray(s.variants) ? Object.keys(s.variants).filter((k) => typeof k === \"string\") : [];",
   "why": "the playbook page leaves the variants out"
  },
  {
@@ -1840,5 +1840,11 @@
   "old": "choice && !variant ? \"choice \" + choice + \" (not started)\" : \"\"",
   "new": "false ? \"choice \" + choice + \" (not started)\" : \"\"",
   "why": "the run page leaves a pending choice out"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "const listed = order && typeof order === \"object\" && Array.isArray(order[str(s.num)]) ? order[str(s.num)].map(str).filter((k) => keys.includes(k)) : [];",
+  "new": "const listed = false ? order[str(s.num)].map(str).filter((k) => keys.includes(k)) : [];",
+  "why": "the playbook page puts the variants in map order instead of the source order"
  }
 ]

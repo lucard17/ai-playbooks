@@ -2111,7 +2111,7 @@ func TestModReadyNoticeOfAVariantStepNamesVariantsAndHint(t *testing.T) {
 }
 
 func TestModVariantMarkOrderIsKeptInMessagesAndDetail(t *testing.T) {
-	// source order repair before fresh survives the parse and the run detail
+	// source order repair before fresh survives the parse, the ready notice, the run detail and the playbook page payload
 	text := strings.Replace(modVariantPlan, `  variant fresh
     do      run fresh-tool --host host-a
     ensure  `+"`check`"+` exits 0
@@ -2129,6 +2129,28 @@ func TestModVariantMarkOrderIsKeptInMessagesAndDetail(t *testing.T) {
 	}
 	if names := variantNames(plan.Steps[0]); len(names) != 2 || names[0] != "repair" || names[1] != "fresh" {
 		t.Fatalf("source order lost: %v", names)
+	}
+	e := newTrigEnv(t)
+	e.shareModPlain(text)
+	e.agreeLatest()
+	id := e.requested("alice", nil)
+	e.pressGo(id, "carol", "yes")
+	run := e.run(id)
+	env, err := e.p.clockEnvOf(run)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := env.readyNotice(run, []string{"0100-install"}); n == nil || !strings.Contains(n.Msg, "(the step has variants: repair, fresh)") {
+		t.Fatalf("the ready notice order: %v", n)
+	}
+	d := decode(t, e.do("GET", "/api/v1/runs/"+id, "bob", nil))
+	st := d["steps"].([]any)[0].(map[string]any)
+	if vs, _ := json.Marshal(st["variants"]); string(vs) != `["repair","fresh"]` {
+		t.Fatalf("the run detail order: %s", vs)
+	}
+	pg := decode(t, e.do("GET", "/api/v1/playbooks/roll/versions/1", "bob", nil))
+	if ord, _ := json.Marshal(pg["variant_order"]); string(ord) != `{"0100-install":["repair","fresh"]}` {
+		t.Fatalf("the page payload order: %s", ord)
 	}
 }
 
@@ -2268,4 +2290,55 @@ func TestModVariantStepCarriesThroughReagreementAndNeverReusesAnAttempt(t *testi
 			t.Fatalf("done of attempt 2: %d %s", w.Code, w.Body.String())
 		}
 	})
+}
+
+func seedVersionDirect(t *testing.T, p *Plugin, name, text string) int {
+	t.Helper()
+	sum := sha256hex(text)
+	if err := p.store.PutBlob(sum, []byte(text)); err != nil {
+		t.Fatal(err)
+	}
+	n, _, err := p.store.AddVersion(Version{Playbook: name, Text: text, TextSHA: sum, Structure: "{}", SharedBy: "bot-alice", SharedAt: 1,
+		Files: []FileRef{{Key: "plan", Path: "plan.md", SHA256: sum}}}, func(string) bool { return true })
+	if err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func TestModVariantPersonIsRefusedOnTemplateImportRequestAndReagreement(t *testing.T) {
+	// a value cannot stand in the who: of a variant step
+	e := newTrigEnv(t)
+	tpl := strings.Replace(modVariantPlan, "who:     alice-builder", "who:     ${WHO}", 1)
+	w := e.do("POST", "/api/v1/playbooks/roll/versions", "bot-alice", map[string]any{"text": tpl, "structure": "{}",
+		"files": []map[string]any{file("plan", "plan.md", tpl)}})
+	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "not a value") {
+		t.Fatalf("a value in who: of a variant step: %d %s", w.Code, w.Body.String())
+	}
+	// git import refuses a variant step whose who: resolves to a person
+	g := newGitEnv(t)
+	bad := strings.Replace(modVariantPlan, "who:     alice-builder", "who:     alice", 1)
+	g.mustPush(g.commit(sh(1), ftree{}.put("ops/rollout/backend/plan.md", bad), ""))
+	if vs := g.versions("backend"); len(vs) != 0 {
+		t.Fatalf("a git playbook with a person variant step was imported: %+v", vs)
+	}
+	if p := strings.Join(g.state().Problems, "\n"); !strings.Contains(p, "not by a person") {
+		t.Fatalf("the import did not report the person: %q", p)
+	}
+	// a run request over a stored version with a person variant step is refused
+	e2 := newTrigEnv(t)
+	e2.name = "roll"
+	seedVersionDirect(t, e2.p, "roll", bad)
+	w = e2.request("alice", nil)
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "not by a person") {
+		t.Fatalf("a request over a person variant step: %d %s", w.Code, w.Body.String())
+	}
+	// a re-agreement to a version with a person variant step is not offered
+	e3 := newTrigEnv(t)
+	id := e3.variantEnv(modVariantPlan)
+	seedVersionDirect(t, e3.p, "roll", bad)
+	_, _, _, why, _, err := e3.p.reagreeFit(e3.run(id), 2)
+	if err != nil || !strings.Contains(why, "not by a person") {
+		t.Fatalf("a re-agreement to a person variant step: why=%q err=%v", why, err)
+	}
 }

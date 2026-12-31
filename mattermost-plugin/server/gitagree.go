@@ -142,6 +142,9 @@ func (p *Plugin) agreePress(card, record string) bool {
 		if err != nil {
 			return nil
 		}
+		if msg, perr := p.variantPersonProblem(plan, owner); perr != nil || msg != "" {
+			return nil
+		}
 		bot, err = p.botUserID()
 		if err != nil {
 			return nil

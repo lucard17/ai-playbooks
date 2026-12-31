@@ -15,11 +15,11 @@ import (
 	"github.com/mattermost/mattermost/server/public/model"
 )
 
-// consent-unify, group 1.3: a database at version 17 with standing agreements, grants, open cards and runs under them, and the answers
-// of the API over it. `seedVersion17` is the helper migration18_test.go (group 5) starts from: it takes a database, applies the
-// migrations up to 17 only, seeds it through the plugin's own routes and store, and `consentAnswers` reads it back through the routes.
-// The test pins today's answers in testdata/consent-answers.json — on the memory store always, and on PostgreSQL under AIPB_TEST_PG,
-// where the answers must be the same bytes. AIPB_WRITE_ORACLE=1 writes the file (from the memory store).
+// consent-unify, group 1.3: a database with standing agreements, grants, open cards and runs under them, and the answers of the API
+// over it. `seedLatest` seeds it through the plugin's own routes and store on the latest schema, and `consentAnswers` reads it back
+// through the routes. `migrateTo` applies the migrations up to a version only, for the migration test below.
+// The consent test pins today's answers in testdata/consent-answers.json — on the memory store always, and on PostgreSQL under
+// AIPB_TEST_PG, where the answers must be the same bytes. AIPB_WRITE_ORACLE=1 writes the file (from the memory store).
 
 const consentAnswersFile = "testdata/consent-answers.json"
 
@@ -100,11 +100,11 @@ type consentWorld struct {
 	digests map[string]string
 }
 
-// seedVersion17 (the name is historical) migrates a database to the latest schema and puts the standing agreements, the
-// grants, the open cards and the runs under them in it, and returns the plugin over it. The caller passes the database from openPG.
-func seedVersion17(t *testing.T, db *sql.DB) *consentWorld {
+// seedLatest migrates a database to the latest schema and puts the standing agreements, the grants, the open cards and the runs
+// under them in it, and returns the plugin over it. The caller passes the database from openPG.
+func seedLatest(t *testing.T, db *sql.DB) *consentWorld {
 	t.Helper()
-	if err := Migrate(db); err != nil { // the latest schema: the plugin's code writes its newest columns
+	if err := Migrate(db); err != nil {
 		t.Fatal(err)
 	}
 	return seedConsent(t, NewSQLStore(db))
@@ -308,11 +308,43 @@ func TestConsentAnswersOfTheMemoryStore(t *testing.T) {
 	checkConsentAnswers(t, got)
 }
 
+// TestMigration18KeepsOldRunEvents: a database at version 17 with a run line migrates to 18; the old line reads with attempt and
+// round 0, and a new variant line round-trips its attempt and round.
+func TestMigration18KeepsOldRunEvents(t *testing.T) {
+	db := openPG(t)
+	if err := migrateTo(db, 17); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec("INSERT INTO aipb_run (id, playbook, version, started_at, started_by, last_at) VALUES ('run-v17', 'roll', 1, 1, 'u1', 1)"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO aipb_run_event (run, seq, ts, t, ev, step, actor, sid, sha, sfp, via, performer, value, proof, why, what, how, sent_by, origin, client_at, late, record)
+		VALUES ('run-v17', 0, 1, 't', 'start', '0100-install', 'u1', 's1', 'd', 'f', 'api', '', 'fresh', '', '', '', '', 'u1', 'aipb', 0, false, '')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := Migrate(db); err != nil {
+		t.Fatal(err)
+	}
+	s := NewSQLStore(db)
+	evs, err := s.RunEvents("run-v17")
+	if err != nil || len(evs) != 1 || evs[0].Attempt != 0 || evs[0].Round != 0 {
+		t.Fatalf("old event after migration 18: %+v %v", evs, err)
+	}
+	if _, err := s.AddRunEvents("roll", "run-v17", 1, "u1", 2, []RunEvent{{Seq: 1, TS: 2, T: "t", Ev: "done", Step: "0100-install",
+		By: "u1", SID: "s2", SHA: "d", SFP: "f", Value: "fresh", Attempt: 2, Round: 3, Proof: "ok", Origin: OriginPlugin}}); err != nil {
+		t.Fatal(err)
+	}
+	evs, err = s.RunEvents("run-v17")
+	if err != nil || len(evs) != 2 || evs[1].Attempt != 2 || evs[1].Round != 3 {
+		t.Fatalf("variant event after migration 18: %+v %v", evs, err)
+	}
+}
+
 // TestConsentAnswersOnSQLStore seeds a real database at the latest schema and expects the very answers of the memory store. The
 // name holds `SQLStore`, which pgtest.sh selects.
 func TestConsentAnswersOnSQLStore(t *testing.T) {
 	db := openPG(t)
-	w := seedVersion17(t, db)
+	w := seedLatest(t, db)
 	var top int
 	if err := db.QueryRow("SELECT MAX(version) FROM aipb_migration").Scan(&top); err != nil || top != Migrations[len(Migrations)-1].Version {
 		t.Fatalf("the seeded database is at version %d (%v), not the latest", top, err)

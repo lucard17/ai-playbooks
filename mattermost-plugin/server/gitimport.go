@@ -238,6 +238,15 @@ func (p *Plugin) importLocked(cfg sourceConfig, src Source, sha string, st Sourc
 	now := p.now().Unix()
 	ci := CommitImport{SHA: sha, At: now, By: bot, Present: present, Blobs: map[string][]byte{}, Base: how.base, CheckBase: how.checkBase, Force: how.force}
 	for _, f := range found {
+		if plan, _ := ParsePlan(f.Version.Text); plan != nil {
+			if msg, perr := p.variantPersonProblem(plan, ""); perr != nil {
+				problems = append(problems, f.Dir+": "+perr.msg)
+				continue
+			} else if msg != "" {
+				problems = append(problems, f.Dir+": "+msg)
+				continue
+			}
+		}
 		v := f.Version
 		v.SharedBy, v.SharedAt = bot, now
 		for k, b := range f.Blobs {

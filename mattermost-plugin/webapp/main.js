@@ -65,14 +65,19 @@
 
     // The plan the plugin parsed from the text itself (`plan` of a version) as rows for the page; null when it is not usable. Only
     // strings and numbers are taken, so a field of another shape cannot reach the page as an object.
-    function stepRows(p) {
+    function stepRows(p, order) {
         if (!p || typeof p !== "object" || !Array.isArray(p.steps)) return null;
-        return {title: str(p.title), goal: str(p.goal), mode: str(p.mode), steps: p.steps.filter((s) => s && typeof s === "object").map((s) => ({
+        return {title: str(p.title), goal: str(p.goal), mode: str(p.mode), steps: p.steps.filter((s) => s && typeof s === "object").map((s) => {
+            const keys = s.variants && typeof s.variants === "object" && !Array.isArray(s.variants) ? Object.keys(s.variants).filter((k) => typeof k === "string") : [];
+            const listed = order && typeof order === "object" && Array.isArray(order[str(s.num)]) ? order[str(s.num)].map(str).filter((k) => keys.includes(k)) : [];
+            const names = listed.concat(keys.filter((k) => !listed.includes(k)));
+            return {
             num: str(s.num), who: str(s.who), what: str(s.what), after: Array.isArray(s.after) ? s.after.map(str).join(", ") : "",
             done: str(s.done), within: str(s.within), confirm: str(s.confirm),
-            variants: s.variants && typeof s.variants === "object" && !Array.isArray(s.variants) ? Object.keys(s.variants).filter((k) => typeof k === "string").map((k) => ({
-                name: str(k), do: str(s.variants[k] && s.variants[k].do), ensure: str(s.variants[k] && s.variants[k].ensure)})) : [],
-            ifNot: s.if_not && typeof s.if_not === "object" ? [str(s.if_not.kind), str(s.if_not.n && s.if_not.n !== 0 ? s.if_not.n : ""), str(s.if_not.text)].filter(Boolean).join(" ") : ""}))};
+            variants: names.map((k) => ({
+                name: str(k), do: str(s.variants[k] && s.variants[k].do), ensure: str(s.variants[k] && s.variants[k].ensure)})),
+            ifNot: s.if_not && typeof s.if_not === "object" ? [str(s.if_not.kind), str(s.if_not.n && s.if_not.n !== 0 ? s.if_not.n : ""), str(s.if_not.text)].filter(Boolean).join(" ") : ""};
+        })};
     }
 
     function humanSize(n) {
@@ -1452,7 +1457,7 @@
             h("div", {key: "s"}, h("h2", {style: S.h2}, "Start"), o.start),
             v ? [
                 h("h2", {key: "sh", style: S.h2}, "Steps"),
-                StepsView(h, stepRows(v.plan), v.plan_errors),
+                StepsView(h, stepRows(v.plan, v.variant_order), v.plan_errors),
                 o.readme ? h("div", {key: "rd"}, h("h2", {style: S.h2}, "README"), o.readme) : null,
                 fold("text", "Playbook text", h("pre", {style: S.pre}, v.text)),
                 fold("files", "Files", (o.files || []).length ? o.files : Note(h, "This version has no other files.")),

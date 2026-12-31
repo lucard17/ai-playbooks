@@ -2696,6 +2696,10 @@ test("a run page shows the chosen variant and attempt of the step in hand, and t
         variants: {fresh: {do: "do fresh", ensure: "fresh ok"}, repair: {do: "do repair", ensure: "repair ok"}}}]});
     assert.strictEqual(rows.mode, "flexible");
     assert.deepStrictEqual(rows.steps[0].variants.map((v) => v.name), ["fresh", "repair"]);
+    const ordered = lib.stepRows({title: "t", goal: "g", mode: "flexible", steps: [{num: "0100-install", who: "builder", what: "0100-install",
+        variants: {fresh: {do: "do fresh", ensure: "fresh ok"}, repair: {do: "do repair", ensure: "repair ok"}}}]},
+        {"0100-install": ["repair", "fresh"]});
+    assert.deepStrictEqual(ordered.steps[0].variants.map((v) => v.name), ["repair", "fresh"]);
     const stepsText = texts(lib.StepsView(h, rows, [])).join("|");
     assert.ok(stepsText.includes("Mode: flexible"), stepsText);
     assert.ok(stepsText.includes("variants: fresh, repair") && stepsText.includes("do repair"), stepsText);

@@ -422,6 +422,15 @@ func (p *Plugin) version(w http.ResponseWriter, r *http.Request) {
 	view := versionView{Version: v, Digest: digest, Approvers: ParseApprovers(v.Text)}
 	if plan, errs := ParsePlan(v.Text); plan != nil {
 		view.Plan, view.Fingerprints = plan.Canon(), Fingerprints(plan.Steps, planMode(plan))
+		order := map[string][]string{}
+		for _, st := range plan.Steps {
+			if names := variantNames(st); len(names) > 0 {
+				order[StepNum(st)] = names
+			}
+		}
+		if len(order) > 0 {
+			view.VariantOrder = order
+		}
 	} else {
 		view.PlanErrors = errs
 	}
@@ -431,11 +440,12 @@ func (p *Plugin) version(w http.ResponseWriter, r *http.Request) {
 // versionView is a version as the page reads it: what is stored, and what the plugin itself computed from it.
 type versionView struct {
 	Version
-	Digest       string            `json:"digest"`
-	Approvers    []string          `json:"approvers"`
-	Plan         map[string]any    `json:"plan"`
-	PlanErrors   []string          `json:"plan_errors,omitempty"`
-	Fingerprints map[string]string `json:"fingerprints,omitempty"`
+	Digest       string              `json:"digest"`
+	Approvers    []string            `json:"approvers"`
+	Plan         map[string]any      `json:"plan"`
+	PlanErrors   []string            `json:"plan_errors,omitempty"`
+	Fingerprints map[string]string   `json:"fingerprints,omitempty"`
+	VariantOrder map[string][]string `json:"variant_order,omitempty"`
 }
 
 // file serves one copy in full, as bytes; the key is in the query because a key holds slashes and colons.
