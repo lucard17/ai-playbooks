@@ -810,6 +810,9 @@ class VariantRunMarks(RunMarks):
         self.assertIn("why is required", err)
         rc, _, err = pb("choose", RUN, "1", "fresh", "--why", "x", "--attempt", "1")
         self.assertEqual(rc, 2)
+        rc, _, err = pb("choose", RUN, "1", "fresh", "--why", "x", "--variant", "other")
+        self.assertEqual(rc, 2)
+        self.assertIn("--variant", err)
 
     def test_a_plain_step_refuses_attempt_and_variant_flags(self):
         self.server.detail = detail(marks=("wait", "wait"))
@@ -819,3 +822,6 @@ class VariantRunMarks(RunMarks):
         rc, _, err = pb("start", RUN, "1", "--variant", "fresh", "--why", "x")
         self.assertEqual(rc, 1)
         self.assertIn("has no variants", err)
+        rc, _, err = pb("start", RUN, "1", "--attempt", "1")
+        self.assertEqual(rc, 2)
+        self.assertIn("--attempt", err)

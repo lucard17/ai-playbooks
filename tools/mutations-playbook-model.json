@@ -745,8 +745,8 @@
  },
  {
   "file": "src/aipb/plan_blocks.py",
-  "old": "            if who in people:\n                out.append(\"%sstep %s: a variant step is done by a role or bot, not by a person (%s)\" % (line, s[\"num\"], who))",
-  "new": "            if False:\n                out.append(\"%sstep %s: a variant step is done by a role or bot, not by a person (%s)\" % (line, s[\"num\"], who))",
+  "old": "            elif who in people:\n                out.append(\"%sstep %s: a variant step is done by a role or bot, not by a person (%s)\" % (line, s[\"num\"], who))",
+  "new": "            elif False:\n                out.append(\"%sstep %s: a variant step is done by a role or bot, not by a person (%s)\" % (line, s[\"num\"], who))",
   "why": "a variant step of a person passes the check"
  },
  {
@@ -766,5 +766,11 @@
   "old": "                if kind == \"rollback\":\n                    rollback_attempt, rollback_variant = fallback_att, variant",
   "new": "                if kind == \"rollback\":\n                    rollback_attempt, rollback_variant = 0, \"\"",
   "why": "the failed rollback attempt is not remembered"
+ },
+ {
+  "file": "src/aipb/plan_blocks.py",
+  "old": "            if \"${\" in who:\n                out.append(\"%sstep %s: a variant step's who: names a role or bot, not a value (%s)\" % (line, s[\"num\"], who))",
+  "new": "            if False:\n                out.append(\"%sstep %s: a variant step's who: names a role or bot, not a value (%s)\" % (line, s[\"num\"], who))",
+  "why": "a value in the who: of a variant step passes the check"
  }
 ]

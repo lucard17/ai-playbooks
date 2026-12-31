@@ -1378,6 +1378,7 @@ class Variants(PlanWorld):
             "no-do": (VARIANTS.replace("    do      find the missing parts and install only those\n", ""), "has no do"),
             "uncheckable-ensure": (VARIANTS.replace("    ensure  the service answers 200 on /healthz\n", "    ensure  do the thing\n"), "cannot be checked"),
             "person": (VARIANTS.replace("who:     builder, ai-most", "who:     alice"), "not by a person"),
+            "value-who": (VARIANTS.replace("who:     builder, ai-most", "who:     ${WHO}"), "not a value"),
             "own-do": (VARIANTS.replace("  require the host is reachable\n",
                                         "  require the host is reachable\n  do      install it directly\n"), "takes no do or ensure of its own"),
             "strict": (VARIANTS.replace("Mode: flexible\n", ""), "only for a flexible playbook"),
@@ -1590,6 +1591,9 @@ class Variants(PlanWorld):
         rc, _, err = pb("done", "plain", "0100-first", "--attempt", "1", "--proof", "ok")
         self.assertEqual(rc, 1)
         self.assertIn("has no variants", err)
+        rc, _, err = pb("start", "plain", "0100-first", "--attempt", "1")
+        self.assertEqual(rc, 2)
+        self.assertIn("--attempt", err)
 
 
 class ReadyVariants(PlanWorld):

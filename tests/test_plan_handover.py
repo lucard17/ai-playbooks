@@ -430,9 +430,6 @@ class Curated(Handover):
         self.assertEqual(len(overdue()), 1)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class VariantReady(PlanWorld):
     def setUp(self):
@@ -472,3 +469,6 @@ step 0100-install
         self.assertIn("the step has variants: fresh, repair", sent)
         self.assertIn("--variant <name>", sent)
         self.assertIn("--why", sent)
+
+if __name__ == "__main__":
+    unittest.main()

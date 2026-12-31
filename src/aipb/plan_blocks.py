@@ -661,7 +661,9 @@ def variant_problems(plan: dict, people=()) -> List[str]:
         if s.get("do") or s.get("done"):
             out.append("%sstep %s: a step with variants takes no do or ensure of its own" % (line, s["num"]))
         for who in plan_format.performers(s.get("who") or ""):
-            if who in people:
+            if "${" in who:
+                out.append("%sstep %s: a variant step's who: names a role or bot, not a value (%s)" % (line, s["num"], who))
+            elif who in people:
                 out.append("%sstep %s: a variant step is done by a role or bot, not by a person (%s)" % (line, s["num"], who))
         for name in vs:
             if not VARIANT_NAME.match(name):

@@ -121,7 +121,7 @@ class VariantsRounds(unittest.TestCase):
         self.assertTrue({"first-start", "fail-fix-new-round", "wait-new-attempt", "loop-pass-while", "recovery",
                          "take-keeps-the-attempt", "reagreement-dropped-old-attempt-not-reused", "reagreement-old-digest-other-fp-dropped",
                          "reagreement-carried-running", "reagreement-carried-wait-new-start",
-                         "rollback-failed-attempt", "rollback-closed", "loop-fail-fix-then-pass"} <= names, names)
+                         "rollback-failed-attempt", "rollback-closed", "loop-fail-fix-then-pass", "recovery-with-old-digest-carried-fail"} <= names, names)
         for v in vectors:
             plan, errors = plan_format.parse(v["text"])
             self.assertEqual(errors, [], v["name"])

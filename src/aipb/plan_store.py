@@ -714,9 +714,14 @@ def round_attempt(plan: dict, recs: List[dict], digest: str, num: str, name: Opt
     recovery = s.get("kind") == "recovery"
     prev_mark = "off"
 
+    carry_map = None
+    if plan.get("mode") == "flexible":
+        carry_map = {(r.get("sha"), str(r.get("step"))): True for r in kept_recs
+                     if r.get("sha") and digest and r.get("sha") != digest}
+
     def mark_after(upto: int) -> str:
         sim = [{"ev": "approve", "sha": digest or "x", "ts": 0}] + kept_recs[:upto]
-        st = fold(plan, sim, digest or "x", name=name)
+        st = fold(plan, sim, digest or "x", name=name, carry_override=carry_map)
         return st["marks"].get(str(num), "off")
 
     for i, r in enumerate(kept_recs):
@@ -773,7 +778,7 @@ def round_attempt(plan: dict, recs: List[dict], digest: str, num: str, name: Opt
             "rollback_attempt": rollback_attempt, "rollback_variant": rollback_variant}
 
 def fold(plan: dict, recs: List[dict], current_sha: str, parts: Optional[dict] = None, name: Optional[str] = None,
-         carry_source: Optional[dict] = None) -> dict:
+         carry_source: Optional[dict] = None, carry_override: Optional[dict] = None) -> dict:
     """{"agreed": the last approve or None, "current": it is of the current content, "marks": {num: mark},
     "rounds": {num: failed fix rounds}, "why": {num: last reason/proof}, "status": draft|changed|agreed|running|stopped|done}.
     A record counts under the agreement of its sha; after the plan was edited and agreed again, a record of a step
@@ -879,7 +884,10 @@ def fold(plan: dict, recs: List[dict], current_sha: str, parts: Optional[dict] =
     elif parts is not None:
         pending = ["concept", "values"]
     if agreed:
-        carry = flex_carry(name, plan, recs, agreed, carry=carry_source) if plan.get("mode") == "flexible" else None
+        if carry_override is not None:
+            carry = carry_override
+        else:
+            carry = flex_carry(name, plan, recs, agreed, carry=carry_source) if plan.get("mode") == "flexible" else None
         for r in recs:
             n, ev = r.get("step"), r.get("ev")
             if n not in steps:

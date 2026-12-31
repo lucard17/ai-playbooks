@@ -1474,7 +1474,11 @@ def _run_mark(cfg: dict, cmd: str, rest: List[str]) -> int:
         return _fail('say why: --why "…"', 2)
     if cmd == "decide" and rest[2] not in ("yes", "no"):
         return _fail("the answer is yes or no", 2)
+    if cmd == "start" and attempt_s:
+        return _fail("--attempt is for done, fail, wait or rolled-back, not start", 2)
     if cmd in ("choose", "variant"):
+        if variant:
+            return _fail("--attempt and --variant are not flags of choose: aipb playbook choose <run-id> <step> <variant> --why \"<reason>\"", 2)
         if attempt_s:
             return _fail("--attempt is for done, fail, wait or rolled-back, not choose", 2)
         if not why.strip():
@@ -1733,6 +1737,8 @@ def _main(argv: list, cfg: dict) -> int:
         if attempt is None:
             return _fail("--attempt needs a whole number: --attempt <n>", 2)
         if cmd == "start":
+            if attempt_s:
+                return _fail("--attempt is for done, fail, wait or rolled-back, not start", 2)
             why, rest = _opt(rest, "--why")
             if len(rest) == 2:
                 return start(cfg, rest[0], rest[1], variant, why)

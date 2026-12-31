@@ -778,5 +778,48 @@
    "rollback_attempt": 0,
    "rollback_variant": ""
   }
+ },
+ {
+  "name": "recovery-with-old-digest-carried-fail",
+  "text": "# Playbook: flex rounds\nGoal: the app moves\nMode: flexible\n\n## Proposal\n**Why.** a\n**What changes.** b\n**What does not change.** c\n**Risks.** d\n**Rollback.** e\n\n```playbook\nstep 0100-work\n  who:     builder\n  say:     Do the work\n  variant a\n    do      work a\n    ensure  `a` exits 0\n  variant b\n    do      work b\n    ensure  `b` exits 0\n  else    run 0900-back\n\nrecovery 0900-back\n  who:     builder\n  say:     Roll back\n  variant undo\n    do      undo it\n    ensure  `undo` exits 0\n  variant restore\n    do      restore it\n    ensure  `restore` exits 0\n  else    stop\n```\n",
+  "digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "events": [
+   {
+    "ev": "start",
+    "step": "0100-work",
+    "sha": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "sfp": "6e1b8ddd00a50a22ba7827601741590939dfe6ab4b68d9f7459b9ca010b2e09d",
+    "value": "a",
+    "attempt": 1,
+    "round": 1
+   },
+   {
+    "ev": "fail",
+    "step": "0100-work",
+    "sha": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "sfp": "6e1b8ddd00a50a22ba7827601741590939dfe6ab4b68d9f7459b9ca010b2e09d",
+    "value": "a",
+    "attempt": 1,
+    "why": "broke"
+   },
+   {
+    "ev": "start",
+    "step": "0900-back",
+    "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "value": "undo",
+    "attempt": 1,
+    "round": 1
+   }
+  ],
+  "step": "0900-back",
+  "state": {
+   "round": 1,
+   "attempt": 1,
+   "open": true,
+   "variant": "undo",
+   "choice": "",
+   "rollback_attempt": 0,
+   "rollback_variant": ""
+  }
  }
 ]

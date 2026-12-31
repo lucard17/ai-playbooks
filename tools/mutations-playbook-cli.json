@@ -430,5 +430,11 @@
   "old": "            elif ra[\"choice\"]:\n                print(\"  step %s variants: %s — choice: %s (not started)\" % (\n                    n, \", \".join(s[\"variants\"]), ra[\"choice\"]))",
   "new": "            elif False:\n                print(\"  step %s variants: %s — choice: %s (not started)\" % (\n                    n, \", \".join(s[\"variants\"]), ra[\"choice\"]))",
   "why": "show leaves a pending choice out"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "        if cmd == \"start\":\n            if attempt_s:\n                return _fail(\"--attempt is for done, fail, wait or rolled-back, not start\", 2)",
+  "new": "        if cmd == \"start\":\n            if False:\n                return _fail(\"--attempt is for done, fail, wait or rolled-back, not start\", 2)",
+  "why": "a local start accepts --attempt silently"
  }
 ]
