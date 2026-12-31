@@ -301,13 +301,13 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "        if name in _VALUE_FLAGS and not eq:\n            _next_value(rest, i, name)\n            i += 2",
-  "new": "        if name in _VALUE_FLAGS and not eq:\n            i += 2",
+  "old": "        name, eq, value = tok.partition(\"=\")\n        if name in _VALUE_FLAGS:\n            if eq:\n                if not value:\n                    raise _Usage(_missing_msg(name))\n                i += 1\n            else:\n                _next_value(rest, i, name)\n                i += 2\n        else:\n            i += 1",
+  "new": "        name, eq, value = tok.partition(\"=\")\n        if name in _VALUE_FLAGS:\n            if eq:\n                if not value:\n                    raise _Usage(_missing_msg(name))\n                i += 1\n            else:\n                i += 2\n        else:\n            i += 1",
   "why": "a missing value of one flag is not noticed while looking for another"
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "def _opt(rest: List[str], flag: str) -> Tuple[str, List[str]]:\n    i, prefix = 0, flag + \"=\"\n    while i < len(rest):\n        tok = rest[i]\n        if tok == flag:\n            return _next_value(rest, i, flag), rest[:i] + rest[i + 2:]\n        if tok.startswith(prefix):\n            return tok[len(prefix):], rest[:i] + rest[i + 1:]\n        name, eq, _ = tok.partition(\"=\")\n        if name in _VALUE_FLAGS and not eq:\n            _next_value(rest, i, name)\n            i += 2\n        else:\n            i += 1\n    return \"\", rest",
+  "old": "def _opt(rest: List[str], flag: str) -> Tuple[str, List[str]]:\n    i, prefix = 0, flag + \"=\"\n    while i < len(rest):\n        tok = rest[i]\n        if tok == flag:\n            return _next_value(rest, i, flag), rest[:i] + rest[i + 2:]\n        if tok.startswith(prefix):\n            value = tok[len(prefix):]\n            if not value:\n                raise _Usage(_missing_msg(flag))\n            return value, rest[:i] + rest[i + 1:]\n        name, eq, value = tok.partition(\"=\")\n        if name in _VALUE_FLAGS:\n            if eq:\n                if not value:\n                    raise _Usage(_missing_msg(name))\n                i += 1\n            else:\n                _next_value(rest, i, name)\n                i += 2\n        else:\n            i += 1\n    return \"\", rest",
   "new": "def _opt(rest: List[str], flag: str) -> Tuple[str, List[str]]:\n    i = 0\n    while i < len(rest):\n        if rest[i] == flag:\n            if i + 1 < len(rest):\n                return rest[i + 1], rest[:i] + rest[i + 2:]\n            return \"\", rest[:i]\n        i += 2 if rest[i] in _VALUE_FLAGS else 1\n    return \"\", rest",
   "why": "a value equal to a flag name is taken for that flag"
  },

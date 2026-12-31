@@ -345,18 +345,23 @@ def _grant_fail(msg: str, code: int = 1) -> int:
 
 
 def _grant_flags(args) -> Tuple[Optional[dict], str]:
-    """{flag: value} of grant-ask's flags; (None, why not) for an unknown flag, a flag without a value or one given twice."""
+    """{flag: value} of grant-ask's flags; (None, why not) for an unknown flag or one given twice. `--flag=value` is the
+    spelling when a value starts with `--`; a missing value raises the plan CLI usage error."""
+    from . import plan as plan_cli
+    usage = "grant-ask takes --role <role> (--tag <t> | --folder <glob> | --name a,b,...) --term <dur> --thread <post>, or --off <id> --thread <post>"
     known = ("--role", "--tag", "--folder", "--name", "--term", "--thread", "--off")
     got: dict = {}
-    i = 0
-    while i < len(args):
-        a = args[i]
-        if a not in known or i + 1 >= len(args):
-            return None, "grant-ask takes --role <role> (--tag <t> | --folder <glob> | --name a,b,...) --term <dur> --thread <post>, or --off <id> --thread <post>"
-        if a in got:
-            return None, "%s given twice" % a
-        got[a] = args[i + 1]
-        i += 2
+    rest = list(args)
+    while rest:
+        name = rest[0].partition("=")[0]
+        if name not in known:
+            return None, usage
+        if name in got:
+            return None, "%s given twice" % name
+        val, rest = plan_cli._opt(rest, name)
+        if not val:
+            return None, usage
+        got[name] = val
     return got, ""
 
 
@@ -497,14 +502,16 @@ def grant_ask(cfg: dict, args) -> int:
 
 def grants(cfg: dict, args) -> int:
     """`aipb playbook grants [--role <role>]`: the grants of playbooks held on the server, newest first."""
+    from . import plan as plan_cli
     role = ""
-    i = 0
-    while i < len(args):
-        if args[i] == "--role" and i + 1 < len(args) and not role:
-            role = args[i + 1].strip()
-            i += 2
-        else:
+    rest = list(args)
+    while rest:
+        if rest[0].partition("=")[0] != "--role" or role:
             return _grant_fail("grants takes --role <role>, or nothing", 2)
+        val, rest = plan_cli._opt(rest, "--role")
+        if not val.strip():
+            return _grant_fail(plan_cli._missing_msg("--role"), 2)
+        role = val.strip()
     route = GRANTS + (("?role=" + urllib.parse.quote(role)) if role else "")
     res = bridge.api(cfg, "GET", route)
     if not res.ok:

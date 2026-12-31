@@ -314,12 +314,14 @@ def main(cfg: dict, cmd: str, rest: List[str]) -> Optional[int]:
         for i, tok in enumerate(args):
             if tok.startswith("--why="):
                 why = tok[len("--why="):]
+                if not why:
+                    return plan_share._fail(plan_cli._missing_msg("--why"), 2)
                 del args[i]
                 break
             if tok == "--why":
-                if i + 1 < len(args) and args[i + 1] in plan_cli._KNOWN_FLAGS:
+                if i + 1 >= len(args) or plan_cli._is_flag(args[i + 1]):
                     return plan_share._fail(plan_cli._missing_msg("--why"), 2)
-                why = args[i + 1] if i + 1 < len(args) else ""
+                why = args[i + 1]
                 del args[i:i + 2]
                 break
         if len(args) == 1:

@@ -1498,10 +1498,11 @@ def _attempt_num(text: str):
     return int(text)
 
 
-_VALUE_FLAGS = ("--attempt", "--case", "--concept", "--for", "--format", "--from", "--local", "--name", "--on",
-                "--proof", "--run", "--seen", "--since", "--thread", "--values", "--values-json", "--variant", "--why")
+_VALUE_FLAGS = ("--attempt", "--case", "--concept", "--folder", "--for", "--format", "--from", "--local", "--name",
+                "--off", "--on", "--proof", "--role", "--run", "--seen", "--since", "--tag", "--term", "--thread",
+                "--values", "--values-json", "--variant", "--why")
 _KNOWN_FLAGS = frozenset(_VALUE_FLAGS + ("--all", "--card", "--dry-run", "--explanations", "--force", "--full",
-                                         "--help", "--json", "--move", "--off", "--rolled-back"))
+                                         "--help", "--json", "--move", "--rolled-back"))
 
 
 def _missing_msg(flag: str) -> str:
@@ -1528,11 +1529,19 @@ def _opt(rest: List[str], flag: str) -> Tuple[str, List[str]]:
         if tok == flag:
             return _next_value(rest, i, flag), rest[:i] + rest[i + 2:]
         if tok.startswith(prefix):
-            return tok[len(prefix):], rest[:i] + rest[i + 1:]
-        name, eq, _ = tok.partition("=")
-        if name in _VALUE_FLAGS and not eq:
-            _next_value(rest, i, name)
-            i += 2
+            value = tok[len(prefix):]
+            if not value:
+                raise _Usage(_missing_msg(flag))
+            return value, rest[:i] + rest[i + 1:]
+        name, eq, value = tok.partition("=")
+        if name in _VALUE_FLAGS:
+            if eq:
+                if not value:
+                    raise _Usage(_missing_msg(name))
+                i += 1
+            else:
+                _next_value(rest, i, name)
+                i += 2
         else:
             i += 1
     return "", rest
@@ -1593,7 +1602,10 @@ def _opt_run(rest: List[str]) -> Tuple[str, List[str]]:
         if flag in rest or any(a.startswith(flag + "=") for a in rest):
             i = next(i for i, a in enumerate(rest) if a == flag or a.startswith(flag + "="))
             if rest[i].startswith(flag + "="):
-                got.append(rest[i][len(flag) + 1:])
+                value = rest[i][len(flag) + 1:]
+                if not value:
+                    raise _Usage(_missing_msg(flag))
+                got.append(value)
                 rest = rest[:i] + rest[i + 1:]
             else:
                 got.append(_next_value(rest, i, flag))

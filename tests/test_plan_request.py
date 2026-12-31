@@ -471,3 +471,21 @@ class GrantAsk(Isolated):
         rc, out, err = pb("grants", "--role", "dev")
         self.assertEqual(rc, 1)
         self.assertIn("bad role", err)
+
+    def test_equals_values_and_empty_equals_are_handled(self):
+        ok = {"stdout": json.dumps({"card": "c1", "link": "", "role": "dev", "kind": "tag", "value": "release",
+                                    "term": "12h", "term_secs": 43200, "set_digest": "x", "items": []})}
+        self.aimost(**self.routes(card=ok))
+        rc, out, err = pb("grant-ask", "--role=dev", "--tag=release", "--term=12h", "--thread=" + TID)
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(self.card_bodies(), [{"state": "on", "role": "dev", "kind": "tag", "value": "release",
+                                               "term": "12h", "thread": TID}])
+        self.aimost(api={"routes": {GRANTS + "?role=dev": {"stdout": json.dumps([{"id": 1, "role": "dev", "kind": "tag",
+                                                                                 "value": "release", "state": "active", "given_by": "alice"}])}}})
+        rc, out, err = pb("grants", "--role=dev")
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(self.api_calls()[-1]["args"][2], "/plugins/ai-playbooks/api/v1/grants?role=dev")
+        for args in (("grant-ask", "--role="), ("grant-ask", "--role", "--tag=x"), ("grants", "--role="), ("grants", "--role", "--tag=x")):
+            rc, out, err = pb(*args)
+            self.assertEqual(rc, 2, (args, err))
+            self.assertIn("--role needs a value", err)

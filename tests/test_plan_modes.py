@@ -1630,6 +1630,7 @@ class Variants(PlanWorld):
         self.as_("builder")
         for args, flag in ((("fail", "plain", "0100-first", "--why", "--proof"), "--why"),
                            (("fail", "plain", "0100-first", "--why", "--proof=x"), "--why"),
+                           (("fail", "plain", "0100-first", "--why", "--role"), "--why"),
                            (("done", "plain", "0100-first", "--proof", "--why"), "--proof"),
                            (("done", "plain", "0100-first", "--proof", "ok", "--why"), "--why"),
                            (("start", "plain", "0100-first", "--why", "--attempt"), "--why"),
