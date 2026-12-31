@@ -837,3 +837,14 @@ class VariantRunMarks(RunMarks):
             self.assertEqual(rc, 2, (args, err))
             self.assertIn(args[-1], err)
             self.assertEqual(self.server.marks(), [])
+
+    def test_a_value_equal_to_a_flag_name_is_a_value(self):
+        self.server.detail = self._variant_detail()
+        self.server.mark = ("ok", {"run": RUN, "seq": 3, "event": {"ev": "variant", "step": "1", "value": "fresh"},
+                                   "fold": {"marks": {"1": "wait", "2": "wait"}, "status": "running"}})
+        rc, _, err = pb("choose", RUN, "1", "fresh", "--why", "--attempt")
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(self.server.marks()[0][2]["why"], "--attempt")
+        rc, _, err = pb("start", RUN, "1", "--attempt")
+        self.assertEqual(rc, 2, err)
+        self.assertIn("--attempt needs a value", err)

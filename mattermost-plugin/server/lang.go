@@ -126,6 +126,7 @@ var chatText = map[string]struct{ en, ru string }{
 	"reagree.not_content":     {"Nothing to agree: version %d of %s is not the content this card was for.", "Нечего согласовывать: версия %d из %s — не то содержимое, для которого была карточка."},
 	"reagree.declined":        {"Run %s stays on version %d: agreeing to move it to version %d was declined by @%s. A new run is needed for version %d.", "Run %s остаётся на версии %d: перевод на версию %d отклонён @%s. Для версии %d нужен новый run."},
 	"reagree.no_fit":          {"Nothing to agree: the run does not fit version %d: %s.", "Нечего согласовывать: run не подходит к версии %d: %s."},
+	"reagree.no_fit_error":    {"Nothing to agree: the run could not be checked against version %d: %s.", "Нечего согласовывать: run не удалось проверить по версии %d: %s."},
 	"reagree.moved":           {"Run %s of %s moves to version %d, agreed by @%s.", "Run %s из %s переходит на версию %d, согласовано @%s."},
 	"reagree.said_head":       {"Run %s of %s was re-agreed to version %d by @%s: the steps done or in hand are the same", "Run %s из %s пересогласован на версию %d @%s: выполненные или текущие шаги те же"},
 	"reagree.said_changed":    {"; the changed steps %s are done again", "; изменённые шаги %s делаются заново"},

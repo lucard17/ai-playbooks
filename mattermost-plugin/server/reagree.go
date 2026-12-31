@@ -1137,7 +1137,13 @@ func (p *Plugin) reagreeAct(row Reagree, run Run, card, record, login, answer st
 		return true
 	}
 	kept, changed, _, fitWhy, _, err := p.reagreeFit(run, row.Version)
-	if err != nil || fitWhy != "" {
+	if err != nil {
+		finish()
+		p.logf("run %s: the re-agreement to version %d does not fit: %v %s", run.ID, row.Version, err, fitWhy)
+		p.sayOn(card, p.tr("reagree.no_fit_error", row.Version, err.Error()))
+		return true
+	}
+	if fitWhy != "" {
 		finish()
 		p.logf("run %s: the re-agreement to version %d does not fit: %v %s", run.ID, row.Version, err, fitWhy)
 		p.sayOn(card, p.tr("reagree.no_fit", row.Version, fitWhy))

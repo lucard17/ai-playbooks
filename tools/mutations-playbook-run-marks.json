@@ -301,8 +301,14 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "    if cmd in (\"start\", \"done\", \"fail\", \"wait\", \"choose\", \"variant\", \"decide\", \"take\", \"stop\", \"skip\", \"pause\") and \\\n            rest and rest[-1] in (\"--attempt\", \"--variant\", \"--why\", \"--proof\", \"--for\"):\n        return _fail(\"%s needs a value\" % rest[-1], 2)",
-  "new": "    if False and cmd in (\"start\", \"done\", \"fail\", \"wait\", \"choose\", \"variant\", \"decide\", \"take\", \"stop\", \"skip\", \"pause\") and \\\n            rest and rest[-1] in (\"--attempt\", \"--variant\", \"--why\", \"--proof\", \"--for\"):\n        return _fail(\"%s needs a value\" % rest[-1], 2)",
+  "old": "    if cmd in (\"start\", \"done\", \"fail\", \"wait\", \"choose\", \"variant\", \"decide\", \"take\", \"stop\", \"skip\", \"pause\") and rest:\n        bare = _missing_value(rest, (\"--attempt\", \"--variant\", \"--why\", \"--proof\", \"--for\"))\n        if bare:\n            return _fail(\"%s needs a value\" % bare, 2)",
+  "new": "    if False and cmd in (\"start\", \"done\", \"fail\", \"wait\", \"choose\", \"variant\", \"decide\", \"take\", \"stop\", \"skip\", \"pause\") and rest:\n        bare = _missing_value(rest, (\"--attempt\", \"--variant\", \"--why\", \"--proof\", \"--for\"))\n        if bare:\n            return _fail(\"%s needs a value\" % bare, 2)",
   "why": "a valueless flag at the end of a mark command is swallowed"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "def _opt(rest: List[str], flag: str) -> Tuple[str, List[str]]:\n    i = 0\n    while i < len(rest):\n        if rest[i] == flag:\n            if i + 1 < len(rest):\n                return rest[i + 1], rest[:i] + rest[i + 2:]\n            return \"\", rest[:i]\n        i += 2 if rest[i] in _VALUE_FLAGS else 1\n    return \"\", rest",
+  "new": "def _opt(rest: List[str], flag: str) -> Tuple[str, List[str]]:\n    i = 0\n    while i < len(rest):\n        if rest[i] == flag:\n            if i + 1 < len(rest):\n                return rest[i + 1], rest[:i] + rest[i + 2:]\n            return \"\", rest[:i]\n        i += 1\n    return \"\", rest",
+  "why": "a value equal to a flag name is taken for that flag"
  }
 ]

@@ -1003,14 +1003,19 @@ func TestGatewayTheAuditDecisionFollowsTheOutcome(t *testing.T) {
 
 type partyFailStore struct {
 	*MemoryStore
-	ownerErr   error
-	grantErr   error
-	versionErr error
+	ownerErr      error
+	ownerErrAfter int // fail from this 1-based Owner call on; 0 fails from the first
+	ownerCalls    int
+	grantErr      error
+	versionErr    error
 }
 
 func (s *partyFailStore) Owner(playbook string) (string, error) {
 	if s.ownerErr != nil {
-		return "", s.ownerErr
+		s.ownerCalls++
+		if s.ownerErrAfter == 0 || s.ownerCalls >= s.ownerErrAfter {
+			return "", s.ownerErr
+		}
 	}
 	return s.MemoryStore.Owner(playbook)
 }

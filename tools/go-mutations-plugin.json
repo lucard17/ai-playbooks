@@ -8652,5 +8652,11 @@
   "old": "\tif oerr != nil {\n\t\treturn nil, nil, nil, \"\", nil, oerr\n\t}",
   "new": "\tif false && oerr != nil {\n\t\treturn nil, nil, nil, \"\", nil, oerr\n\t}",
   "why": "a re-agreement skips the person check when the owner cannot be read"
+ },
+ {
+  "file": "mattermost-plugin/server/reagree.go",
+  "old": "\t\tp.sayOn(card, p.tr(\"reagree.no_fit_error\", row.Version, err.Error()))",
+  "new": "\t\tp.sayOn(card, p.tr(\"reagree.no_fit\", row.Version, \"\"))",
+  "why": "a re-agreement that could not be checked names no failure"
  }
 ]

@@ -1498,12 +1498,18 @@ def _attempt_num(text: str):
     return int(text)
 
 
+_VALUE_FLAGS = ("--attempt", "--concept", "--for", "--format", "--from", "--local", "--name", "--proof",
+                "--thread", "--values", "--values-json", "--variant", "--why")
+
+
 def _opt(rest: List[str], flag: str) -> Tuple[str, List[str]]:
-    if flag in rest:
-        i = rest.index(flag)
-        if i + 1 < len(rest):
-            return rest[i + 1], rest[:i] + rest[i + 2:]
-        return "", rest[:i]
+    i = 0
+    while i < len(rest):
+        if rest[i] == flag:
+            if i + 1 < len(rest):
+                return rest[i + 1], rest[:i] + rest[i + 2:]
+            return "", rest[:i]
+        i += 2 if rest[i] in _VALUE_FLAGS else 1
     return "", rest
 
 
@@ -1589,14 +1595,30 @@ def main(argv: list) -> int:
         plan_runs.remember(None)
 
 
+def _missing_value(rest: List[str], flags) -> str:
+    """A value flag left without a token of its own at the end: a token consumed as its value is never a bare flag."""
+    i = 0
+    while i < len(rest):
+        if rest[i] in flags:
+            if i + 1 >= len(rest):
+                return rest[i]
+            i += 2
+        elif rest[i] in _VALUE_FLAGS:
+            i += 2
+        else:
+            i += 1
+    return ""
+
+
 def _main(argv: list, cfg: dict) -> int:
     cmd, rest = (argv[0], list(argv[1:])) if argv else ("", [])
     if cmd in ("adopt", "thread", "pause") and rest and rest[0] in ("-h", "--help"):
         print(__doc__)
         return 0
-    if cmd in ("start", "done", "fail", "wait", "choose", "variant", "decide", "take", "stop", "skip", "pause") and \
-            rest and rest[-1] in ("--attempt", "--variant", "--why", "--proof", "--for"):
-        return _fail("%s needs a value" % rest[-1], 2)
+    if cmd in ("start", "done", "fail", "wait", "choose", "variant", "decide", "take", "stop", "skip", "pause") and rest:
+        bare = _missing_value(rest, ("--attempt", "--variant", "--why", "--proof", "--for"))
+        if bare:
+            return _fail("%s needs a value" % bare, 2)
     move = False
     if cmd == "thread":  # `--move` may stand before, between or after the two positionals
         move = "--move" in rest

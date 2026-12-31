@@ -1609,6 +1609,18 @@ class Variants(PlanWorld):
             self.assertEqual(rc, 2, (args, err))
             self.assertIn(args[-1], err)
 
+    def test_a_value_equal_to_a_flag_name_is_a_value(self):
+        plan_store.write("plain", FLEX)
+        _agree_local("plain")
+        self.as_("builder")
+        rc, _, err = pb("start", "plain", "0100-first", "--why", "--attempt")
+        self.assertEqual(rc, 0, err)
+        rc, _, err = pb("fail", "plain", "0100-first", "--why", "--variant")
+        self.assertEqual(rc, 0, err)
+        rc, _, err = pb("start", "plain", "0100-first", "--attempt")
+        self.assertEqual(rc, 2, err)
+        self.assertIn("--attempt needs a value", err)
+
 
 class ReadyVariants(PlanWorld):
     def setUp(self):
