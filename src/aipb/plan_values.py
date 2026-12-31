@@ -202,23 +202,88 @@ def unknown_standing(name: str, st: Optional[dict]) -> bool:
     return bool((st or {}).get("agreed")) and prior_approvers(name, st) is None
 
 
-def started(name: str, st: dict, plan: dict, new: dict, recs: List[dict]) -> List[int]:
-    """The steps that are started and not done in the agreed plan and whose text `new` changes."""
-    if st.get("current"):
-        old, marks = plan, st["marks"]
-    else:
-        old = agreed_plan(name, st)
-        if old is None:
-            return []
-        a = st.get("agreed") or {}
-        kept, shas = plan_store.kept_at(name, a.get("sha"))
-        carry = {"texts": kept, "files": shas or a.get("files")}
-        marks = plan_store.fold(old, recs, a.get("sha"), name=name, carry_source=carry)["marks"]
-    nmode, omode = new.get("mode") or "strict", old.get("mode") or "strict"
-    fps = {s["num"]: plan_store.step_fp(s, nmode) for s in new["steps"]}
-    return [s["num"] for s in old["steps"] if marks.get(s["num"]) in ("run", "rollback")
-            and fps.get(s["num"]) != plan_store.step_fp(s, omode)]
+def _after_closures(plans) -> dict:
+    """{step: the steps it rests on through `after`, transitively} over the steps of the given plans."""
+    after = {}
+    for p in plans:
+        for s in p.get("steps") or []:
+            after[str(s["num"])] = {str(a) for a in (s.get("after") or [])}
+    memo = {}
 
+    def closure(n):
+        if n in memo:
+            return memo[n]
+        out = set(after.get(n) or ())
+        for a in list(out):
+            out |= closure(a)
+        memo[n] = out
+        return out
+
+    for n in after:
+        closure(n)
+    return memo
+
+
+def started(name: str, st: dict, plan: dict, new: dict, recs: List[dict], new_texts: Optional[dict] = None) -> List[int]:
+    """The started steps that a pending change would drop: the same D6 carry rule the fold applies after the agreement (a
+    changed step text, a value read including `when:`, a file named, or a step they or their dependents rest on). In a
+    strict playbook a changed step fingerprint. A step whose dependent would be dropped is named too, so no proof is lost
+    silently."""
+    a = st.get("agreed") or {}
+    old_ctx = None
+    if st.get("current"):
+        old = plan
+        marks = st["marks"]
+        kept, shas = plan_store.kept_at(name, a.get("sha"))
+        old_files = shas or a.get("files")
+        if kept:
+            old_ctx = plan_store.carry_context(kept, old_files, name, resolved_over=old)
+            carry = {"texts": kept, "files": old_files}
+        else:
+            src = plan_store.current_carry_source(name)
+            old_ctx = plan_store.carry_context(src["texts"], src["files"], name, resolved_over=old) if src else None
+            carry = None
+    else:
+        kept, shas = plan_store.kept_at(name, a.get("sha"))
+        if kept:
+            old_ctx = plan_store.carry_context(kept, shas or a.get("files"), name)
+        if old_ctx is not None:
+            old = old_ctx["resolved"]
+            carry = {"texts": kept, "files": shas or a.get("files")}
+        else:
+            old = agreed_plan(name, st)
+            if old is None:
+                return []
+            carry = None
+        marks = plan_store.fold(old, recs, a.get("sha"), name=name, carry_source=carry)["marks"]
+    started_nums = [s["num"] for s in old["steps"] if marks.get(s["num"]) in ("run", "rollback")]
+    if not started_nums:
+        return []
+    nmode, omode = new.get("mode") or "strict", old.get("mode") or "strict"
+    if nmode == "strict" and omode == "strict":
+        fps = {s["num"]: plan_store.step_fp(s, nmode) for s in new["steps"]}
+        olds = {s["num"]: plan_store.step_fp(s, omode) for s in old["steps"]}
+        return [n for n in started_nums if fps.get(n) != olds.get(n)]
+    if new_texts is not None:
+        src = plan_store.current_carry_source(name)
+        new_files = src["files"] if src else {}
+        new_block = new_texts
+    else:
+        src = plan_store.current_carry_source(name)
+        new_block = src["texts"] if src else None
+        new_files = src["files"] if src else {}
+    new_ctx = plan_store.carry_context(new_block, new_files, name, resolved_over=new) if new_block is not None else None
+    if old_ctx is None or new_ctx is None:
+        return list(started_nums)
+    drops = plan_store.carry_dropped(old_ctx, new_ctx)
+    closures = _after_closures([old, new])
+    affected = []
+    for n in started_nums:
+        for d in drops:
+            if d == n or n in closures.get(d, set()):
+                affected.append(n)
+                break
+    return affected
 
 def changed_steps(old: dict, new: dict) -> List[int]:
     omode, nmode = old.get("mode") or "strict", new.get("mode") or "strict"
@@ -322,7 +387,9 @@ def set_value(cfg: dict, name: str, items: List[str]) -> int:
             if by.lower() not in {c.lower() for c in cand}:
                 return P._fail("%s may not change an approver of this playbook: only the approver that stands (%s) does"
                                % (by, ", ".join(cand)))
-        stale = started(name, st, plan, new_plan, plan_store.journal(name))
+        new_texts = plan_source.texts(src)
+        new_texts["values"] = new_text
+        stale = started(name, st, plan, new_plan, plan_store.journal(name), new_texts=new_texts)
         if stale:
             return P._fail(refuse_started(name, stale, ", ".join(sorted(assigned))))
         changes = [(k, old_values.get(k, ""), v) for k, v in assigned.items() if old_values.get(k) != v]

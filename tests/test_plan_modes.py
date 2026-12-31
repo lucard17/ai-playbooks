@@ -410,7 +410,7 @@ step 0400-tail
             "a.d/vm2.sh": "#!/bin/sh\necho vm2\n",
             "scripts/extra.sh": "#!/bin/sh\necho extra\n",
         }
-        steps = ("0100-script", "0200-dot", "0300-dotted", "0350-dash")
+        steps = ("0100-script", "0200-dot", "0300-dotted", "0350-dash", "0400-tail")
         cases = {
             "value": ("scripts/vm.sh", "#!/bin/sh\necho vm-102\n", "0100-script"),
             "trailing-dot": ("scripts/report.sh", "#!/bin/sh\necho report-2\n", "0200-dot"),
@@ -425,9 +425,11 @@ step 0400-tail
                 self.agree(name)
                 st = plan.load(name)[3]
                 self.assertTrue(st["current"])
-                self.assertEqual({s: st["marks"][s] for s in steps},
-                                 {s: ("wait" if s == hit else "done") for s in steps})
-                self.assertEqual(st["marks"]["0400-tail"], "wait")
+                want = {s: "done" for s in steps}
+                want[hit] = "wait"
+                if hit == "0350-dash":
+                    want["0400-tail"] = "wait"  # the dependent of the changed file's step is proved again
+                self.assertEqual({s: st["marks"][s] for s in steps}, want)
 
     def test_a_value_named_by_a_when_condition_drops_the_step(self):
         concept = """# Playbook: when carrier
@@ -453,7 +455,7 @@ step 0200-tail
 ```
 """
         name = "when-carrier"
-        c = self._flex_case(name, concept, "TIER=main\n", {}, ("0100-main",))
+        c = self._flex_case(name, concept, "TIER=main\n", {}, ("0100-main", "0200-tail"))
         self.write(c["values"], "TIER=sweep\n")
         self.agree(name)
         st = plan.load(name)[3]
@@ -504,6 +506,72 @@ step 0200-b
         self.write(values_p, "VMID=102\n")
         out = self.agree_prompt({"session_id": "human", "prompt": "/playbook agree %s" % name, "cwd": self.project})
         self.assertIn("step 0100-a is started and not done, and the new value changes its text", out)
+
+    def test_a_started_step_dropped_by_a_when_value_refuses_approval(self):
+        concept = """# Playbook: started when
+Goal: the tier picks the work
+Mode: flexible
+""" + PROPOSAL + """
+```playbook
+step 0100-main
+  who:     builder
+  when:    TIER in (main, sweep)
+  say:     Run the main work
+  do      run the main work
+  ensure  `main` exits 0
+  else    stop
+
+step 0200-tail
+  who:     builder
+  after:   0100-main
+  say:     Finish
+  do      finish the work
+  ensure  `tail` exits 0
+  else    stop
+```
+"""
+        name = "started-when"
+        c = self._flex_case(name, concept, "TIER=main\n", {}, ())
+        self.as_("builder")
+        self.assertEqual(pb("start", name, "0100-main")[0], 0)
+        self.assertEqual(plan.load(name)[3]["marks"]["0100-main"], "run")
+        self.write(c["values"], "TIER=sweep\n")
+        out = self.agree_prompt({"session_id": "human", "prompt": "/playbook agree %s" % name, "cwd": self.project})
+        self.assertIn("step 0100-main is started and not done, and the new value changes its text", out)
+
+    def test_a_value_change_affecting_only_unrelated_steps_is_approved(self):
+        concept = """# Playbook: unrelated value
+Goal: the app moves
+Mode: flexible
+""" + PROPOSAL + """
+```playbook
+step 0100-a
+  who:     builder
+  say:     Start the work
+  do      start the work
+  ensure  `a` exits 0
+  else    stop
+
+step 0200-b
+  who:     builder
+  say:     Other work
+  do      run on ${VMID}
+  ensure  `b` exits 0
+  else    stop
+```
+"""
+        name = "unrelated-value"
+        c = self._flex_case(name, concept, "VMID=101\n", {}, ())
+        self.as_("builder")
+        self.assertEqual(pb("start", name, "0100-a")[0], 0)
+        self.assertEqual(pb("start", name, "0200-b")[0], 0)
+        self.assertEqual(pb("done", name, "0200-b", "--proof", "ok")[0], 0)
+        self.write(c["values"], "VMID=102\n")
+        out = self.agree_prompt({"session_id": "human", "prompt": "/playbook agree %s" % name, "cwd": self.project})
+        self.assertIn("agreed %s" % name, out)
+        st = plan.load(name)[3]
+        self.assertTrue(st["current"])
+        self.assertEqual((st["marks"]["0100-a"], st["marks"]["0200-b"]), ("run", "wait"))
 
     def test_an_unreadable_current_template_fails_closed(self):
         plan, errors = plan_format.parse(FLEX)
