@@ -1595,6 +1595,20 @@ class Variants(PlanWorld):
         self.assertEqual(rc, 2)
         self.assertIn("--attempt", err)
 
+    def test_a_flag_without_a_value_at_the_end_is_a_usage_error(self):
+        plan_store.write("plain", FLEX)
+        _agree_local("plain")
+        self.as_("builder")
+        for args in (("start", "plain", "0100-first", "--variant"),
+                     ("start", "plain", "0100-first", "--attempt"),
+                     ("start", "plain", "0100-first", "--why"),
+                     ("choose", "plain", "0100-first", "fresh", "--why"),
+                     ("choose", "plain", "0100-first", "fresh", "--attempt"),
+                     ("choose", "plain", "0100-first", "fresh", "--variant")):
+            rc, _, err = pb(*args)
+            self.assertEqual(rc, 2, (args, err))
+            self.assertIn(args[-1], err)
+
 
 class ReadyVariants(PlanWorld):
     def setUp(self):

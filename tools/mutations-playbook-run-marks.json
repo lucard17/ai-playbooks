@@ -298,5 +298,11 @@
   "old": "        if variant:\n            return _fail(\"--attempt and --variant are not flags of choose: aipb playbook choose <run-id> <step> <variant> --why \\\"<reason>\\\"\", 2)",
   "new": "        if False:\n            return _fail(\"--attempt and --variant are not flags of choose: aipb playbook choose <run-id> <step> <variant> --why \\\"<reason>\\\"\", 2)",
   "why": "a plugin choose accepts --variant silently"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if cmd in (\"start\", \"done\", \"fail\", \"wait\", \"choose\", \"variant\", \"decide\", \"take\", \"stop\", \"skip\", \"pause\") and \\\n            rest and rest[-1] in (\"--attempt\", \"--variant\", \"--why\", \"--proof\", \"--for\"):\n        return _fail(\"%s needs a value\" % rest[-1], 2)",
+  "new": "    if False and cmd in (\"start\", \"done\", \"fail\", \"wait\", \"choose\", \"variant\", \"decide\", \"take\", \"stop\", \"skip\", \"pause\") and \\\n            rest and rest[-1] in (\"--attempt\", \"--variant\", \"--why\", \"--proof\", \"--for\"):\n        return _fail(\"%s needs a value\" % rest[-1], 2)",
+  "why": "a valueless flag at the end of a mark command is swallowed"
  }
 ]

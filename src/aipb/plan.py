@@ -1594,6 +1594,9 @@ def _main(argv: list, cfg: dict) -> int:
     if cmd in ("adopt", "thread", "pause") and rest and rest[0] in ("-h", "--help"):
         print(__doc__)
         return 0
+    if cmd in ("start", "done", "fail", "wait", "choose", "variant", "decide", "take", "stop", "skip", "pause") and \
+            rest and rest[-1] in ("--attempt", "--variant", "--why", "--proof", "--for"):
+        return _fail("%s needs a value" % rest[-1], 2)
     move = False
     if cmd == "thread":  # `--move` may stand before, between or after the two positionals
         move = "--move" in rest

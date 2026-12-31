@@ -825,3 +825,15 @@ class VariantRunMarks(RunMarks):
         rc, _, err = pb("start", RUN, "1", "--attempt", "1")
         self.assertEqual(rc, 2)
         self.assertIn("--attempt", err)
+
+    def test_a_flag_without_a_value_at_the_end_is_a_usage_error(self):
+        for args in (("start", RUN, "1", "--variant"),
+                     ("start", RUN, "1", "--attempt"),
+                     ("start", RUN, "1", "--why"),
+                     ("choose", RUN, "1", "fresh", "--why"),
+                     ("choose", RUN, "1", "fresh", "--attempt"),
+                     ("choose", RUN, "1", "fresh", "--variant")):
+            rc, _, err = pb(*args)
+            self.assertEqual(rc, 2, (args, err))
+            self.assertIn(args[-1], err)
+            self.assertEqual(self.server.marks(), [])
