@@ -568,6 +568,10 @@ func (p *Plugin) reagreeDropped(run Run) map[string]bool {
 	if run.Reagreed == "" || run.Authority != AuthorityPlugin {
 		return nil
 	}
+	key := "d6|" + run.ID + "|" + strconv.Itoa(run.Version) + "|" + run.Reagreed + "|" + valuesHash(run.Values)
+	if got, ok := p.reagreeDrops.Load(key); ok {
+		return got.(map[string]bool)
+	}
 	viNew, err := p.versionInfoOf(run.Playbook, run.Version)
 	if err != nil || viNew.plan == nil || planMode(viNew.plan) != "flexible" {
 		return nil
@@ -614,8 +618,11 @@ func (p *Plugin) reagreeDropped(run Run) map[string]bool {
 				dropped[StepNum(s)] = true
 			}
 		}
-		return dropped
 	}
+	if dropped == nil {
+		dropped = map[string]bool{}
+	}
+	p.reagreeDrops.Store(key, dropped)
 	return dropped
 }
 

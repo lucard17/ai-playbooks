@@ -1146,6 +1146,14 @@ step 0400-tail
   do      finish the work
   ensure  ` + "`finish`" + ` exits 0
   else    stop
+
+step 0500-end
+  who:     alice-builder
+  after:   0400-tail
+  say:     Close the work
+  do      close the work
+  ensure  ` + "`close`" + ` exits 0
+  else    stop
 ` + "```" + `
 `
 	base := map[string]string{
@@ -1154,7 +1162,7 @@ step 0400-tail
 		"a.d/vm2.sh":        "#!/bin/sh\necho vm2\n",
 		"scripts/extra.sh":  "#!/bin/sh\necho extra\n",
 	}
-	steps := []string{"0100-script", "0200-dot", "0300-dotted", "0350-dash"}
+	steps := []string{"0100-script", "0200-dot", "0300-dotted", "0350-dash", "0400-tail"}
 	cases := []struct{ name, rel, body, hit string }{
 		{"value", "scripts/vm.sh", "#!/bin/sh\necho vm 102\n", "0100-script"},
 		{"trailing-dot", "scripts/report.sh", "#!/bin/sh\necho report 2\n", "0200-dot"},
@@ -1184,15 +1192,12 @@ step 0400-tail
 			marks := e.reagreeMarks(id)
 			for _, st := range steps {
 				want := "done"
-				if st == tc.hit {
+				if st == tc.hit || (st == "0400-tail" && tc.hit == "0350-dash") {
 					want = "wait"
 				}
 				if marks[st] != want {
 					t.Fatalf("step %s is %s, want %s (all %v)", st, marks[st], want, marks)
 				}
-			}
-			if marks["0400-tail"] != "wait" {
-				t.Fatalf("the pending step stays: %v", marks)
 			}
 		})
 	}
@@ -1228,6 +1233,14 @@ step 0200-tail
   do      finish the work
   ensure  ` + "`tail`" + ` exits 0
   else    stop
+
+step 0300-finish
+  who:     alice-builder
+  after:   0200-tail
+  say:     Close
+  do      close the work
+  ensure  ` + "`close`" + ` exits 0
+  else    stop
 ` + "```" + `
 `
 	e := newTrigEnv(t)
@@ -1235,6 +1248,7 @@ step 0200-tail
 	e.agreeLatest()
 	id := e.requested("alice", nil)
 	e.reagreeDoneStep(id, "0100-main", "bot-alice")
+	e.reagreeDoneStep(id, "0200-tail", "bot-alice")
 	e.shareModConceptWith(concept, "TIER=sweep\n", nil)
 	if post := e.reagreeThreadPost(id, "a value it reads changed"); post == "" {
 		t.Fatalf("the thread post names the changed value: %v", e.srv.sent)
@@ -1399,6 +1413,30 @@ func TestModExpiredRightWithoutANewVersionNamesNoNewDigest(t *testing.T) {
 	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "has expired (term 12h)") || !strings.Contains(w.Body.String(), "gives it again") ||
 		strings.Contains(w.Body.String(), "The way forward") {
 		t.Fatalf("an expired right with no new version keeps the ordinary refusal: %d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestModAllowedEditWithAnExpiredRightNamesNoNewDigest(t *testing.T) {
+	e := newTrigEnv(t)
+	e.srv.settings["Confirmers"] = "alice,carol"
+	e.shareModConcept(modGrantFlexConcept("roll ${TAG} on ${HOST}", "check ${TAG} on ${HOST}"))
+	e.giveGrant("bot-alice", "alice-builder", "tag", "incident")
+	id := e.requested("bot-alice", okValues)
+	// an allowed edit: only the say changed, the contract digest is the same (version 2)
+	e.shareModConcept(strings.Replace(modGrantFlexConcept("roll ${TAG} on ${HOST}", "check ${TAG} on ${HOST}"),
+		"say:     Roll the release", "say:     Roll the release carefully", 1))
+	if e.run(id).Version != 1 {
+		t.Fatalf("the run stays on version 1 after an allowed edit")
+	}
+	cards := len(e.cards.order)
+	e.advance(13 * time.Hour)
+	w := e.do("POST", "/api/v1/runs/"+id+"/marks", "bot-alice", map[string]any{"ev": "start", "step": "0100-roll", "sid": "s1"})
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "has expired (term 12h)") ||
+		strings.Contains(w.Body.String(), "The way forward") {
+		t.Fatalf("an allowed edit with an expired right names no new digest: %d %s", w.Code, w.Body.String())
+	}
+	if len(e.cards.order) != cards {
+		t.Fatalf("an allowed edit orders no re-agreement card: %v", e.cards.order[cards:])
 	}
 }
 

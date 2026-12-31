@@ -66,10 +66,13 @@ func withRightToGive(why, hint string) string {
 	return why + " " + hint
 }
 
-// noRightOfNewDigest says a run without a go card has a newer version to move to and no current standing agreement or grant
-// at the newer version's digest (D6): only then does the refusal name the right to give.
-func noRightOfNewDigest(run Run, latestVi *verInfo, st []Standing, gs []Grant, now int64) bool {
-	if run.Trigger != "autorun" || run.GoCard != "" || latestVi == nil || !latestVi.hasBlock {
+// noRightOfNewDigest says a run without a go card has a newer version whose contract digest differs from its own and no
+// current standing agreement or grant at the newer digest (D6): only then does the refusal name the right to give.
+func noRightOfNewDigest(vi, latestVi *verInfo, run Run, st []Standing, gs []Grant, now int64) bool {
+	if vi == nil || run.Trigger != "autorun" || run.GoCard != "" || latestVi == nil || !latestVi.hasBlock {
+		return false
+	}
+	if latestVi.conceptDigest == vi.conceptDigest {
 		return false
 	}
 	if standingCurrent(st, latestVi.conceptDigest, now) != nil {
@@ -966,7 +969,7 @@ func (p *Plugin) runMark(w http.ResponseWriter, r *http.Request) {
 		}
 		standingOf = func(st []Standing, gs []Grant) (bool, string) {
 			ok, why := authorityEnded(vi, run, run.Version, st, gs, int64(now))
-			if !ok && noRightOfNewDigest(run, latestVi, st, gs, int64(now)) { // the actor reads what right to give (D6)
+			if !ok && noRightOfNewDigest(vi, latestVi, run, st, gs, int64(now)) { // the actor reads what right to give (D6)
 				why = withRightToGive(why, p.tr("right.to_give", run.Playbook, run.RequestedBy, run.Playbook, run.RequestedBy))
 			}
 			return ok, why

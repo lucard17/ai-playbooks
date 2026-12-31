@@ -3274,7 +3274,7 @@
         },
         "mark_start": {
           "body": {
-            "error": "the grant #1 for role alice-builder was withdrawn: a person gives it again. The way forward: a new standing agreement (`aipb playbook autorun-ask roll`) or a new grant of role alice-builder covering roll of the new digest (`aipb playbook grant-ask --role alice-builder ...`), then a re-agreement or a new run.",
+            "error": "the grant #1 for role alice-builder was withdrawn: a person gives it again",
             "reason": "agreement-ended"
           },
           "code": 409
@@ -4410,7 +4410,7 @@
         },
         "mark_start": {
           "body": {
-            "error": "the standing agreement of the concept of version 1 is withdrawn: a person gives it again. The way forward: a new standing agreement (`aipb playbook autorun-ask roll`) or a new grant of role alice-builder covering roll of the new digest (`aipb playbook grant-ask --role alice-builder ...`), then a re-agreement or a new run.",
+            "error": "the standing agreement of the concept of version 1 is withdrawn: a person gives it again",
             "reason": "agreement-ended"
           },
           "code": 409
