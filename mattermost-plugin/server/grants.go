@@ -671,6 +671,50 @@ func (p *Plugin) orderGrantConsentCard(role, kind, value, term string, termSecs 
 	return card, nil
 }
 
+// grantItemsWithMode fills each item's flexible mark from the version it names (or the snapshot digest, else the latest):
+// the mode is not kept in a grant's rows, so a grant read back from the store (both stores alike) still names its flexible
+// playbooks on the withdraw card (D9).
+func (p *Plugin) grantItemsWithMode(items []GrantItem) []GrantItem {
+	out := make([]GrantItem, len(items))
+	for i, it := range items {
+		out[i] = it
+		if it.flexible {
+			continue
+		}
+		vs, err := p.store.Versions(it.Playbook)
+		if err != nil || len(vs) == 0 {
+			continue
+		}
+		var found *verInfo
+		if it.N > 0 && it.N <= len(vs) {
+			if vi, verr := p.verInfo(vs[it.N-1]); verr == nil && (it.Digest == "" || vi.conceptDigest == it.Digest) {
+				found = vi
+			}
+		}
+		if found == nil {
+			for j := len(vs) - 1; j >= 0; j-- {
+				vi, verr := p.verInfo(vs[j])
+				if verr != nil {
+					continue
+				}
+				if it.Digest != "" && vi.conceptDigest == it.Digest {
+					found = vi
+					break
+				}
+			}
+		}
+		if found == nil {
+			if vi, verr := p.verInfo(vs[len(vs)-1]); verr == nil {
+				found = vi
+			}
+		}
+		if found != nil && found.plan != nil && planMode(found.plan) == "flexible" {
+			out[i].flexible = true
+		}
+	}
+	return out
+}
+
 // grantWithdrawSpec is the ask card that withdraws a grant (D65): two words on its buttons, keep the grant (recommended) or
 // withdraw it now, with what the role has right now in its text.
 func grantWithdrawSpec(lang string, g Grant, to []string) map[string]any {
@@ -736,6 +780,7 @@ func (p *Plugin) orderGrantWithdrawCard(g Grant, thread, channel string, ttl int
 	}
 	order := CardOrder{Channel: channel, Root: thread, TeamID: p.teamOf(channel), ID: newConfirmID(), To: to, Mention: to, TTL: ttl, Agreement: true}
 	order.Kind, order.Q = "ask", newAskQ()
+	g.Items = p.grantItemsWithMode(g.Items)
 	order.Spec = grantWithdrawSpec(p.lang(), g, to)
 	card, err := p.orderer().Order(order)
 	if err != nil {

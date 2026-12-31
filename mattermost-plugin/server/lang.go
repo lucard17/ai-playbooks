@@ -131,8 +131,8 @@ var chatText = map[string]struct{ en, ru string }{
 	"reagree.said_from":       {" from step %s", " с шага %s"},
 	"reagree.no_right": {"Run %s stays on version %d: it has no current right for version %d (a new standing agreement or a new grant of the new digest is needed).",
 		"Run %s остаётся на версии %d: у него нет действующего права для версии %d (нужно новое постоянное согласие или новое право нового дайджеста)."},
-	"right.to_give": {" The way forward: a new standing agreement (`aipb playbook autorun-ask %s`) or a new grant of role %s covering %s of the new digest (`aipb playbook grant-ask --role %s ...`), then a re-agreement or a new run.",
-		" Выход: новое постоянное согласие (`aipb playbook autorun-ask %s`) или новое право роли %s на %s нового дайджеста (`aipb playbook grant-ask --role %s …`), затем пересогласование или новый run."},
+	"right.to_give": {"The way forward: a new standing agreement (`aipb playbook autorun-ask %s`) or a new grant of role %s covering %s of the new digest (`aipb playbook grant-ask --role %s ...`), then a re-agreement or a new run.",
+		"Выход: новое постоянное согласие (`aipb playbook autorun-ask %s`) или новое право роли %s на %s нового дайджеста (`aipb playbook grant-ask --role %s …`), затем пересогласование или новый run."},
 
 	// --- the standing agreement (standing.go, standingcard.go, autorun.go) ---
 	"standing.do_on":                 {"give the standing agreement to playbook %s", "выдать постоянное согласие playbook %s"},

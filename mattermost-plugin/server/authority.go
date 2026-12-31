@@ -50,6 +50,34 @@ func refuseMark(code int, reason, step, format string, a ...any) *markRefusal {
 	return &markRefusal{code: code, reason: reason, step: step, msg: fmt.Sprintf(format, a...)}
 }
 
+// withRightToGive ends a refusal with a full stop and adds the right-to-give hint.
+func withRightToGive(why, hint string) string {
+	why = strings.TrimSpace(why)
+	if why != "" && !strings.HasSuffix(why, ".") && !strings.HasSuffix(why, "!") && !strings.HasSuffix(why, "?") {
+		why += "."
+	}
+	hint = strings.TrimSpace(hint)
+	if hint == "" {
+		return why
+	}
+	if why == "" {
+		return hint
+	}
+	return why + " " + hint
+}
+
+// noRightOfNewDigest says a run without a go card has a newer version to move to and no current standing agreement or grant
+// at the newer version's digest (D6): only then does the refusal name the right to give.
+func noRightOfNewDigest(run Run, latestVi *verInfo, st []Standing, gs []Grant, now int64) bool {
+	if run.Trigger != "autorun" || run.GoCard != "" || latestVi == nil || !latestVi.hasBlock {
+		return false
+	}
+	if standingCurrent(st, latestVi.conceptDigest, now) != nil {
+		return false
+	}
+	return grantCurrent(gs, run.RequestedBy, run.Playbook, latestVi.conceptDigest, now) == nil
+}
+
 func (r *markRefusal) write(w http.ResponseWriter) {
 	m := map[string]any{"error": r.msg, "reason": r.reason}
 	if r.step != "" {
@@ -930,10 +958,16 @@ func (p *Plugin) runMark(w http.ResponseWriter, r *http.Request) {
 	var standingOf func([]Standing, []Grant) (bool, string) // set for a concept with an `autorun:` block: judged below, on the authority the step reads
 	if vi, err := p.versionInfoOf(run.Playbook, run.Version); err == nil && vi.hasBlock {
 		ctx.byStanding = true
+		var latestVi *verInfo
+		if vs, verr := p.store.Versions(run.Playbook); verr == nil && len(vs) > 0 && vs[len(vs)-1].N > run.Version {
+			if v, verr := p.verInfo(vs[len(vs)-1]); verr == nil && v.hasBlock {
+				latestVi = v
+			}
+		}
 		standingOf = func(st []Standing, gs []Grant) (bool, string) {
 			ok, why := authorityEnded(vi, run, run.Version, st, gs, int64(now))
-			if !ok { // the actor pressing a mark reads what right to give (D6)
-				why += p.tr("right.to_give", run.Playbook, run.RequestedBy, run.Playbook, run.RequestedBy)
+			if !ok && noRightOfNewDigest(run, latestVi, st, gs, int64(now)) { // the actor reads what right to give (D6)
+				why = withRightToGive(why, p.tr("right.to_give", run.Playbook, run.RequestedBy, run.Playbook, run.RequestedBy))
 			}
 			return ok, why
 		}

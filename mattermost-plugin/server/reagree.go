@@ -355,6 +355,13 @@ func d6ValueNames(s Step) map[string]bool {
 			out[text[ix[2]:ix[3]]] = true
 		}
 	}
+	if when, ok := s["when"].(string); ok && when != "" {
+		if terms, err := parseWhenCondition(when); err == "" {
+			for _, t := range terms {
+				out[t.name] = true
+			}
+		}
+	}
 	return out
 }
 
@@ -362,7 +369,8 @@ func d6NameByte(b byte) bool {
 	return b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || b >= '0' && b <= '9' || b == '_' || b == '.' || b == '-'
 }
 
-// d6HasToken says tok appears in text as a whole token: bounded by characters that are not a name character.
+// d6HasToken says tok appears in text as a whole token: bounded by characters that are not a name character, where a trailing
+// run of `.` or `-` not followed by a name character (a sentence's dot, a dash) is punctuation and not part of the name.
 func d6HasToken(text, tok string) bool {
 	if tok == "" {
 		return false
@@ -373,9 +381,20 @@ func d6HasToken(text, tok string) bool {
 			return false
 		}
 		i += from
-		before := i == 0 || !d6NameByte(text[i-1])
-		after := i+len(tok) == len(text) || !d6NameByte(text[i+len(tok)])
-		if before && after {
+		ok := i == 0 || !d6NameByte(text[i-1])
+		if ok {
+			j := i + len(tok)
+			if j < len(text) && d6NameByte(text[j]) {
+				k := j
+				for k < len(text) && (text[k] == '.' || text[k] == '-') {
+					k++
+				}
+				if k == j || (k < len(text) && d6NameByte(text[k])) {
+					ok = false
+				}
+			}
+		}
+		if ok {
 			return true
 		}
 		from = i + 1
@@ -387,8 +406,10 @@ func d6HasToken(text, tok string) bool {
 func d6NamedFiles(s Step, files []d6File) string {
 	parts := d6StepStrings(s, "do", "done", "require")
 	if ifn, ok := s["if_not"].(map[string]any); ok {
-		if t := asString(ifn["text"]); t != "" {
-			parts = append(parts, t)
+		for _, f := range []string{"kind", "text", "run"} {
+			if t := asString(ifn[f]); t != "" {
+				parts = append(parts, t)
+			}
 		}
 	}
 	text := strings.Join(parts, "\n")
@@ -417,20 +438,46 @@ func d6ValuesSame(oldS, newS Step, oldDefs, newDefs map[string]string) bool {
 	return true
 }
 
+// d6ResolvedPlan is a version's plan as a run of its values reads it: the concept assembled with the run's values (or, with
+// no values in the request, the version's stored text assembled with its own values), or the plan of a plan-only playbook.
+func d6ResolvedPlan(vi *verInfo, run Run) *Plan {
+	if vi == nil {
+		return nil
+	}
+	if vi.concept != "" && run.Values != nil {
+		text, err := vi.assemble(run.Playbook, run.Values)
+		if err != nil {
+			return nil
+		}
+		p, _ := ParsePlan(text)
+		return p
+	}
+	return vi.plan
+}
+
 // d6Carry is the dependency carry of a flexible playbook between the run's version and a newer one: dropped holds the steps
-// whose marks are not carried, reasons names why (a lang id). ok is false when a template plan cannot be read.
+// whose marks are not carried, reasons names why (a lang id). ok is false when a template or resolved plan cannot be read.
 func d6Carry(oldVi, newVi *verInfo, run Run) (dropped map[string]bool, reasons map[string]string, ok bool) {
-	oldPlan, newPlan := d6TemplatePlan(oldVi), d6TemplatePlan(newVi)
-	if oldPlan == nil || newPlan == nil {
+	oldTpl, newTpl := d6TemplatePlan(oldVi), d6TemplatePlan(newVi)
+	oldRes, newRes := d6ResolvedPlan(oldVi, run), d6ResolvedPlan(newVi, run)
+	if oldTpl == nil || newTpl == nil || oldRes == nil || newRes == nil {
 		return nil, nil, false
 	}
 	oldSteps, newSteps := map[string]Step{}, map[string]Step{}
-	for _, s := range oldPlan.Steps {
+	for _, s := range oldRes.Steps {
 		oldSteps[StepNum(s)] = s
 	}
-	for _, s := range newPlan.Steps {
+	for _, s := range newRes.Steps {
 		newSteps[StepNum(s)] = s
 	}
+	oldTpls, newTpls := map[string]Step{}, map[string]Step{}
+	for _, s := range oldTpl.Steps {
+		oldTpls[StepNum(s)] = s
+	}
+	for _, s := range newTpl.Steps {
+		newTpls[StepNum(s)] = s
+	}
+	oldMode, newMode := planMode(oldTpl), planMode(newTpl)
 	oldDefs, newDefs := d6Defs(oldVi, run), d6Defs(newVi, run)
 	oldFiles, newFiles := d6Files(oldVi.v), d6Files(newVi.v)
 	changed := map[string]string{}
@@ -444,19 +491,20 @@ func d6Carry(oldVi, newVi *verInfo, run Run) (dropped map[string]bool, reasons m
 	for n := range all {
 		os, inOld := oldSteps[n]
 		ns, inNew := newSteps[n]
-		if !inOld || !inNew {
+		ots, otis := oldTpls[n]
+		nts, ntis := newTpls[n]
+		switch {
+		case !inOld || !inNew:
 			changed[n] = "reagree.why_step"
-			continue
-		}
-		if Fingerprint(os, "flexible") != Fingerprint(ns, "flexible") {
+		case oldMode != newMode:
 			changed[n] = "reagree.why_step"
-			continue
-		}
-		if !d6ValuesSame(os, ns, oldDefs, newDefs) {
+		case Fingerprint(os, oldMode) != Fingerprint(ns, newMode):
+			changed[n] = "reagree.why_step"
+		case !otis || !ntis:
+			changed[n] = "reagree.why_step"
+		case !d6ValuesSame(ots, nts, oldDefs, newDefs):
 			changed[n] = "reagree.why_value"
-			continue
-		}
-		if d6NamedFiles(os, oldFiles) != d6NamedFiles(ns, newFiles) {
+		case d6NamedFiles(os, oldFiles) != d6NamedFiles(ns, newFiles):
 			changed[n] = "reagree.why_file"
 		}
 	}
@@ -512,31 +560,6 @@ func d6Carry(oldVi, newVi *verInfo, run Run) (dropped map[string]bool, reasons m
 		}
 	}
 	return dropped, reasons, true
-}
-
-// reagreeReasonsFor is d6Carry between the run's current version and the newer version; nil when the playbook is strict.
-func (p *Plugin) reagreeReasonsFor(run Run, version int) (map[string]bool, map[string]string) {
-	viNew, err := p.versionInfoOf(run.Playbook, version)
-	if err != nil || viNew.plan == nil || planMode(viNew.plan) != "flexible" {
-		return nil, nil
-	}
-	viOld, err := p.versionInfoOf(run.Playbook, run.Version)
-	if err != nil {
-		return nil, nil
-	}
-	dropped, reasons, ok := d6Carry(viOld, viNew, run)
-	if !ok {
-		oldPlan, _, perr := p.runPlanOf(run)
-		dropped = map[string]bool{}
-		for _, s := range oldPlan.Steps {
-			dropped[StepNum(s)] = true
-		}
-		if perr != nil {
-			dropped = map[string]bool{}
-		}
-		return dropped, map[string]string{}
-	}
-	return dropped, reasons
 }
 
 // reagreeDropped is the steps whose marks of an earlier digest a re-agreement of a flexible playbook drops (D6): nil when the
@@ -1158,7 +1181,7 @@ func (p *Plugin) reagreeAct(row Reagree, run Run, card, record, login, answer st
 	if errors.As(err, &dup) {
 		finish()
 		if noRight {
-			p.sayOn(card, p.tr("reagree.no_right", run.Version, row.Version))
+			p.sayOn(card, p.tr("reagree.no_right", run.ID, run.Version, row.Version))
 		}
 		return true
 	}

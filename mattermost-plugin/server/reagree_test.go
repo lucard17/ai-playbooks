@@ -689,7 +689,7 @@ func TestReagreeOfAConceptRunWhoseStandingAgreementWasWithdrawn(t *testing.T) {
 	w := e.do("POST", "/api/v1/runs/"+id+"/marks", "bot-alice", map[string]any{"ev": "start", "step": "0100-roll", "sid": "s2"})
 	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "agreement-ended") || !strings.Contains(w.Body.String(), "standing agreement") ||
 		!strings.Contains(w.Body.String(), "withdrawn") || !strings.Contains(w.Body.String(), "new standing agreement") ||
-		!strings.Contains(w.Body.String(), "new grant") {
+		!strings.Contains(w.Body.String(), "new grant") || !strings.Contains(w.Body.String(), "gives it again. The way forward:") {
 		t.Fatalf("the withdrawn standing agreement refuses the mark and names the right to give: %d %s", w.Code, w.Body.String())
 	}
 	if r := e.run(id); r.Version != 1 {
@@ -702,8 +702,9 @@ func TestReagreeOfAConceptRunWhoseStandingAgreementWasWithdrawn(t *testing.T) {
 	sts, _ := e.p.store.Standings("roll")
 	newStanding := sts[len(sts)-1]
 	w = e.do("POST", "/api/v1/runs/"+id+"/marks", "bot-alice", map[string]any{"ev": "start", "step": "0100-roll", "sid": "s2b"})
-	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "a card to agree version 2 for this run is in its thread") {
-		t.Fatalf("with the new right a card is ordered and the mark names it: %d %s", w.Code, w.Body.String())
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "a card to agree version 2 for this run is in its thread") ||
+		strings.Contains(w.Body.String(), "The way forward") {
+		t.Fatalf("with the new right a card is ordered and the mark names it (with no right-to-give hint): %d %s", w.Code, w.Body.String())
 	}
 	if len(e.cards.order) != before+1 {
 		t.Fatalf("one re-agreement card is ordered once a right of the new digest stands: %v", e.cards.order)
