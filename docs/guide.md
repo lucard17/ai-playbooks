@@ -583,6 +583,7 @@ Some limits come from the harness and ai-most, not from the playbook tool; know 
 
 `aipb playbook` lists the subcommands.
 Exit codes: 0 done; 1 refused (the reason); 2 usage; 3 (`new --run` of an autorun concept) created as a draft.
+Command flags take their value after `=`: use `--flag=value` when the value starts with `--` (a separate word that is a known flag is a missing value, exit 2).
 Local forms take `<name>`; a run the plugin made takes `<run-id>` (`run-` and twelve hex digits) and only the verbs marked below accept it.
 
 | Command | Preconditions → result | A typical refusal and what to do |

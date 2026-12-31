@@ -1611,15 +1611,33 @@ class Variants(PlanWorld):
 
     def test_a_value_equal_to_a_flag_name_is_a_value(self):
         plan_store.write("plain", FLEX)
+        plan_store.write("plain2", FLEX)
+        _agree_local("plain")
+        _agree_local("plain2")
+        self.as_("builder")
+        rc, _, err = pb("start", "plain", "0100-first", "--why=--attempt")
+        self.assertEqual(rc, 0, err)
+        rc, _, err = pb("fail", "plain", "0100-first", "--why", "--not-a-flag")
+        self.assertEqual(rc, 0, err)
+        rc, _, err = pb("start", "plain2", "0100-first", "--why=--attempt")
+        self.assertEqual(rc, 0, err)
+        rc, _, err = pb("fail", "plain2", "0100-first", "--why=--variant")
+        self.assertEqual(rc, 0, err)
+
+    def test_two_flags_in_a_row_and_a_trailing_flag_need_a_value(self):
+        plan_store.write("plain", FLEX)
         _agree_local("plain")
         self.as_("builder")
-        rc, _, err = pb("start", "plain", "0100-first", "--why", "--attempt")
-        self.assertEqual(rc, 0, err)
-        rc, _, err = pb("fail", "plain", "0100-first", "--why", "--variant")
-        self.assertEqual(rc, 0, err)
-        rc, _, err = pb("start", "plain", "0100-first", "--attempt")
-        self.assertEqual(rc, 2, err)
-        self.assertIn("--attempt needs a value", err)
+        for args, flag in ((("fail", "plain", "0100-first", "--why", "--proof"), "--why"),
+                           (("fail", "plain", "0100-first", "--why", "--proof=x"), "--why"),
+                           (("done", "plain", "0100-first", "--proof", "--why"), "--proof"),
+                           (("done", "plain", "0100-first", "--proof", "ok", "--why"), "--why"),
+                           (("start", "plain", "0100-first", "--why", "--attempt"), "--why"),
+                           (("start", "plain", "0100-first", "--attempt"), "--attempt")):
+            rc, _, err = pb(*args)
+            self.assertEqual(rc, 2, (args, err))
+            self.assertIn("%s needs a value" % flag, err)
+            self.assertIn("use %s=<value> when the value starts with --" % flag, err)
 
 
 class ReadyVariants(PlanWorld):

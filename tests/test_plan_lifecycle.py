@@ -425,7 +425,7 @@ class Cancel(Shared):
     def test_a_requested_run_is_withdrawn_by_the_bot_that_asked_with_no_card(self):
         self.go(self.run_view(state="requested", requested_by="alice-builder", trigger="autorun"),
                 withdraw={"stdout": json.dumps({"run": RUN, "state": "cancelled", "by": "alice-builder", "why": "the head moved"})})
-        rc, out, err = pb("cancel", RUN, "--why", "the head moved")
+        rc, out, err = pb("cancel", RUN, "--why=the head moved")
         self.assertEqual(rc, 0, err)
         self.assertEqual(self.asked(), [])
         self.assertIn("run %s is cancelled — on the server" % RUN, out)

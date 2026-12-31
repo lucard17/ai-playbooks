@@ -66,7 +66,7 @@ class Request(Autorun):
 
     def test_the_start_condition_flags_travel_in_the_body_of_new(self):
         self.share()
-        rc, out, err = self.new(self.case(), "--on", "2", "--since", "6m", "--seen", "1m")
+        rc, out, err = self.new(self.case(), "--on=2", "--since", "6m", "--seen=1m")
         self.assertEqual((rc, err), (0, ""))
         (method, route, body), = [c for c in self.server.calls if c[1] != "/api/v1/health"]
         self.assertEqual((method, route), ("POST", "/api/v1/playbooks/%s/runs" % NAME))
@@ -76,7 +76,8 @@ class Request(Autorun):
     def test_bad_start_flags_are_usage_errors_before_any_call(self):
         self.share()
         for argv, want in ((("--on", "0"), "--on is the number of a start: condition: 1, 2, …"),
-                           (("--on",), "--on is the number of a start: condition: 1, 2, …"),
+                           (("--on",), "--on needs a value (use --on=<value> when the value starts with --)"),
+                           (("--on", "--since", "6m"), "--on needs a value (use --on=<value> when the value starts with --)"),
                            (("--since", "1.5h"), "--since is a duration like 6m or 2h"),
                            (("--seen", "abc"), "--seen is a duration like 6m or 2h")):
             rc, out, err = self.new(self.case(), *argv)

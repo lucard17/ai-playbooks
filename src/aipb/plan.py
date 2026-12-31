@@ -1498,18 +1498,43 @@ def _attempt_num(text: str):
     return int(text)
 
 
-_VALUE_FLAGS = ("--attempt", "--concept", "--for", "--format", "--from", "--local", "--name", "--proof",
-                "--thread", "--values", "--values-json", "--variant", "--why")
+_VALUE_FLAGS = ("--attempt", "--case", "--concept", "--for", "--format", "--from", "--local", "--name", "--on",
+                "--proof", "--run", "--seen", "--since", "--thread", "--values", "--values-json", "--variant", "--why")
+_KNOWN_FLAGS = frozenset(_VALUE_FLAGS + ("--all", "--card", "--dry-run", "--explanations", "--force", "--full",
+                                         "--help", "--json", "--move", "--off", "--rolled-back"))
+
+
+def _missing_msg(flag: str) -> str:
+    if flag in ("--run", "--case"):
+        return "%s needs a run folder: %s <dir> (use %s=<dir> when the value starts with --)" % (flag, flag, flag)
+    return "%s needs a value (use %s=<value> when the value starts with --)" % (flag, flag)
+
+
+def _is_flag(tok: str) -> bool:
+    return tok.partition("=")[0] in _KNOWN_FLAGS
+
+
+def _next_value(rest: List[str], i: int, flag: str) -> str:
+    """The value of `flag` at `rest[i]`: absent or a known flag after it is a missing value, never a value."""
+    if i + 1 >= len(rest) or _is_flag(rest[i + 1]):
+        raise _Usage(_missing_msg(flag))
+    return rest[i + 1]
 
 
 def _opt(rest: List[str], flag: str) -> Tuple[str, List[str]]:
-    i = 0
+    i, prefix = 0, flag + "="
     while i < len(rest):
-        if rest[i] == flag:
-            if i + 1 < len(rest):
-                return rest[i + 1], rest[:i] + rest[i + 2:]
-            return "", rest[:i]
-        i += 2 if rest[i] in _VALUE_FLAGS else 1
+        tok = rest[i]
+        if tok == flag:
+            return _next_value(rest, i, flag), rest[:i] + rest[i + 2:]
+        if tok.startswith(prefix):
+            return tok[len(prefix):], rest[:i] + rest[i + 1:]
+        name, eq, _ = tok.partition("=")
+        if name in _VALUE_FLAGS and not eq:
+            _next_value(rest, i, name)
+            i += 2
+        else:
+            i += 1
     return "", rest
 
 
@@ -1538,28 +1563,21 @@ TEMPLATE_LINE = "playbook %s is a template: its runs live in the plugin (`aipb p
 
 def _opt_local(rest: List[str]) -> Tuple[str, List[str]]:
     """`--local "<why>"`: a run made on this machine although the plugin could take it. The reason is required."""
-    if "--local" not in rest:
+    if "--local" not in rest and not any(a.startswith("--local=") for a in rest):
         return "", rest
     why, rest = _opt(rest, "--local")
-    if len(why.strip()) < 10 or why.startswith("--"):
+    if len(why.strip()) < 10:
         raise _Usage('--local needs a reason of at least 10 characters: --local "<why the plugin is not used>"')
     return why.strip(), rest
 
 
 def _start_flags(rest: List[str]) -> Tuple[dict, List[str]]:
-    """--on <n>, --since <dur>, --seen <dur> of a run the plugin starts on its own: {name: value} for those given (a flag
-    without a value is kept with "" so the check refuses it)."""
+    """--on <n>, --since <dur>, --seen <dur> of a run the plugin starts on its own: {name: value} for those given."""
     got: dict = {}
     for name in ("on", "since", "seen"):
         flag = "--" + name
-        if flag in rest:
-            i = rest.index(flag)
-            if i + 1 < len(rest) and not rest[i + 1].startswith("--"):
-                got[name] = rest[i + 1]
-                rest = rest[:i] + rest[i + 2:]
-            else:
-                got[name] = ""
-                rest = rest[:i] + rest[i + 1:]
+        if flag in rest or any(a.startswith(flag + "=") for a in rest):
+            got[name], rest = _opt(rest, flag)
     return got, rest
 
 
@@ -1569,15 +1587,17 @@ class _Usage(Exception):
 
 def _opt_run(rest: List[str]) -> Tuple[str, List[str]]:
     """The run folder: `--run <dir>`; `--case <dir>` is its old spelling, still accepted (not shown in the help). Both together, or
-    the flag without a folder (the next word is another flag), is a usage error."""
+    the flag without a folder, is a usage error."""
     got = []
     for flag in ("--run", "--case"):
-        if flag in rest:
-            i = rest.index(flag)
-            if i + 1 >= len(rest) or rest[i + 1].startswith("--"):
-                raise _Usage("--run needs a run folder: --run <dir>")
-            got.append(rest[i + 1])
-            rest = rest[:i] + rest[i + 2:]
+        if flag in rest or any(a.startswith(flag + "=") for a in rest):
+            i = next(i for i, a in enumerate(rest) if a == flag or a.startswith(flag + "="))
+            if rest[i].startswith(flag + "="):
+                got.append(rest[i][len(flag) + 1:])
+                rest = rest[:i] + rest[i + 1:]
+            else:
+                got.append(_next_value(rest, i, flag))
+                rest = rest[:i] + rest[i + 2:]
     if len(got) > 1:
         raise _Usage("give the run folder once: --run <dir>")
     return (got[0] if got else ""), rest
@@ -1595,30 +1615,11 @@ def main(argv: list) -> int:
         plan_runs.remember(None)
 
 
-def _missing_value(rest: List[str], flags) -> str:
-    """A value flag left without a token of its own at the end: a token consumed as its value is never a bare flag."""
-    i = 0
-    while i < len(rest):
-        if rest[i] in flags:
-            if i + 1 >= len(rest):
-                return rest[i]
-            i += 2
-        elif rest[i] in _VALUE_FLAGS:
-            i += 2
-        else:
-            i += 1
-    return ""
-
-
 def _main(argv: list, cfg: dict) -> int:
     cmd, rest = (argv[0], list(argv[1:])) if argv else ("", [])
     if cmd in ("adopt", "thread", "pause") and rest and rest[0] in ("-h", "--help"):
         print(__doc__)
         return 0
-    if cmd in ("start", "done", "fail", "wait", "choose", "variant", "decide", "take", "stop", "skip", "pause") and rest:
-        bare = _missing_value(rest, ("--attempt", "--variant", "--why", "--proof", "--for"))
-        if bare:
-            return _fail("%s needs a value" % bare, 2)
     move = False
     if cmd == "thread":  # `--move` may stand before, between or after the two positionals
         move = "--move" in rest

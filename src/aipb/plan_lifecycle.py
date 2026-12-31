@@ -310,10 +310,18 @@ def main(cfg: dict, cmd: str, rest: List[str]) -> Optional[int]:
     if cmd == "cancel":
         why = None
         args = list(rest)
-        if "--why" in args:
-            i = args.index("--why")
-            why = args[i + 1] if i + 1 < len(args) else ""
-            del args[i:i + 2]
+        from . import plan as plan_cli
+        for i, tok in enumerate(args):
+            if tok.startswith("--why="):
+                why = tok[len("--why="):]
+                del args[i]
+                break
+            if tok == "--why":
+                if i + 1 < len(args) and args[i + 1] in plan_cli._KNOWN_FLAGS:
+                    return plan_share._fail(plan_cli._missing_msg("--why"), 2)
+                why = args[i + 1] if i + 1 < len(args) else ""
+                del args[i:i + 2]
+                break
         if len(args) == 1:
             return ask_cancel(cfg, args[0], why or "")
     return None
