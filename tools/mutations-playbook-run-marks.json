@@ -181,8 +181,8 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "    need = {\"start\": 2, \"done\": 2, \"fail\": 2, \"take\": 2, \"stop\": 2, \"wait\": 2, \"skip\": 2, \"decide\": 3}[cmd]",
-  "new": "    need = {\"start\": 2, \"done\": 2, \"fail\": 2, \"take\": 2, \"stop\": 2, \"skip\": 2, \"decide\": 3}[cmd]",
+  "old": "    need = {\"start\": 2, \"done\": 2, \"fail\": 2, \"take\": 2, \"stop\": 2, \"wait\": 2, \"skip\": 2, \"decide\": 3, \"choose\": 3,\n            \"variant\": 3}[cmd]",
+  "new": "    need = {\"start\": 2, \"done\": 2, \"fail\": 2, \"take\": 2, \"stop\": 2, \"skip\": 2, \"decide\": 3, \"choose\": 3,\n            \"variant\": 3}[cmd]",
   "why": "wait of a plugin run is not a command that takes a step"
  },
  {
@@ -256,5 +256,35 @@
   "old": "    if isinstance(ev, int) and ev > 0:",
   "new": "    if False:",
   "why": "a run under way does not point to fresh explanations"
+ },
+ {
+  "file": "src/aipb/plan_run_marks.py",
+  "old": "    if attempt:\n        rec[\"attempt\"] = attempt",
+  "new": "    if False:\n        rec[\"attempt\"] = attempt",
+  "why": "a plugin mark of a variant step carries no attempt"
+ },
+ {
+  "file": "src/aipb/plan_run_marks.py",
+  "old": "    if ev == \"variant\":\n        mark = s.get(\"mark\") or \"wait\"",
+  "new": "    if False:\n        mark = s.get(\"mark\") or \"wait\"",
+  "why": "a choose mark of a plugin run is not checked as a variant choice"
+ },
+ {
+  "file": "src/aipb/plan_run_marks.py",
+  "old": "    if d.get(\"current_variant\") or d.get(\"current_attempt\"):",
+  "new": "    if False:",
+  "why": "show of a plugin run leaves the chosen variant and attempt out"
+ },
+ {
+  "file": "src/aipb/plan_run_marks.py",
+  "old": "        n = sum(len(s.get(\"variants\") or []) for s in d[\"steps\"] if isinstance(s, dict))",
+  "new": "        n = 0",
+  "why": "show of a plugin run counts no variants"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "    if rec.get(\"attempt\") not in (None, \"\"):\n        out[\"attempt\"] = int(rec[\"attempt\"])",
+  "new": "    if False:\n        out[\"attempt\"] = int(rec[\"attempt\"])",
+  "why": "the mark body sent to the plugin carries no attempt"
  }
 ]

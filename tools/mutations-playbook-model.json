@@ -646,5 +646,101 @@
   "old": "        elif not _files_same(old_res[n], cur_res[n], old[\"files\"], cur[\"files\"]):",
   "new": "        elif not _files_same(old_tpl[n], cur_tpl[n], old[\"files\"], cur[\"files\"]):",
   "why": "a file named through a substituted value is not matched"
+ },
+ {
+  "file": "src/aipb/plan_blocks.py",
+  "old": "VARIANT_NAME = re.compile(r\"^[a-z][a-z0-9_-]{0,23}$\")",
+  "new": "VARIANT_NAME = re.compile(r\"^.+$\")",
+  "why": "a variant name is not checked against its shape"
+ },
+ {
+  "file": "src/aipb/plan_blocks.py",
+  "old": "        if len(vs) < 2:\n            out.append(\"%sstep %s: a step with variants names two or more (has %s)\" % (line, s[\"num\"], \", \".join(vs)))",
+  "new": "        if len(vs) < 1:\n            out.append(\"%sstep %s: a step with variants names two or more (has %s)\" % (line, s[\"num\"], \", \".join(vs)))",
+  "why": "one variant is accepted as a set of variants"
+ },
+ {
+  "file": "src/aipb/plan_blocks.py",
+  "old": "        if s.get(\"do\") or s.get(\"done\"):\n            out.append(\"%sstep %s: a step with variants takes no do or ensure of its own\" % (line, s[\"num\"]))",
+  "new": "        if False:\n            out.append(\"%sstep %s: a step with variants takes no do or ensure of its own\" % (line, s[\"num\"]))",
+  "why": "a step with variants may also carry its own do or ensure"
+ },
+ {
+  "file": "src/aipb/plan_blocks.py",
+  "old": "        if not flexible:\n            out.append(\"%sstep %s: variant is only for a flexible playbook — add Mode: flexible to the playbook\" % (line, s[\"num\"]))\n            continue",
+  "new": "        if False:\n            out.append(\"%sstep %s: variant is only for a flexible playbook — add Mode: flexible to the playbook\" % (line, s[\"num\"]))\n            continue",
+  "why": "a variant in a strict playbook is accepted"
+ },
+ {
+  "file": "src/aipb/plan_blocks.py",
+  "old": "            if not (isinstance(v, dict) and (v.get(\"do\") or \"\").strip()):\n                out.append(\"%sstep %s: variant %s has no do\" % (line, s[\"num\"], name))",
+  "new": "            if False:\n                out.append(\"%sstep %s: variant %s has no do\" % (line, s[\"num\"], name))",
+  "why": "a variant without do is accepted"
+ },
+ {
+  "file": "src/aipb/plan_blocks.py",
+  "old": "            if not (isinstance(v, dict) and (v.get(\"ensure\") or \"\").strip()):\n                out.append(\"%sstep %s: variant %s has no ensure\" % (line, s[\"num\"], name))",
+  "new": "            if False:\n                out.append(\"%sstep %s: variant %s has no ensure\" % (line, s[\"num\"], name))",
+  "why": "a variant without ensure is accepted"
+ },
+ {
+  "file": "src/aipb/plan_blocks.py",
+  "old": "                    if branches is not None:\n                        self.err(no, \"variant is not allowed on an if — variants are for a step or a recovery\")",
+  "new": "                    if branches is not None:\n                        pass",
+  "why": "a variant on an if is read without a refusal"
+ },
+ {
+  "file": "src/aipb/plan_format.py",
+  "old": "        elif s.get(\"variants\"):\n            for vname, v in s[\"variants\"].items():",
+  "new": "        elif False:\n            for vname, v in s[\"variants\"].items():",
+  "why": "a variant's ensure is not checked as checkable"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "                     _step_agreed_texts(step, (\"variants\",)))",
+  "new": "                     [])",
+  "why": "the files a variant names are not in the D6 carry"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "        if digest and r.get(\"sha\") and r.get(\"sha\") != digest:\n            continue\n        kept.append(r)",
+  "new": "        if False:\n            continue\n        kept.append(r)",
+  "why": "records under an old digest count for the new digest"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "                if held and (s.get(\"if_not\") or {}).get(\"kind\") in (\"fix\", \"rollback\"):\n                    rnd += 1",
+  "new": "                if False:\n                    rnd += 1",
+  "why": "a fail with fix does not open a new round"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "            if loop_mode == \"do\":\n                rnd += 1\n            else:",
+  "new": "            if loop_mode == \"do\":\n                pass\n            else:",
+  "why": "a do loop pass does not open a new round"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "            elif ev == \"take\":\n                choice = \"\"",
+  "new": "            elif ev == \"take\":\n                pass",
+  "why": "a take does not drop the preliminary choice"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "                rr = r.get(\"round\")\n                if not isinstance(rr, int) or rr == rnd:\n                    choice = val",
+  "new": "                rr = r.get(\"round\")\n                if not isinstance(rr, int):\n                    choice = val",
+  "why": "a stale round's choice is taken for the current round"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "            if not attempt_open[n] or r.get(\"attempt\") != attempts[n] or (r.get(\"value\") or \"\") != attempt_variant[n]:\n                    continue",
+  "new": "            if False:\n                    continue",
+  "why": "a mark of another attempt or variant is folded into the step's mark"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "            if n in var_steps:\n                    attempts[n] += 1\n                    attempt_variant[n] = r.get(\"value\") or \"\"\n                    attempt_open[n] = True",
+  "new": "            if n in var_steps:\n                    attempts[n] += 0\n                    attempt_variant[n] = r.get(\"value\") or \"\"\n                    attempt_open[n] = True",
+  "why": "a start does not open a new attempt"
  }
 ]

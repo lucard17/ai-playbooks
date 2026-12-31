@@ -1822,5 +1822,17 @@
   "old": "        watchdog: \"answer the watchdog",
   "new": "        watchdogX: \"answer the watchdog",
   "why": "run watchdog (D83): the waits list has no words for the watchdog card"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "variants: s.variants && typeof s.variants === \"object\" && !Array.isArray(s.variants) ? Object.keys(s.variants)",
+  "new": "variants: false && typeof s.variants === \"object\" && !Array.isArray(s.variants) ? Object.keys(s.variants)",
+  "why": "the playbook page leaves the variants out"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "str(d.current_variant) ? h(\"div\", {key: \"cv\", style: S.muted}, \"chosen variant: \" + str(d.current_variant) +",
+  "new": "false ? h(\"div\", {key: \"cv\", style: S.muted}, \"chosen variant: \" + str(d.current_variant) +",
+  "why": "the run page leaves the chosen variant out"
  }
 ]

@@ -4691,8 +4691,8 @@
  },
  {
   "file": "mattermost-plugin/server/lang.go",
-  "old": "\"To start a step: `aipb playbook start %s <step>`.\"",
-  "new": "\"To start a step: `aipb playbook start %s <stp>`.\"",
+  "old": "\"To start a step: `aipb playbook start %s <step>` (a step with variants",
+  "new": "\"To start a step: `aipb playbook start %s <stp>` (a step with variants",
   "why": "the ready post does not give the command that starts a step by the run id"
  },
  {
@@ -7015,8 +7015,8 @@
  },
  {
   "file": "mattermost-plugin/server/mandate.go",
-  "old": "if what != \"\" {\n\t\t\twhy += \": \" + what\n\t\t}",
-  "new": "if false {\n\t\t\twhy += \": \" + what\n\t\t}",
+  "old": "\t\t\tif what != \"\" {\n\t\t\t\twhy += \": \" + what\n\t\t\t}",
+  "new": "\t\t\tif false {\n\t\t\t\twhy += \": \" + what\n\t\t\t}",
   "why": "a refusal does not carry its reason up to the answer"
  },
  {
@@ -7033,8 +7033,8 @@
  },
  {
   "file": "mattermost-plugin/server/mandate.go",
-  "old": "Step: d.Current, Kind: \"command\"}, nil",
-  "new": "Step: d.Current}, nil",
+  "old": "return mandateAnswer{Why: mandateCut(why, mandateWhyMax), Run: run.ID, Step: d.Current, Kind: \"command\"}, nil",
+  "new": "return mandateAnswer{Why: mandateCut(why, mandateWhyMax), Run: run.ID, Step: d.Current}, nil",
   "why": "a command refusal does not say it is about the command"
  },
  {
@@ -8241,13 +8241,13 @@
  },
  {
   "file": "mattermost-plugin/server/gitplaybooks.go",
-  "old": "\tif bad := noteProblems(plan); bad != \"\" {\n\t\treturn Version{}, nil, \"the server refuses the playbook: \" + bad, nil\n\t}",
-  "new": "\tif bad := noteProblems(plan); false && bad != \"\" {\n\t\treturn Version{}, nil, \"the server refuses the playbook: \" + bad, nil\n\t}",
+  "old": "\tif bad := playbookProblems(plan); bad != \"\" {\n\t\treturn Version{}, nil, \"the server refuses the playbook: \" + bad, nil\n\t}",
+  "new": "\tif bad := playbookProblems(plan); false && bad != \"\" {\n\t\treturn Version{}, nil, \"the server refuses the playbook: \" + bad, nil\n\t}",
   "why": "a git import takes a strict playbook with a note or an invisible character in a note"
  },
  {
   "file": "mattermost-plugin/server/gitagree.go",
-  "old": "\t\tplan, perrs := ParsePlan(v.Text)\n\t\tif plan == nil || len(perrs) > 0 || noteProblems(plan) != \"\" {\n\t\t\treturn nil\n\t\t}",
+  "old": "\t\tplan, perrs := ParsePlan(v.Text)\n\t\tif plan == nil || len(perrs) > 0 || playbookProblems(plan) != \"\" {\n\t\t\treturn nil\n\t\t}",
   "new": "\t\tplan, perrs := ParsePlan(v.Text)\n\t\tif plan == nil || len(perrs) > 0 {\n\t\t\treturn nil\n\t\t}",
   "why": "a git agreement press takes a strict playbook with a note or an invisible character in a note"
  },
@@ -8442,5 +8442,113 @@
   "old": "\tif _, ok := p.reagreeDrops[key]; !ok && len(p.reagreeDrops) >= maxReagreeDrops {",
   "new": "\tif _, ok := p.reagreeDrops[key]; !ok && len(p.reagreeDrops) >= maxReagreeDrops && false {",
   "why": "the re-agreement drop cache is never evicted when full"
+ },
+ {
+  "file": "mattermost-plugin/server/variants.go",
+  "old": "return digest == \"\" || r.SHA == \"\" || r.SHA == digest",
+  "new": "return true",
+  "why": "records under an old digest count for the new digest"
+ },
+ {
+  "file": "mattermost-plugin/server/variants.go",
+  "old": "\t\t\tif loopMode == \"do\" {\n\t\t\t\tout.Round++\n\t\t\t} else {",
+  "new": "\t\t\tif loopMode == \"do\" {\n\t\t\t\tout.Round += 0\n\t\t\t} else {",
+  "why": "a do loop pass does not open a new round"
+ },
+ {
+  "file": "mattermost-plugin/server/variants.go",
+  "old": "\t\t\t\tif k := asString(ifn[\"kind\"]); k == \"fix\" || k == \"rollback\" {\n\t\t\t\t\tout.Round++\n\t\t\t\t}",
+  "new": "\t\t\t\tif k := asString(ifn[\"kind\"]); k == \"fix\" || k == \"rollback\" {\n\t\t\t\t\tout.Round += 0\n\t\t\t\t}",
+  "why": "a fail with fix does not open a new round"
+ },
+ {
+  "file": "mattermost-plugin/server/variants.go",
+  "old": "\t\tcase \"take\":\n\t\t\tout.Choice = \"\"",
+  "new": "\t\tcase \"take\":\n\t\t\tout.Choice = out.Choice",
+  "why": "a take does not drop the preliminary choice"
+ },
+ {
+  "file": "mattermost-plugin/server/variants.go",
+  "old": "\t\t\tif r.Round == 0 || r.Round == out.Round {",
+  "new": "\t\t\tif r.Round == 0 || true {",
+  "why": "a stale round's choice is taken for the current round"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_parse.go",
+  "old": "\t\t\tcommon[\"variants\"] = vs",
+  "new": "\t\t\tcommon[\"_variants\"] = vs",
+  "why": "the parsed steps carry no variants"
+ },
+ {
+  "file": "mattermost-plugin/server/trigger.go",
+  "old": "\t\tif len(names) < 2 {\n\t\t\treturn fmt.Sprintf(\"%sstep %s: a step with variants names two or more (has %s)\", line, StepNum(s), strings.Join(names, \", \"))",
+  "new": "\t\tif len(names) < 1 {\n\t\t\treturn fmt.Sprintf(\"%sstep %s: a step with variants names two or more (has %s)\", line, StepNum(s), strings.Join(names, \", \"))",
+  "why": "one variant is accepted as a set of variants"
+ },
+ {
+  "file": "mattermost-plugin/server/trigger.go",
+  "old": "\t\tif !flexible {\n\t\t\treturn fmt.Sprintf(\"%sstep %s: variant is only for a flexible playbook — add Mode: flexible to the playbook\", line, StepNum(s))",
+  "new": "\t\tif false && !flexible {\n\t\t\treturn fmt.Sprintf(\"%sstep %s: variant is only for a flexible playbook — add Mode: flexible to the playbook\", line, StepNum(s))",
+  "why": "a variant in a strict playbook is accepted"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate.go",
+  "old": "\t\t\t\tok, what = true, \"step's command (variant \"+variantName+\")\"",
+  "new": "\t\t\t\tok, what = true, \"step's command\"",
+  "why": "the covered answer does not name the variant"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate.go",
+  "old": "\t\t} else if !variantOpen {",
+  "new": "\t\t} else if false && !variantOpen {",
+  "why": "a work command before the attempt opens is judged against an empty do"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\t\tif isIn(mark, \"run\", \"rollback\") {\n\t\t\treturn bad(\"state\", \"the step is started: close it first — fail or wait — then choose in the next attempt\")\n\t\t}",
+  "new": "\t\tif isIn(mark, \"run\", \"rollback\") {\n\t\t\treturn nil\n\t\t}",
+  "why": "a choice on a started step is accepted"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\t\tif !ra.Open || c.req.Attempt != ra.Attempt {",
+  "new": "\t\tif !ra.Open {",
+  "why": "a mark of another attempt is accepted"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\t\tif c.req.Value != ra.Variant {",
+  "new": "\t\tif false {",
+  "why": "a mark of another variant is accepted"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\t\t\tif c.req.Value == \"\" {\n\t\t\t\tc.req.Value = ra.Choice\n\t\t\t}",
+  "new": "\t\t\tif c.req.Value == \"\" {\n\t\t\t\t_ = ra.Choice\n\t\t\t}",
+  "why": "a start without --variant does not use the preliminary choice"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\t\tans[\"attempt\"] = e.Attempt",
+  "new": "\t\tans[\"attempt\"] = 0",
+  "why": "the answer of a mark names no attempt"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "\t\t\td.CurrentVariant = d.Steps[i].Variant",
+  "new": "\t\t\td.CurrentVariant = \"\"",
+  "why": "the run detail names no chosen variant"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "\t\t\tst.Variants = names",
+  "new": "\t\t\t_ = names",
+  "why": "the run detail serves no variants of a step"
+ },
+ {
+  "file": "mattermost-plugin/server/reagree.go",
+  "old": "\tparts = append(parts, d6StepStrings(s, \"variants\")...)",
+  "new": "\t_ = d6StepStrings(s, \"variants\")",
+  "why": "the files a variant names are not in the D6 carry"
  }
 ]

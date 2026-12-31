@@ -229,8 +229,8 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "    with plan_store.locked(name):\n        try:\n            plan, sha, st, s = _guard(cfg, name, n, \"rolled-back\" if rolled_back else \"fail\")",
-  "new": "    if True:\n        try:\n            plan, sha, st, s = _guard(cfg, name, n, \"rolled-back\" if rolled_back else \"fail\")",
+  "old": "    with plan_store.locked(name):\n        ev = \"rolled-back\" if rolled_back else \"fail\"\n        try:\n            plan, sha, st, s = _guard(cfg, name, n, ev)",
+  "new": "    if True:\n        ev = \"rolled-back\" if rolled_back else \"fail\"\n        try:\n            plan, sha, st, s = _guard(cfg, name, n, ev)",
   "why": "fail writes without the playbook's lock"
  },
  {
@@ -403,8 +403,8 @@
  },
  {
   "file": "src/aipb/plan_blocks.py",
-  "old": "for field in (\"who\", \"done\", \"do\", \"require\", \"within\", \"not_before\", \"not_after\"):",
-  "new": "for field in (\"who\", \"done\", \"do\", \"require\", \"within\"):",
+  "old": "        texts = [s.get(field) or \"\" for field in (\"who\", \"done\", \"do\", \"require\", \"within\", \"not_before\", \"not_after\")]",
+  "new": "        texts = [s.get(field) or \"\" for field in (\"who\", \"done\", \"do\", \"require\", \"within\")]",
   "why": "a window value nobody gave goes unnoticed in a run"
  },
  {
@@ -667,8 +667,8 @@
  },
  {
   "file": "src/aipb/plan_store.py",
-  "old": "MARK_EVS = (\"start\", \"done\", \"fail\", \"rolled-back\", \"stop\", \"wait\", \"skip\", \"take\", \"decide\", \"go\")  # the lines that move a step (plan_runs.MARK_EVS)",
-  "new": "MARK_EVS = (\"start\", \"done\", \"fail\", \"rolled-back\", \"stop\", \"skip\", \"take\", \"decide\", \"go\")  # the lines that move a step (plan_runs.MARK_EVS)",
+  "old": "MARK_EVS = (\"start\", \"done\", \"fail\", \"rolled-back\", \"stop\", \"wait\", \"skip\", \"take\", \"decide\", \"go\", \"variant\")  # the lines that move a step (plan_runs.MARK_EVS)",
+  "new": "MARK_EVS = (\"start\", \"done\", \"fail\", \"rolled-back\", \"stop\", \"skip\", \"take\", \"decide\", \"go\", \"variant\")  # the lines that move a step (plan_runs.MARK_EVS)",
   "why": "a wait mark is not a mark of a step"
  },
  {
