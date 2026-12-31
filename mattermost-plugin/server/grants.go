@@ -345,7 +345,8 @@ func (p *Plugin) grantSnapshot(kind, value string) ([]GrantItem, error) {
 		if vi.plan != nil && vi.plan.Title != "" {
 			title = vi.plan.Title
 		}
-		out = append(out, GrantItem{Playbook: name, Digest: vi.conceptDigest, Title: title, N: latest.N})
+		out = append(out, GrantItem{Playbook: name, Digest: vi.conceptDigest, Title: title, N: latest.N,
+			flexible: vi.plan != nil && planMode(vi.plan) == "flexible"})
 	}
 	return out, nil
 }
@@ -357,7 +358,18 @@ func shortDigest8(d string) string {
 	return d
 }
 
-// setSummary is the human list of a grant's set: name (digest8) title, at most 15 lines and then "… and N more".
+// anyFlexible says whether the snapshot holds a playbook of a flexible agreement mode.
+func anyFlexible(items []GrantItem) bool {
+	for _, it := range items {
+		if it.flexible {
+			return true
+		}
+	}
+	return false
+}
+
+// setSummary is the human list of a grant's set: name (digest8) title, at most 15 lines and then "… and N more"; a flexible
+// playbook carries its mark (D9).
 func setSummary(lang string, items []GrantItem) string {
 	var parts []string
 	for i, it := range items {
@@ -369,6 +381,9 @@ func setSummary(lang string, items []GrantItem) string {
 		if it.Title != "" {
 			line += " " + it.Title
 		}
+		if it.flexible {
+			line += trIn(lang, "grant.flexible_mark")
+		}
 		parts = append(parts, line)
 	}
 	return strings.Join(parts, "; ")
@@ -377,6 +392,9 @@ func setSummary(lang string, items []GrantItem) string {
 func grantGives(lang, role, kind, value string, items []GrantItem, noGo []string) string {
 	text := trIn(lang, "grant.gives", role)
 	text += trIn(lang, "grant.gives_set", len(items), kind, value, setSummary(lang, items))
+	if anyFlexible(items) {
+		text += trIn(lang, "grant.gives_flexible")
+	}
 	if len(noGo) > 0 && len(noGo) == len(items) {
 		return text + trIn(lang, "grant.gives_allnogo")
 	}
@@ -399,6 +417,9 @@ func grantConfirmSpec(lang, role, kind, value, term string, termSecs int64, setD
 		trIn(lang, "grant.step1", role, term),
 		trIn(lang, "grant.step2"),
 		trIn(lang, "grant.step3"),
+	}
+	if anyFlexible(items) {
+		steps = append(steps, trIn(lang, "grant.step_flexible1"), trIn(lang, "grant.step_flexible2"))
 	}
 	keeps := trIn(lang, "grant.keeps")
 	switch {

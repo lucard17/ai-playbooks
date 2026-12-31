@@ -830,7 +830,7 @@ func (p *Plugin) announce(run Run, by string, only []string, restrict bool) {
 		return
 	}
 	steps := planObj.Steps
-	f := FoldRun(steps, foldRecords(evs, digest), digest, planMode(planObj))
+	f := FoldRunWith(steps, foldRecords(evs, digest), digest, p.reagreeDropped(run), planMode(planObj))
 	lang := p.lang()
 	var ready []string
 	owner, _ := p.store.Owner(run.Playbook)

@@ -719,6 +719,344 @@ func TestModTheRunReaderReadsTheAgreementOfItsOwnVersionOnly(t *testing.T) {
 	}
 }
 
+const modCarryConcept = `# Playbook: roll a release
+Goal: the release runs on the host
+Approvers: alice, carol
+Mode: flexible
+Go: none
+
+## Proposal
+**Why.** w
+**What changes.** c
+**What does not change.** n
+**Risks.** r
+**Rollback.** b
+
+` + "```playbook" + `
+step 0100-vm
+  who:     alice-builder
+  say:     Create the vm
+  note    the vm ${VMID} does not substitute values
+  do      run scripts/vm.sh for ${VMID}
+  ensure  ` + "`check ${VMID}`" + ` exits 0
+  else    stop
+
+step 0200-app
+  who:     alice-builder
+  after:   0100-vm
+  say:     Install the app
+  do      install the app on the created vm
+  ensure  ` + "`appcheck`" + ` exits 0
+  else    stop
+
+step 0300-report
+  who:     alice-builder
+  say:     Write the report
+  do      run scripts/report.sh
+  ensure  ` + "`reportcheck`" + ` exits 0
+  else    stop
+
+step 0400-finish
+  who:     alice-builder
+  after:   0300-report
+  say:     Finish the release
+  do      finish the release
+  ensure  ` + "`finishcheck`" + ` exits 0
+  else    stop
+` + "```" + `
+`
+
+// shareCarry shares the concept `roll` with its values and two concept-folder scripts (D6).
+func (e *trigEnv) shareCarry(concept, values, vm, report string) {
+	e.t.Helper()
+	text, ok := Assemble(concept, values, nil, e.name)
+	if !ok {
+		e.t.Fatal("the concept does not assemble")
+	}
+	files := []map[string]any{
+		file("concept", "plans/roll/playbook.md", concept),
+		file("values", "plans/roll/values.env", values),
+		file("concept-file:scripts/vm.sh", "scripts/vm.sh", vm),
+		file("concept-file:scripts/report.sh", "scripts/report.sh", report),
+	}
+	w := e.do("POST", "/api/v1/playbooks/"+e.name+"/versions", "bot-alice", map[string]any{"text": text, "structure": "{}", "files": files})
+	if w.Code != http.StatusCreated && w.Code != http.StatusOK {
+		e.t.Fatalf("share: %d %s", w.Code, w.Body.String())
+	}
+	e.refresh()
+}
+
+func TestModDependencyCarryRechecksTheDependents(t *testing.T) {
+	baseScript := "#!/bin/sh\necho vm 101\n"
+	reportScript := "#!/bin/sh\necho report\n"
+	values := "VMID=101\n"
+	cases := []struct {
+		name, wantPost string
+		edit           func(c, v, vm, r string) (string, string, string, string)
+	}{
+		{"value", "a step it rests on changed", func(c, v, vm, r string) (string, string, string, string) {
+			return c, "VMID=102\n", vm, r
+		}},
+		{"file", "a file its text names changed", func(c, v, vm, r string) (string, string, string, string) {
+			return c, v, "#!/bin/sh\necho vm 102\n", r
+		}},
+		{"parent", "a step it rests on changed", func(c, v, vm, r string) (string, string, string, string) {
+			return strings.Replace(c, "run scripts/vm.sh for ${VMID}", "run scripts/vm.sh for ${VMID} now", 1), v, vm, r
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newTrigEnv(t)
+			e.shareCarry(modCarryConcept, values, baseScript, reportScript)
+			e.agreeLatest()
+			id := e.requested("alice", nil)
+			if r := e.run(id); r.Phase != PhaseRunning || r.Version != 1 || r.GoCard != "" {
+				t.Fatalf("the run starts at once on version 1 without a go card: %+v", r)
+			}
+			for _, st := range []string{"0100-vm", "0200-app", "0300-report"} {
+				e.reagreeDoneStep(id, st, "bot-alice")
+			}
+			before := len(e.cards.order)
+			c, v, vm, r := tc.edit(modCarryConcept, values, baseScript, reportScript)
+			e.shareCarry(c, v, vm, r)
+			if len(e.cards.order) != before+1 {
+				t.Fatalf("one re-agreement card is ordered: %v", e.cards.order[before:])
+			}
+			card := e.cards.order[len(e.cards.order)-1]
+			if post := e.reagreeThreadPost(id, tc.wantPost); post == "" {
+				t.Fatalf("the thread post says %q: %v", tc.wantPost, e.srv.sent)
+			}
+			e.pressReagree(card, "alice", "yes")
+			marks := e.reagreeMarks(id)
+			if marks["0100-vm"] != "wait" || marks["0200-app"] != "wait" || marks["0300-report"] != "done" {
+				t.Fatalf("the changed step and its dependent are proved again, the independent mark stays: %v", marks)
+			}
+			evs, _ := e.p.store.RunEvents(id)
+			oldMark, reagreed := false, false
+			for _, ev := range evs {
+				if ev.Ev == "done" && ev.Step == "0200-app" && ev.SHA != e.digest {
+					oldMark = true
+				}
+				if ev.Ev == "reagreed" && ev.SHA == e.digest {
+					reagreed = true
+				}
+			}
+			if !oldMark || !reagreed {
+				t.Fatalf("the journal keeps the old records and the re-agreement under the new digest: old=%v reagreed=%v", oldMark, reagreed)
+			}
+		})
+	}
+}
+
+func modGrantFlexConcept(do, checkDo string) string {
+	return fmt.Sprintf(`# Playbook: roll a release
+Goal: the release runs on the host
+Approvers: alice, carol
+Mode: flexible
+Go: none
+tags: incident
+
+autorun:
+  by:     alice-builder
+  values: HOST in (host-a, host-b); TAG matches /v[0-9]+/
+  limit:  3 per 1d
+
+## Proposal
+**Why.** w
+**What changes.** c
+**What does not change.** n
+**Risks.** r
+**Rollback.** b
+
+`+"```playbook"+`
+step 0100-roll
+  who:     alice-builder
+  say:     Roll the release
+  do       %s
+  ensure   `+"`check ${HOST}`"+` exits 0
+  else     stop
+
+step 0210-check
+  who:     alice-builder
+  after:   0100-roll
+  say:     Check the release
+  do       %s
+  ensure   `+"`check ${HOST}`"+` exits 0
+  else     stop
+`+"```"+`
+`, do, checkDo)
+}
+
+func TestModReagreeOfAGrantRunNeedsTheNewGrant(t *testing.T) {
+	e := newTrigEnv(t)
+	e.srv.settings["Confirmers"] = "alice,carol"
+	e.shareModConcept(modGrantFlexConcept("roll ${TAG} on ${HOST}", "check ${TAG} on ${HOST}"))
+	e.giveGrant("bot-alice", "alice-builder", "tag", "incident")
+	gs, _ := e.p.store.Grants("alice-builder")
+	if len(gs) != 1 || gs[0].WithdrawnAt != 0 {
+		t.Fatalf("the grant before the edit: %+v", gs)
+	}
+	oldGrant := gs[0]
+	id := e.requested("bot-alice", okValues)
+	r := e.run(id)
+	if r.Phase != PhaseRunning || r.Version != 1 || r.GoCard != "" || r.GrantID != oldGrant.ID || r.Trigger != "autorun" {
+		t.Fatalf("the run starts at once under the grant without a go card: %+v", r)
+	}
+	e.reagreeDone(id, "bot-alice")
+	// a contract edit: the grant is withdrawn for the whole set and there is no new right of the new digest yet
+	before := len(e.cards.order)
+	e.shareModConcept(modGrantFlexConcept("roll ${TAG} on ${HOST}", "check ${TAG} on ${HOST} again"))
+	if len(e.cards.order) != before {
+		t.Fatalf("no re-agreement card without a new right: %v", e.cards.order[before:])
+	}
+	w := e.do("POST", "/api/v1/runs/"+id+"/marks", "bot-alice", map[string]any{"ev": "start", "step": "0210-check", "sid": "s2"})
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "agreement-ended") || !strings.Contains(w.Body.String(), "new grant") ||
+		strings.Contains(w.Body.String(), "a card to agree") {
+		t.Fatalf("the run stands naming the right to give and with no card: %d %s", w.Code, w.Body.String())
+	}
+	if r := e.run(id); r.Version != 1 {
+		t.Fatalf("the run stays on version 1: %+v", r)
+	}
+	// a new grant of the new digest: the next mark orders the card, the press moves the run and re-binds its grant_id
+	e.giveGrant("bot-alice", "alice-builder", "tag", "incident")
+	gs, _ = e.p.store.Grants("alice-builder")
+	if len(gs) != 2 || gs[1].WithdrawnAt != 0 {
+		t.Fatalf("the new grant: %+v", gs)
+	}
+	newGrant := gs[len(gs)-1]
+	afterGive := len(e.cards.order)
+	w = e.do("POST", "/api/v1/runs/"+id+"/marks", "bot-alice", map[string]any{"ev": "start", "step": "0210-check", "sid": "s2"})
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "a card to agree version 2 for this run is in its thread") {
+		t.Fatalf("with the new right a card is ordered and the mark names it: %d %s", w.Code, w.Body.String())
+	}
+	if len(e.cards.order) != afterGive+1 {
+		t.Fatalf("one re-agreement card is ordered once the new right stands: %v", e.cards.order[afterGive:])
+	}
+	card := e.cards.order[len(e.cards.order)-1]
+	if do, _ := e.cards.orders[card].Spec["do"].(string); !strings.HasPrefix(do, "agree to run "+id+" of roll, version 2") {
+		t.Fatalf("a re-agreement card is ordered for version 2: %q", do)
+	}
+	e.pressReagree(card, "alice", "yes")
+	r = e.run(id)
+	if r.Version != 2 || r.Reagreed != e.digest || r.GrantID != newGrant.ID || r.StandingID != 0 {
+		t.Fatalf("the run moved and re-bound its grant: %+v (new grant %d)", r, newGrant.ID)
+	}
+	re := e.reagreedLine(id)
+	if re == nil || re.Value != "2" || re.What != fmt.Sprintf("grant #%d", newGrant.ID) ||
+		!strings.Contains(re.Why, fmt.Sprintf("right: grant #%d", newGrant.ID)) {
+		t.Fatalf("the reagreed record names the version and the grant: %+v", re)
+	}
+	if marks := e.reagreeMarks(id); marks["0100-roll"] != "done" || marks["0210-check"] != "wait" {
+		t.Fatalf("the unchanged mark stays, the changed step waits: %v", marks)
+	}
+	if w := e.do("POST", "/api/v1/runs/"+id+"/marks", "bot-alice", map[string]any{"ev": "start", "step": "0210-check", "sid": "s2b"}); w.Code != http.StatusOK {
+		t.Fatalf("a mark after the move: %d %s", w.Code, w.Body.String())
+	}
+}
+
+const modStrictRoll = `# Playbook: strict roll
+Goal: the release runs on the host
+Approvers: alice, carol
+tags: incident
+
+autorun:
+  by:     alice-builder
+  values: HOST in (host-a, host-b); TAG matches /v[0-9]+/
+  limit:  3 per 1d
+
+## Proposal
+**Why.** w
+**What changes.** c
+**What does not change.** n
+**Risks.** r
+**Rollback.** b
+
+` + "```playbook" + `
+step 0100-roll
+  who:     alice-builder
+  say:     Roll the release
+  do       roll ${TAG} on ${HOST}
+  ensure   ` + "`check ${HOST}`" + ` exits 0
+  else     stop
+` + "```" + `
+`
+
+func TestModTheGrantCardNamesFlexiblePlaybooksAndTheAllowance(t *testing.T) {
+	e := newTrigEnv(t)
+	e.srv.settings["Confirmers"] = "alice,carol"
+	e.shareModConcept(modGrantFlexConcept("roll ${TAG} on ${HOST}", "check ${TAG} on ${HOST}"))
+	e.shareGrantRaw("strict-roll", modStrictRoll, "HOST=host-a\nTAG=v1\n")
+	w := e.orderGrant(map[string]any{"state": "on", "role": "alice-builder", "kind": "tag", "value": "incident", "term": "1d", "thread": starterThread})
+	if w.Code != http.StatusCreated {
+		t.Fatalf("order ask: %d %s", w.Code, w.Body.String())
+	}
+	o := e.cards.orders[decode(t, w)["card"].(string)]
+	part := o.Spec["parts"].([]any)[0].(map[string]any)
+	text := part["text"].(string)
+	for _, want := range []string{
+		"— flexible",
+		"Flexible playbooks are marked — flexible",
+		"an allowed edit (explanations, and a variant choice when variants exist) keeps the grant",
+		"an edit of a flexible playbook's contract withdraws the grant for the whole set",
+		"a strict playbook withdraws it at any edit",
+	} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("the ask card says %q: %q", want, text)
+		}
+	}
+	flexMark := "roll (" + shortDigest8(e.conceptDigest()) + ") roll a release — flexible"
+	if !strings.Contains(text, flexMark) {
+		t.Fatalf("the flexible playbook carries its mark: %q", text)
+	}
+	strictMark := "strict-roll (" + shortDigest8(e.conceptDigestOf("strict-roll")) + ") strict roll"
+	if !strings.Contains(text, strictMark) || strings.Contains(text, strictMark+" — flexible") {
+		t.Fatalf("the strict playbook is listed as today, without a mark: %q", text)
+	}
+	// the confirm card of a short term says the same in both languages
+	items := []GrantItem{
+		{Playbook: "roll", Digest: strings.Repeat("a", 64), Title: "roll a release", flexible: true},
+		{Playbook: "strict-roll", Digest: strings.Repeat("b", 64), Title: "strict roll", flexible: false},
+	}
+	for _, lang := range []string{"en", "ru"} {
+		spec, why := grantConfirmSpec(lang, "alice-builder", "tag", "incident", "30m", 1800, grantSetDigest(items), items, nil)
+		if why != "" {
+			t.Fatal(why)
+		}
+		steps := strings.Join(anyStrings(spec["steps"]), "\n")
+		if !strings.Contains(steps, trIn(lang, "grant.step_flexible1")) || !strings.Contains(steps, trIn(lang, "grant.step_flexible2")) {
+			t.Fatalf("%s: the confirm card names the allowance: %v", lang, spec["steps"])
+		}
+		if !strings.Contains(spec["why"].(string), "roll (aaaaaaaa) roll a release"+trIn(lang, "grant.flexible_mark")) {
+			t.Fatalf("%s: the flexible playbook is marked in why: %q", lang, spec["why"])
+		}
+		ask := grantAskSpec(lang, "alice-builder", "tag", "incident", "1d", grantSetDigest(items), items, nil, []string{"alice"},
+			standingTermOptionsIn(lang, 86400, "1d"))
+		if !strings.Contains(ask["parts"].([]any)[0].(map[string]any)["text"].(string), trIn(lang, "grant.gives_flexible")) {
+			t.Fatalf("%s: the ask card names the allowance: %v", lang, ask["parts"])
+		}
+	}
+	// a strict-only grant card is byte for byte the one of before
+	strict := []GrantItem{{Playbook: "strict-roll", Digest: strings.Repeat("b", 64), Title: "strict roll"}}
+	cs, _ := grantConfirmSpec("en", "alice-builder", "tag", "incident", "30m", 1800, grantSetDigest(strict), strict, nil)
+	if cs["why"] != "Role alice-builder may start runs of these playbooks on its own, inside each playbook's own autorun: bounds. Term 30m. Set of 1: strict-roll (bbbbbbbb) strict roll." ||
+		cs["keeps"] != "every run of the set still waits for the go of an approver; a person's step still waits for the person" ||
+		strings.Join(anyStrings(cs["steps"]), "|") != strings.Join([]string{
+			"Read the playbooks of the set first: press ✅ if role alice-builder may run them on its own for 30m; press ❌ if not.",
+			"The plugin checks your press on the server and keeps the right for the term; the thread says how to withdraw it.",
+			"The right ends by itself when its term ends, and a run then stands; an edit of a playbook takes it out of the set.",
+		}, "|") {
+		t.Fatalf("the strict-only confirm card changed: %v", cs)
+	}
+	as := grantAskSpec("en", "alice-builder", "tag", "incident", "1d", grantSetDigest(strict), strict, nil, []string{"alice"},
+		StandingTermOptions(86400, "1d"))
+	wantAsk := "Role alice-builder may start runs of these playbooks on its own, inside each playbook's own autorun: bounds. A person's step still waits for the person; " +
+		"the right ends by itself when its term ends, and a run then stands; an edit of a playbook takes it out of the set. Playbooks in the set (1) of tag:incident: strict-roll (bbbbbbbb) strict roll." +
+		" Every run of the set still waits for the go of an approver."
+	if got := as["parts"].([]any)[0].(map[string]any)["text"].(string); got != wantAsk {
+		t.Fatalf("the strict-only ask card changed:\n got %q\nwant %q", got, wantAsk)
+	}
+}
+
 func TestModAnEndedAgreementOfAnotherDigestIsRefusedAsEnded(t *testing.T) {
 	ags := []Agreement{{Playbook: "p", Version: 1, Digest: "old", EndedAt: 10, EndedWhy: "version 2 was shared"}}
 	mr := agreementOf(ags, 1, "new")

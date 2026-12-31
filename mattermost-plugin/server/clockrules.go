@@ -48,6 +48,7 @@ type clockEnv struct {
 	shown     func(who, sep string) string // how the performers of a step are written in a notice (actors.go, foldActors); nil: as written
 	iters     map[string]int               // loop condition -> pass, as the last reconcile read it
 	lang      string                       // the plugin setting Lang (D66): the language of the notices this clock env says
+	dropped   map[string]bool              // the steps whose marks of an earlier digest a re-agreement drops (D6)
 }
 
 // tr is one phrase of the clock env in the configured language.
@@ -61,7 +62,7 @@ func (p *Plugin) clockEnvOf(run Run) (*clockEnv, error) {
 	}
 	owner, _ := p.store.Owner(run.Playbook) // the bots of her role are the ones that count (actors.go)
 	book := p.actorBookOf(owner)
-	e := &clockEnv{plan: plan, steps: plan.Steps, digest: digest, people: map[string][]string{}, set: p.clockSettings().forPlan(plan), now: p.now().Unix(), shown: foldActors, lang: p.lang()}
+	e := &clockEnv{plan: plan, steps: plan.Steps, digest: digest, people: map[string][]string{}, set: p.clockSettings().forPlan(plan), now: p.now().Unix(), shown: foldActors, lang: p.lang(), dropped: p.reagreeDropped(run)}
 	for _, s := range plan.Steps {
 		perfs, why := p.performersOf(book, asString(s["who"]))
 		if why != nil || len(perfs) == 0 {
@@ -291,7 +292,7 @@ func (r *recon) reconcile() {
 		}
 		return
 	}
-	f := FoldRun(e.steps, foldRecords(r.events, e.digest), e.digest, planMode(e.plan))
+	f := FoldRunWith(e.steps, foldRecords(r.events, e.digest), e.digest, e.dropped, planMode(e.plan))
 	if f.Status == "done" {
 		r.cancel = append(r.cancel, ClockCancel{})
 		return
@@ -478,7 +479,7 @@ func (e *clockEnv) decide(ctx ClockCtx) (ClockFiring, error) {
 	if run.Authority != AuthorityPlugin || isIn(run.Phase, "finished", "stopped", PhaseLapsed, PhaseDeclined, PhaseCancelled) {
 		return ClockFiring{Transition: Transition{Cancel: []ClockCancel{{}}}}, nil // the run is over: its clocks are
 	}
-	if f := FoldRun(e.steps, foldRecords(ctx.Events, e.digest), e.digest, planMode(e.plan)); f.Status == "done" || f.Status == "stopped" {
+	if f := FoldRunWith(e.steps, foldRecords(ctx.Events, e.digest), e.digest, e.dropped, planMode(e.plan)); f.Status == "done" || f.Status == "stopped" {
 		return ClockFiring{Transition: Transition{Cancel: []ClockCancel{{}}}}, nil
 	}
 	moot := ClockFiring{}
@@ -529,7 +530,7 @@ func (e *clockEnv) decide(ctx ClockCtx) (ClockFiring, error) {
 			Msg: e.tr("clock.go_lapsed", run.ID, run.Playbook, e.set.GoWithin)})
 
 	case ClockWindow:
-		if !isIn(run.Phase, PhaseRunning, PhaseStood) || FoldRun(e.steps, foldRecords(ctx.Events, e.digest), e.digest, planMode(e.plan)).Marks[row.Step] != "wait" {
+		if !isIn(run.Phase, PhaseRunning, PhaseStood) || FoldRunWith(e.steps, foldRecords(ctx.Events, e.digest), e.digest, e.dropped, planMode(e.plan)).Marks[row.Step] != "wait" {
 			return moot, nil
 		}
 		r.emit(e.stamp("window-open", row.Step, "", ""))
@@ -537,10 +538,10 @@ func (e *clockEnv) decide(ctx ClockCtx) (ClockFiring, error) {
 		return done(e.readyNotice(run, r.readied))
 
 	case ClockWindowClose:
-		if run.Phase != PhaseRunning || FoldRun(e.steps, foldRecords(ctx.Events, e.digest), e.digest, planMode(e.plan)).Marks[row.Step] != "wait" {
+		if run.Phase != PhaseRunning || FoldRunWith(e.steps, foldRecords(ctx.Events, e.digest), e.digest, e.dropped, planMode(e.plan)).Marks[row.Step] != "wait" {
 			return moot, nil
 		}
-		if end := e.holdStand(run, ctx.Events, FoldRun(e.steps, foldRecords(ctx.Events, e.digest), e.digest, planMode(e.plan))); end > 0 {
+		if end := e.holdStand(run, ctx.Events, FoldRunWith(e.steps, foldRecords(ctx.Events, e.digest), e.digest, e.dropped, planMode(e.plan))); end > 0 {
 			return ClockFiring{Hold: end}, nil
 		}
 		r.stand(row.Step, CauseWindow, fmt.Sprintf("the window of step %s passed", stepCalledIn(e.steps, row.Step)), "stand.why_window_passed", stepCalledIn(e.steps, row.Step))
@@ -550,7 +551,7 @@ func (e *clockEnv) decide(ctx ClockCtx) (ClockFiring, error) {
 		return e.chain(ctx, r)
 
 	case ClockWithin:
-		f := FoldRun(e.steps, foldRecords(ctx.Events, e.digest), e.digest, planMode(e.plan))
+		f := FoldRunWith(e.steps, foldRecords(ctx.Events, e.digest), e.digest, e.dropped, planMode(e.plan))
 		if f.Marks[row.Step] != "run" || strconv.FormatInt(int64(f.Started[row.Step]), 10) != row.Performer {
 			return moot, nil
 		}
@@ -598,7 +599,7 @@ func loopCalled(lang string, steps []Step, f Fold, num string) string {
 // gaps; when the chain ends with no mark the run stands. A person is reminded by a mention in the thread and not in the quiet hours.
 func (e *clockEnv) chain(ctx ClockCtx, r *recon) (ClockFiring, error) {
 	row, run := ctx.Clock, ctx.Run
-	f := FoldRun(e.steps, foldRecords(ctx.Events, e.digest), e.digest, planMode(e.plan))
+	f := FoldRunWith(e.steps, foldRecords(ctx.Events, e.digest), e.digest, e.dropped, planMode(e.plan))
 	holder := row.Kind == ClockHolderWait
 	switch {
 	case holder && (f.Marks[row.Step] != "run" || strconv.FormatInt(int64(f.Started[row.Step]), 10) != row.Performer):

@@ -367,6 +367,8 @@ type markCtx struct {
 	reagreeTo   int
 	// where is the step's window at this moment: `before`, `after` or `open` (design.md, Decision 24); a start outside it is refused
 	where string
+	// dropped is the steps whose marks of an earlier digest a re-agreement of a flexible playbook drops (design.md, D6).
+	dropped map[string]bool
 }
 
 func (c *markCtx) refuseLate(code int, reason, format string, a ...any) *markRefusal {
@@ -463,7 +465,7 @@ func (c *markCtx) decide(run Run, evs []RunEvent, ags []Agreement) (MarkDecision
 			return refuse(addCard(why))
 		}
 	}
-	f := FoldRun(c.steps, foldRecords(evs, c.digest), c.digest, c.mode)
+	f := FoldRunWith(c.steps, foldRecords(evs, c.digest), c.digest, c.dropped, c.mode)
 	if f.Status == "done" || f.Status == "stopped" {
 		return refuse(refuseMark(http.StatusConflict, "final", num, "the run is final (%s): it takes no more marks", f.Status))
 	}
@@ -477,7 +479,7 @@ func (c *markCtx) decide(run Run, evs []RunEvent, ags []Agreement) (MarkDecision
 		}
 	}
 	e := c.line(len(evs))
-	after := FoldRun(c.steps, foldRecords(append(append([]RunEvent(nil), evs...), e), c.digest), c.digest, c.mode)
+	after := FoldRunWith(c.steps, foldRecords(append(append([]RunEvent(nil), evs...), e), c.digest), c.digest, c.dropped, c.mode)
 	return MarkDecision{Event: e, Phase: phaseOf(c.steps, after)}, nil
 }
 
@@ -924,12 +926,16 @@ func (p *Plugin) runMark(w http.ResponseWriter, r *http.Request) {
 		why.write(w)
 		return
 	}
-	ctx := &markCtx{req: req, steps: steps, digest: digest, mode: planMode(planObj), version: run.Version, step: step, actor: actor, by: actor.by, sentBy: uid, record: req.Record, now: now}
+	ctx := &markCtx{req: req, steps: steps, digest: digest, mode: planMode(planObj), version: run.Version, step: step, actor: actor, by: actor.by, sentBy: uid, record: req.Record, now: now, dropped: p.reagreeDropped(run)}
 	var standingOf func([]Standing, []Grant) (bool, string) // set for a concept with an `autorun:` block: judged below, on the authority the step reads
 	if vi, err := p.versionInfoOf(run.Playbook, run.Version); err == nil && vi.hasBlock {
 		ctx.byStanding = true
 		standingOf = func(st []Standing, gs []Grant) (bool, string) {
-			return authorityEnded(vi, run, run.Version, st, gs, int64(now))
+			ok, why := authorityEnded(vi, run, run.Version, st, gs, int64(now))
+			if !ok { // the actor pressing a mark reads what right to give (D6)
+				why += p.tr("right.to_give", run.Playbook, run.RequestedBy, run.Playbook, run.RequestedBy)
+			}
+			return ok, why
 		}
 	}
 	if actor.person {
@@ -1071,7 +1077,7 @@ func (p *Plugin) foldOf(run Run, evs []RunEvent) Fold {
 	if err != nil {
 		return Fold{}
 	}
-	return FoldRun(planObj.Steps, foldRecords(evs, digest), digest, planMode(planObj))
+	return FoldRunWith(planObj.Steps, foldRecords(evs, digest), digest, p.reagreeDropped(run), planMode(planObj))
 }
 
 func markAnswer(run string, e RunEvent, f Fold, dup bool) map[string]any {
@@ -1184,7 +1190,7 @@ func (p *Plugin) runAdopt(w http.ResponseWriter, r *http.Request) {
 		} else if why := agreementOf(ctx.Agreements, run.Version, digest); why != nil {
 			return Transition{}, why
 		}
-		f := FoldRun(steps, foldRecords(evs, digest), digest, planMode(planObj))
+		f := FoldRunWith(steps, foldRecords(evs, digest), digest, p.reagreeDropped(run), planMode(planObj))
 		if n, what := mismatch(steps, f, req); n != "" {
 			return Transition{}, refuseMark(http.StatusConflict, "mismatch", n, "the folds differ at step %s: %s; the run stays the local journal's", n, what)
 		}

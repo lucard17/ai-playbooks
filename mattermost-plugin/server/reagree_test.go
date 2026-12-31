@@ -683,19 +683,40 @@ func TestReagreeOfAConceptRunWhoseStandingAgreementWasWithdrawn(t *testing.T) {
 	before := len(e.cards.order)
 	shareReagreeConcept(e, reagreeConceptCheck, changedTail, reagreeConceptExtra)
 	digest2 := e.digest
+	if len(e.cards.order) != before {
+		t.Fatalf("no re-agreement card without a current right of the new digest: %v", e.cards.order)
+	}
+	w := e.do("POST", "/api/v1/runs/"+id+"/marks", "bot-alice", map[string]any{"ev": "start", "step": "0100-roll", "sid": "s2"})
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "agreement-ended") || !strings.Contains(w.Body.String(), "standing agreement") ||
+		!strings.Contains(w.Body.String(), "withdrawn") || !strings.Contains(w.Body.String(), "new standing agreement") ||
+		!strings.Contains(w.Body.String(), "new grant") {
+		t.Fatalf("the withdrawn standing agreement refuses the mark and names the right to give: %d %s", w.Code, w.Body.String())
+	}
+	if r := e.run(id); r.Version != 1 {
+		t.Fatalf("the run stays on version 1: %+v", r)
+	}
+	// a person gives the standing agreement of the new digest: the next mark orders the card, the press re-binds the run's right
+	if w := e.giveStanding("alice"); w.Code != http.StatusCreated {
+		t.Fatalf("a new standing agreement: %d %s", w.Code, w.Body.String())
+	}
+	sts, _ := e.p.store.Standings("roll")
+	newStanding := sts[len(sts)-1]
+	w = e.do("POST", "/api/v1/runs/"+id+"/marks", "bot-alice", map[string]any{"ev": "start", "step": "0100-roll", "sid": "s2b"})
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "a card to agree version 2 for this run is in its thread") {
+		t.Fatalf("with the new right a card is ordered and the mark names it: %d %s", w.Code, w.Body.String())
+	}
 	if len(e.cards.order) != before+1 {
-		t.Fatalf("one re-agreement card is ordered: %v", e.cards.order)
+		t.Fatalf("one re-agreement card is ordered once a right of the new digest stands: %v", e.cards.order)
 	}
 	card := e.cards.order[len(e.cards.order)-1]
-	w := e.do("POST", "/api/v1/runs/"+id+"/marks", "bot-alice", map[string]any{"ev": "start", "step": "0100-roll", "sid": "s2"})
-	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "standing agreement") || !strings.Contains(w.Body.String(), "withdrawn") ||
-		!strings.Contains(w.Body.String(), "a card to agree version 2 for this run is in its thread") {
-		t.Fatalf("the withdrawn standing agreement refuses the mark and names the card: %d %s", w.Code, w.Body.String())
-	}
 	e.pressReagree(card, "alice", "yes")
 	r := e.run(id)
-	if r.Version != 2 || r.Reagreed != digest2 {
-		t.Fatalf("the run moved to version 2: %+v", r)
+	if r.Version != 2 || r.Reagreed != digest2 || r.StandingID != newStanding.ID {
+		t.Fatalf("the run moved to version 2 and re-bound its standing right: %+v (standing %d)", r, newStanding.ID)
+	}
+	if re := e.reagreedLine(id); re == nil || re.What != fmt.Sprintf("standing #%d", newStanding.ID) ||
+		!strings.Contains(re.Why, fmt.Sprintf("right: standing #%d", newStanding.ID)) {
+		t.Fatalf("the reagreed record names the version and the right: %+v", re)
 	}
 	v := decode(t, e.do("GET", "/api/v1/runs/"+id, "bob", nil))
 	marks := map[string]string{}
