@@ -142,11 +142,13 @@ The plugin returns the attempt number with the answer of a mark (the CLI prints 
 - `done`, `fail` and `wait` of a variant step SHALL name the attempt they close (`attempt`) and the variant of that attempt; a mark is accepted only when its attempt is the step's current open attempt and its variant is that attempt's: `the step is in attempt N: a mark of attempt M is refused`; `the step's variant is <name>: a done of <old> is refused`.
   So a late `done` of an earlier attempt is refused even when the same actor chose the same variant name again in the next attempt, and whatever moved the step on (another attempt, a round, a holder, a re-agreement) does not validate it.
   A mark is written nowhere when refused.
+- **Roles only.** A variant step SHALL name a role or a bot in `who:`, not a person: `check` refuses a variant step whose `who:` names a person (a person's step is her card and cannot choose a variant).
 - **Closing the attempt before changing the way.** A started step cannot change its variant by a `choose`: the actor closes the attempt on the record first — `fail --why "…"` (its outcome and the reasons are in the journal) or `wait --why "…"` when its `require` does not hold — and the next attempt names its variant again.
   A change of variant never re-records, re-posts or validates anything done under another variant: the previous records stay as they were, and the new attempt is proved anew against its own `ensure`.
   The guide says to check the live state before the next attempt (a step that may have run something is verified, not repeated blindly).
-- **Races.** The plugin's transitions are atomic per run (`transit`): two performers who `start` or `choose` at once — the first admitted wins (its record stands), the second is refused naming the state (`started by <who>`, `the step is in attempt N`).
-  A `choose` racing a `start` or a `take`, and a `done` racing a new attempt's `start`, resolve the same way: the store admits one transition against the run as it was at that moment; the other sees the state changed and is refused.
+- **Races.** The plugin's transitions are atomic per run (`transit`): two performers who `start` at once — the first admitted wins (its record stands), the second is refused naming the state (`started by <who>`, `the step is in attempt N`).
+  A `choose` arriving after a `choose` in the same round replaces it (the later record is the choice of the round; one preliminary choice per round), so two concurrent `choose` both being admitted leave the later as the choice; a `choose` racing a `start` or a `take` is refused by the state (`the step is started…`, `the step is gone…`), and a `done` racing a new attempt's `start` is refused by the attempt (`the step is in attempt N: a mark of attempt M is refused`).
+  The store admits each transition against the run as it was at that moment; the other sees the state changed and is refused.
   The local journal appends under its file lock with the same check of the state read under the lock.
 
 ### D8. The mandate covers the chosen variant, and nothing else

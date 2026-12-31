@@ -43,7 +43,7 @@ Test: NEW `tests/test_plan_modes.py` (Contract.test_repeated_allowed_edits_then_
 
 ### Requirement: A step of a flexible playbook may declare variants
 A `step` or a `recovery` of a flexible playbook MAY declare two or more `variant <name>` blocks instead of its own `do` and `ensure`; each variant carries both `do` and `ensure`, indented deeper than its `variant` line; a name SHALL match `[a-z][a-z0-9_-]*`, at most 24 characters, and be unique in the step.
-`check` SHALL refuse one variant only, a variant without `do` or `ensure`, a step with variants that has a `do` or an `ensure` of its own, a variant in a strict playbook, on a table plan or on an `if`.
+`check` SHALL refuse one variant only, a variant without `do` or `ensure`, a step with variants that has a `do` or an `ensure` of its own, a variant in a strict playbook, on a table plan or on an `if`, and a variant step whose `who:` names a person (a variant step is done by a role or a bot).
 The parsed step SHALL carry `variants` as `{name: {"do": …, "ensure": …}}` in the name order of its source; the shared parser vectors SHALL keep the tool and the plugin equal.
 
 #### Scenario: a step with variants passes the check
@@ -65,7 +65,7 @@ The attempt's variant stays for the whole attempt: a `take` keeps the attempt an
 A started step SHALL refuse `choose`: the attempt is closed on the record first (`fail` or `wait`) and the next attempt names its variant again.
 Only a performer of the step may choose or start, a step of several performers only its holder while it runs; the name SHALL be one the step declares; `--why` is required.
 `done`, `fail` and `wait` of a variant step SHALL name the attempt they close and its variant and SHALL be accepted only when both are the step's current open attempt and that attempt's variant (`the step is in attempt N: a mark of attempt M is refused`); a late `done` of an earlier attempt is refused even when the same actor chose the same variant name again in the next attempt, and a change of variant never re-records or validates anything done under another variant.
-Two concurrent choices or starts SHALL resolve to one admitted transition, the other refused naming the state.
+A second `choose` in the same round SHALL replace the earlier preliminary choice (the later record is the choice of the round); two concurrent `start` SHALL admit one, the other refused naming the state, and a `choose` racing a `start` or a `take` SHALL be refused by the state.
 
 #### Scenario: a variant chosen at start
 - **WHEN** the actor starts a variant step with `--variant repair --why "the previous partial install"` in a plugin run and in a local playbook
