@@ -253,7 +253,7 @@ def load(name: str):
     if plan_share.is_shared(name):  # the agreement of a shared playbook is the server's (playbook-mattermost, stage 2)
         recs, shared = plan_share.overlay(config.load(), name, recs)
         parts = None  # one agreement of the whole version
-    st = plan_store.fold(plan, recs, sha, parts)
+    st = plan_store.fold(plan, recs, sha, parts, name=name)
     if shared is not None:
         st["shared"] = shared
     src = plan_store.source(name)
@@ -1698,7 +1698,7 @@ def standing_approvers(name: str, plan: dict, st: dict) -> List[str]:
 
 
 def started_by_values(name: str, plan: dict, st: dict) -> str:
-    """Why the new values cannot be agreed: a step is started and not done, and the change reaches its text. "" — nothing."""
+    """Why the new values cannot be agreed: a step is started and not done, and the change would drop its mark. "" — nothing."""
     if st["agreed"] and "values" in (st.get("pending") or []):
         from . import plan_values
         stale = plan_values.started(name, st, plan, plan, plan_store.journal(name))
@@ -1748,7 +1748,7 @@ def approve(cfg: dict, name: str, via: str, sid: str, by: str, read: Optional[st
         kept = plan_source.texts(src)
     plan_store.append(name, rec)
     try:
-        plan_store.keep_agreed(name, sha, kept)  # what a later edit is compared with
+        plan_store.keep_agreed(name, sha, kept, rec.get("files"))  # what a later edit is compared with
     except OSError as e:
         _log("%s agreed copy: %r" % (name, e))
     _log("%s approve @%s by %s via %s" % (name, sha[:8], by, via))

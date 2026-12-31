@@ -172,26 +172,66 @@ def _mirror(name: str) -> None:
         state.log("playbook", "%s runs: %r" % (name, e))
 
 
-def keep_agreed(name: str, sha: str, files: dict) -> None:
-    """The text of what was agreed ({file key: text}), kept beside the journal so a later edit can be shown as a line diff."""
+AGREED_HISTORY = 10  # earlier agreed copies kept beside the current one (the carry rule of a re-agreement reads them)
+
+
+def _read_agreed(name: str) -> Optional[dict]:
+    try:
+        with open(path(name, "agreed.json"), encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def keep_agreed(name: str, sha: str, files: dict, shas: Optional[dict] = None) -> None:
+    """The text of what was agreed ({file key: text}), kept beside the journal so a later edit can be shown as a line diff.
+    The copy of the agreement before it is kept in `history` (bounded), so a re-agreement can apply the dependency carry of a
+    flexible playbook between the old text and the new one (D6). `shas` is the approve record's {key: {path, sha}}."""
     p = path(name, "agreed.json")
     os.makedirs(path(name), mode=0o700, exist_ok=True)
+    prev = _read_agreed(name)
+    history = []
+    if prev is not None:
+        for entry in prev.get("history") or []:
+            if isinstance(entry, dict) and isinstance(entry.get("files"), dict):
+                history.append(entry)
+        if prev.get("sha") != sha and isinstance(prev.get("files"), dict) and isinstance(prev.get("sha"), str):
+            old = {"sha": prev["sha"], "files": prev["files"]}
+            if isinstance(prev.get("shas"), dict):
+                old["shas"] = prev["shas"]
+            history.insert(0, old)
+    history = [e for e in history if e.get("sha") != sha][:AGREED_HISTORY]
+    data = {"sha": sha, "files": files}
+    if shas is not None:
+        data["shas"] = shas
+    if history:
+        data["history"] = history
     with open(p + ".tmp", "w", encoding="utf-8") as f:
-        json.dump({"sha": sha, "files": files}, f, ensure_ascii=False)
+        json.dump(data, f, ensure_ascii=False)
     os.replace(p + ".tmp", p)
+
+
+def kept_at(name: str, sha: str) -> Tuple[dict, Optional[dict]]:
+    """({file key: text}, the approve record's {key: {path, sha}} or None) kept at the agreement of `sha` — the current copy
+    or one in `history`; ({}, None) when none is kept for that digest."""
+    data = _read_agreed(name)
+    if data is None:
+        return {}, None
+    entries = [data] + [e for e in data.get("history") or [] if isinstance(e, dict)]
+    for e in entries:
+        if e.get("sha") == sha and isinstance(e.get("files"), dict) and all(isinstance(t, str) for t in e["files"].values()):
+            shas = e.get("shas")
+            return dict(e["files"]), dict(shas) if isinstance(shas, dict) else None
+    return {}, None
 
 
 def agreed_copy(name: str, sha: str, files: Optional[dict] = None) -> dict:
     """{file key: text} kept at the agreement of `sha`, and only if it is that agreement's text: for a plan.md its digest is
     `sha`; for a case folder each text file's sha is the one the approve record (`files`) holds. {} — none kept, or a copy
     that does not match (the card then names the files only)."""
-    try:
-        with open(path(name, "agreed.json"), encoding="utf-8") as f:
-            data = json.load(f)
-        kept = data.get("files") if data.get("sha") == sha else None
-    except (OSError, ValueError, AttributeError):
-        return {}
-    if not isinstance(kept, dict) or not all(isinstance(t, str) for t in kept.values()):
+    kept, _ = kept_at(name, sha)
+    if not kept:
         return {}
     if files:
         text_shas = _text_shas(kept, source(name))
@@ -279,6 +319,249 @@ def step_fp(step: dict, mode: str = "strict") -> str:
     return plan_format.sha(json.dumps({k: v for k, v in step.items() if k not in skip}, sort_keys=True, ensure_ascii=False))
 
 
+# ── the dependency carry of a flexible playbook across a re-agreement (design.md, D6) ────────────────────────────────────
+
+_FILE_NAME_TOKENS = ("do", "done", "require")
+
+
+def _name_char(c: str) -> bool:
+    return ("a" <= c <= "z") or ("A" <= c <= "Z") or ("0" <= c <= "9") or c in "_.-"
+
+
+def _has_token(text: str, token: str) -> bool:
+    """`token` in `text` as a whole token: bounded by characters that are not a name character, where a trailing run of `.`
+    or `-` not followed by a name character (a sentence's dot, a dash) is punctuation and not part of the name."""
+    if not token:
+        return False
+    i = text.find(token)
+    while i >= 0:
+        ok = i == 0 or not _name_char(text[i - 1])
+        if ok:
+            j = i + len(token)
+            if j < len(text) and _name_char(text[j]):
+                k = j
+                while k < len(text) and text[k] in ".-":
+                    k += 1
+                if k == j or (k < len(text) and _name_char(text[k])):
+                    ok = False
+        if ok:
+            return True
+        i = text.find(token, i + 1)
+    return False
+
+
+def _step_agreed_texts(step: dict, keys) -> List[str]:
+    out = []
+    for key in keys:
+        v = step.get(key)
+        if isinstance(v, str):
+            out.append(v)
+    if "after" in keys:
+        for a in step.get("after") or []:
+            if isinstance(a, str):
+                out.append(a)
+    if "if_not" in keys and isinstance(step.get("if_not"), dict):
+        for k in ("kind", "text", "run"):
+            v = step["if_not"].get(k)
+            if isinstance(v, str):
+                out.append(v)
+    if "variants" in keys and isinstance(step.get("variants"), dict):
+        for v in step["variants"].values():
+            if isinstance(v, dict):
+                for k in ("do", "done"):
+                    x = v.get(k)
+                    if isinstance(x, str):
+                        out.append(x)
+    return out
+
+
+def _value_names_of(step: dict) -> set:
+    """The `${NAME}` names the step's agreed fields use and the value names its `when:` condition reads (`say` and `note`
+    never substitute values)."""
+    from . import plan_source, plan_when
+    out = set()
+    for text in _step_agreed_texts(step, ("who", "after", "within", "not_before", "not_after", "require", "do", "done",
+                                          "if_not", "variants")):
+        out.update(plan_source.PLACEHOLDER.findall(text))
+    when = step.get("when")
+    if isinstance(when, str) and when:
+        terms, _ = plan_when.parse_condition(when)
+        if terms:
+            out.update(name for name, _ in terms)
+    return out
+
+
+def _named_files(step: dict, files: dict) -> set:
+    """{(path, base name, sha)} of the file entries of the playbook named by the step's `do`, `ensure`, `require` or `else`."""
+    text = "\n".join(_step_agreed_texts(step, _FILE_NAME_TOKENS) +
+                     (_step_agreed_texts(step, ("if_not",)) if isinstance(step.get("if_not"), dict) else []))
+    out = set()
+    for key, f in (files or {}).items():
+        if not isinstance(f, dict):
+            continue
+        path = f.get("path") or (key.split(":", 1)[1] if ":" in key else "")
+        base = posixpath.basename(path)
+        if _has_token(text, path) or _has_token(text, base):
+            out.add((path, base, f.get("sha")))
+    return out
+
+
+def _values_same(old_step: dict, new_step: dict, old_defs: dict, new_defs: dict) -> bool:
+    for name in _value_names_of(old_step) | _value_names_of(new_step):
+        if name not in old_defs or name not in new_defs or old_defs[name] != new_defs[name]:
+            return False
+    return True
+
+
+def _files_same(old_step: dict, new_step: dict, old_files: dict, new_files: dict) -> bool:
+    return _named_files(old_step, old_files) == _named_files(new_step, new_files)
+
+
+def _norm_carry_files(files) -> dict:
+    out = {}
+    for k, v in (files or {}).items():
+        if isinstance(v, dict):
+            out[k] = {"path": v.get("path") or "", "sha": v.get("sha")}
+    return out
+
+
+def current_carry_source(name: str) -> Optional[dict]:
+    """{"texts": {key: text}, "files": {key: {"path", "sha"}}} of the playbook's source now, or None for a plan.md-only
+    playbook."""
+    from . import plan_source
+    src = source(name)
+    if not src:
+        return None
+    shas = plan_source.files(src)
+    files = {k: {"path": plan_source.entry_path(src, k), "sha": shas.get(k)} for k in plan_source.keys(src)}
+    return {"texts": plan_source.texts(src), "files": files}
+
+
+def carry_context(texts: dict, files, name: Optional[str], resolved_over: Optional[dict] = None):
+    """One agreement's carry view: the template plan (placeholders in place), the resolved plan (values substituted), the
+    values definitions and the file entries; None when they do not parse (the carry then drops every mark). When the
+    resolved plan is already at hand (`resolved_over`), the texts are not assembled a second time."""
+    from . import plan_source
+    if not isinstance(texts, dict):
+        return None
+    norm = _norm_carry_files(files)
+    if isinstance(texts.get("concept"), str):
+        includes = {k[len(plan_source.INCLUDE):]: t for k, t in texts.items()
+                    if k.startswith(plan_source.INCLUDE) and isinstance(t, str)}
+        spliced = plan_source.splice_kept(texts["concept"], includes)
+        vals, _ = plan_source.parse_values(texts.get("values") or "")
+        if name:
+            vals = dict(vals, PLAN=name)
+        template, errors = plan_format.parse(spliced)
+        if template is None or errors:
+            return None
+        if resolved_over is not None:
+            resolved = resolved_over
+        else:
+            body, _ = plan_source.assemble(texts["concept"], texts.get("values") or "", includes, name or "")
+            resolved, rerrors = plan_format.parse(body) if body else (None, [])
+            if resolved is None or rerrors:
+                return None
+        return {"template": template, "resolved": resolved, "defs": vals, "files": norm}
+    if isinstance(texts.get("plan.md"), str):
+        template, errors = plan_format.parse(texts["plan.md"])
+        if template is None or errors:
+            return None
+        return {"template": template, "resolved": resolved_over or template,
+                "defs": dict({"PLAN": name} if name else {}), "files": norm}
+    return None
+
+
+def _current_carry_context(name: str, plan: dict, carry: Optional[dict] = None):
+    from . import plan_source
+    if carry is not None:
+        return carry_context(carry.get("texts"), carry.get("files"), name, resolved_over=plan)
+    if not source(name):
+        return {"template": plan, "resolved": plan, "defs": dict({"PLAN": name} if name else {}), "files": {}}
+    src = current_carry_source(name)
+    if src is None:
+        return None
+    return carry_context(src["texts"], src["files"], name, resolved_over=plan)
+
+
+def _old_carry_context(name: str, sha: str, recs: List[dict]):
+    texts, shas = kept_at(name, sha)
+    if shas is None:
+        for r in reversed(recs):
+            if r.get("ev") == "approve" and r.get("sha") == sha and isinstance(r.get("files"), dict):
+                shas = r["files"]
+                break
+    return carry_context(texts, shas, name)
+
+
+def carry_dropped(old: dict, cur: dict) -> set:
+    """The steps (in either plan) whose marks are dropped going from the `old` carry context to `cur` (design.md, D6): a
+    changed step (its resolved fingerprint, values read including `when:`, or named files) and every step that `after`-rests
+    on a changed or dropped step, transitively; all steps when the mode switched."""
+    old_res = {str(s["num"]): s for s in old["resolved"]["steps"]}
+    cur_res = {str(s["num"]): s for s in cur["resolved"]["steps"]}
+    old_tpl = {str(s["num"]): s for s in old["template"]["steps"]}
+    cur_tpl = {str(s["num"]): s for s in cur["template"]["steps"]}
+    old_mode = old["resolved"].get("mode") or "strict"
+    cur_mode = cur["resolved"].get("mode") or "strict"
+    changed = {}
+    for n in set(old_res) | set(cur_res):
+        if old_mode != cur_mode or n not in old_res or n not in cur_res:
+            changed[n] = True
+        elif step_fp(old_res[n], old_mode) != step_fp(cur_res[n], cur_mode):
+            changed[n] = True
+        elif n not in old_tpl or n not in cur_tpl:
+            changed[n] = True
+        elif not _values_same(old_tpl[n], cur_tpl[n], old["defs"], cur["defs"]):
+            changed[n] = True
+        elif not _files_same(old_res[n], cur_res[n], old["files"], cur["files"]):
+            changed[n] = True
+        else:
+            changed[n] = False
+    memo = {}
+
+    def dropped(n):
+        if n in memo:
+            return memo[n]
+        if changed.get(n, True):
+            memo[n] = True
+            return True
+        deps = set()
+        for src in (old_res, cur_res):
+            s = src.get(n)
+            if s and isinstance(s.get("after"), list):
+                deps.update(str(a) for a in s["after"])
+        memo[n] = any(a not in old_res or a not in cur_res or dropped(a) for a in deps)
+        return memo[n]
+
+    return {n for n in set(old_res) | set(cur_res) if dropped(n)}
+
+
+def flex_carry(name: str, plan: dict, recs: List[dict], agreed: dict, carry: Optional[dict] = None) -> Optional[dict]:
+    """{(old digest, step): kept} for a flexible playbook: a mark of an earlier agreement is carried to the plan being folded
+    only when its step, every step in its transitive `after` closure, the values it reads (including `when:`) and the files
+    its resolved text names (values substituted) are unchanged between the two versions (design.md, D6). None when the plan
+    is not flexible; {} (every old mark dropped) when the current texts or the plan's template cannot be compared —
+    fail closed."""
+    if plan.get("mode") != "flexible":
+        return None
+    if not name:
+        return {}
+    cur = _current_carry_context(name, plan, carry)
+    if cur is None:
+        return {}
+    cur_steps = {str(s["num"]) for s in cur["resolved"]["steps"]}
+    out = {}
+    shas = sorted({r.get("sha") for r in recs if isinstance(r.get("sha"), str) and r.get("sha") != agreed.get("sha")})
+    for sha in shas:
+        old = _old_carry_context(name, sha, recs)
+        if old is None:
+            continue
+        drops = carry_dropped(old, cur)
+        for n in cur_steps:
+            out[(sha, n)] = n not in drops
+    return out
+
 def agreements(recs: List[dict], parts: dict) -> Tuple[Optional[dict], Optional[dict], List[str]]:
     """(the last record that agreed the concept, the last that agreed the values, the parts not agreed now). A record counts
     for a part by its `scope` (none: both), the last one wins, as the last approve did; the digest of a part is read from the record's files."""
@@ -355,12 +638,14 @@ def step_ready(plan: dict, st: dict, s: dict) -> bool:
     return st["marks"].get(s["num"]) == "wait" and not step_waits(plan, st, s)
 
 
-def fold(plan: dict, recs: List[dict], current_sha: str, parts: Optional[dict] = None) -> dict:
+def fold(plan: dict, recs: List[dict], current_sha: str, parts: Optional[dict] = None, name: Optional[str] = None,
+         carry_source: Optional[dict] = None) -> dict:
     """{"agreed": the last approve or None, "current": it is of the current content, "marks": {num: mark},
     "rounds": {num: failed fix rounds}, "why": {num: last reason/proof}, "status": draft|changed|agreed|running|stopped|done}.
     A record counts under the agreement of its sha; after the plan was edited and agreed again, a record of a step
-    whose text the edit did not touch counts too — by the step's fingerprint (``sfp``). A plan with loops also holds
-    "loops": {condition: {"iter", "phase"}}."""
+    whose text the edit did not touch counts too — by the step's fingerprint (``sfp``), and in a flexible playbook only
+    when the step, its transitive `after` closure, the values it reads and the files it names are unchanged (``flex_carry``).
+    A plan with loops also holds "loops": {condition: {"iter", "phase"}}."""
     steps = {s["num"]: s for s in plan["steps"]}
     mode = plan.get("mode") or "strict"
     fps = {n: step_fp(s, mode) for n, s in steps.items()}
@@ -450,15 +735,17 @@ def fold(plan: dict, recs: List[dict], current_sha: str, parts: Optional[dict] =
     elif parts is not None:
         pending = ["concept", "values"]
     if agreed:
+        carry = flex_carry(name, plan, recs, agreed, carry=carry_source) if plan.get("mode") == "flexible" else None
         for r in recs:
             n, ev = r.get("step"), r.get("ev")
             if n not in steps:
                 continue
-            if r.get("sha") != agreed.get("sha") and r.get("sfp") != fps.get(n):
+            other = r.get("sha") != agreed.get("sha")
+            if other and (r.get("sfp") != fps.get(n) or (carry is not None and not carry.get((r.get("sha"), str(n)), False))):
                 if ev in ("done", "skip") and isinstance(steps[n].get("loop"), str) and \
                         (loops.get(steps[n]["loop"]) or {}).get("phase") == "body":
                     dropped.add(steps[n]["loop"])
-                continue  # edited and re-agreed: only a step of the same text keeps its marks
+                continue  # edited and re-agreed: only a step whose text (and D6 carry) is unchanged keeps its marks
             listed = len(plan_format.performers(steps[n]["who"])) > 1
             if listed and ev in ("done", "fail", "stop", "rolled-back", "wait", "skip") and n in holder and marks[n] in ("run", "rollback") \
                     and r.get("as") != holder[n].get("as"):

@@ -309,6 +309,12 @@ func loopStepsOf(steps []Step, c string) []string {
 // FoldRun turns a run's events into the state of its steps, as plan_store.fold does for the journal. currentSHA is the digest
 // of the content the run is read against.
 func FoldRun(steps []Step, recs []RunEvent, currentSHA string, mode ...string) Fold {
+	return FoldRunWith(steps, recs, currentSHA, nil, mode...)
+}
+
+// FoldRunWith is FoldRun with the steps whose marks of an earlier digest a re-agreement of a flexible playbook dropped
+// (design.md, D6): a record of another digest is not kept for such a step. dropped nil — none (strict, or never re-agreed).
+func FoldRunWith(steps []Step, recs []RunEvent, currentSHA string, keepDropped map[string]bool, mode ...string) Fold {
 	byNum := map[string]Step{}
 	fps := map[string]string{}
 	f := Fold{Marks: map[string]string{}, Rounds: map[string]int{}, Why: map[string]string{}, Started: map[string]float64{},
@@ -452,7 +458,7 @@ func FoldRun(steps []Step, recs []RunEvent, currentSHA string, mode ...string) F
 			if !ok {
 				continue
 			}
-			if r.SHA != agreed.SHA && r.SFP != fps[n] {
+			if r.SHA != agreed.SHA && (r.SFP != fps[n] || keepDropped[n]) {
 				if isIn(ev, "done", "skip") {
 					if cond, ok := s["loop"].(string); ok {
 						if info, has := f.Loops[cond]; has && info.Phase == "body" {
@@ -888,7 +894,12 @@ func foldRecords(evs []RunEvent, agreement string) []RunEvent {
 // digest and agreement the digest the server holds an agreement of ("" when none): it stands in for the local approve
 // records, exactly as the tool's `overlay` does for a shared playbook.
 func derive(r Run, steps []Step, evs []RunEvent, digest, agreement string, mode ...string) RunDetail {
-	f := FoldRun(steps, foldRecords(evs, agreement), digest, mode...)
+	return deriveWith(r, steps, evs, digest, agreement, nil, mode...)
+}
+
+// deriveWith is derive with the steps a re-agreement dropped the marks of (design.md, D6).
+func deriveWith(r Run, steps []Step, evs []RunEvent, digest, agreement string, dropped map[string]bool, mode ...string) RunDetail {
+	f := FoldRunWith(steps, foldRecords(evs, agreement), digest, dropped, mode...)
 	d := RunDetail{RunView: RunView{Run: r, Status: f.Status}, Steps: []StepState{}, Events: evs}
 	for _, s := range steps {
 		n := StepNum(s)

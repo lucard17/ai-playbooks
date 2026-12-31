@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"path"
 	"sort"
 	"strconv"
 	"strings"
@@ -250,35 +251,437 @@ func (p *Plugin) reagreeSpec(run Run, version int, kept, changed []string, oldPl
 	}
 }
 
+// ── the dependency carry of a flexible playbook (design.md, D6) ─────────────────────────────────────────────────────
+
+// d6File is one file entry of a version as the carry rule compares it: its path, base name, bytes hash and executable bit.
+type d6File struct {
+	path, base, sha string
+	exec            bool
+}
+
+// d6TemplatePlan is the plan of a version as its text is written: for a concept the spliced concept with its `${NAME}`
+// placeholders in place (not assembled with any values); for a plan.md the plan itself.
+func d6TemplatePlan(vi *verInfo) *Plan {
+	if vi == nil {
+		return nil
+	}
+	if vi.concept != "" {
+		spliced, _, _ := splice(vi.concept, vi.includeAt, -1)
+		p, _ := ParsePlan(spliced)
+		return p
+	}
+	return vi.plan
+}
+
+// d6Defs is the values map of a version for the carry rule: the defaults of the version's values file overridden by the run's
+// own values, with the built-in PLAN.
+func d6Defs(vi *verInfo, run Run) map[string]string {
+	out := map[string]string{}
+	if vi != nil {
+		for k, v := range vi.firstValues {
+			out[k] = v
+		}
+	}
+	for k, v := range run.Values {
+		out[k] = v
+	}
+	if run.Playbook != "" {
+		out["PLAN"] = run.Playbook
+	}
+	return out
+}
+
+func d6Files(v Version) []d6File {
+	out := make([]d6File, 0, len(v.Files))
+	for _, f := range v.Files {
+		if f.Path == "" {
+			continue
+		}
+		out = append(out, d6File{path: f.Path, base: path.Base(f.Path), sha: f.SHA256, exec: f.Exec})
+	}
+	return out
+}
+
+func d6StepStrings(s Step, keys ...string) []string {
+	var out []string
+	for _, k := range keys {
+		switch x := s[k].(type) {
+		case string:
+			if x != "" {
+				out = append(out, x)
+			}
+		case []any:
+			for _, e := range x {
+				if str, ok := e.(string); ok && str != "" {
+					out = append(out, str)
+				}
+			}
+		case map[string]any:
+			if k == "if_not" {
+				for _, f := range []string{"kind", "text", "run"} {
+					if str := asString(x[f]); str != "" {
+						out = append(out, str)
+					}
+				}
+			} else if k == "variants" {
+				names := make([]string, 0, len(x))
+				for name := range x {
+					names = append(names, name)
+				}
+				sort.Strings(names)
+				for _, name := range names {
+					if v, ok := x[name].(map[string]any); ok {
+						for _, f := range []string{"do", "done"} {
+							if str := asString(v[f]); str != "" {
+								out = append(out, str)
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+	return out
+}
+
+func d6ValueNames(s Step) map[string]bool {
+	out := map[string]bool{}
+	texts := d6StepStrings(s, "who", "after", "within", "not_before", "not_after", "require", "do", "done", "if_not", "variants")
+	for _, text := range texts {
+		for _, ix := range rePlaceholder.FindAllStringSubmatchIndex(text, -1) {
+			if ix[0] > 0 && text[ix[0]-1] == '$' {
+				continue
+			}
+			out[text[ix[2]:ix[3]]] = true
+		}
+	}
+	if when, ok := s["when"].(string); ok && when != "" {
+		if terms, err := parseWhenCondition(when); err == "" {
+			for _, t := range terms {
+				out[t.name] = true
+			}
+		}
+	}
+	return out
+}
+
+func d6NameByte(b byte) bool {
+	return b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || b >= '0' && b <= '9' || b == '_' || b == '.' || b == '-'
+}
+
+// d6HasToken says tok appears in text as a whole token: bounded by characters that are not a name character, where a trailing
+// run of `.` or `-` not followed by a name character (a sentence's dot, a dash) is punctuation and not part of the name.
+func d6HasToken(text, tok string) bool {
+	if tok == "" {
+		return false
+	}
+	for from := 0; from <= len(text); {
+		i := strings.Index(text[from:], tok)
+		if i < 0 {
+			return false
+		}
+		i += from
+		ok := i == 0 || !d6NameByte(text[i-1])
+		if ok {
+			j := i + len(tok)
+			if j < len(text) && d6NameByte(text[j]) {
+				k := j
+				for k < len(text) && (text[k] == '.' || text[k] == '-') {
+					k++
+				}
+				if k == j || (k < len(text) && d6NameByte(text[k])) {
+					ok = false
+				}
+			}
+		}
+		if ok {
+			return true
+		}
+		from = i + 1
+	}
+	return false
+}
+
+// d6NamedFiles is a canonical text of the file entries of the playbook named by the step's `do`, `ensure`, `require` or `else`.
+func d6NamedFiles(s Step, files []d6File) string {
+	parts := d6StepStrings(s, "do", "done", "require")
+	if ifn, ok := s["if_not"].(map[string]any); ok {
+		for _, f := range []string{"kind", "text", "run"} {
+			if t := asString(ifn[f]); t != "" {
+				parts = append(parts, t)
+			}
+		}
+	}
+	text := strings.Join(parts, "\n")
+	var out []string
+	for _, f := range files {
+		if d6HasToken(text, f.path) || d6HasToken(text, f.base) {
+			out = append(out, f.path+"\x00"+f.base+"\x00"+f.sha+"\x00"+strconv.FormatBool(f.exec))
+		}
+	}
+	sort.Strings(out)
+	return strings.Join(out, "\n")
+}
+
+func d6ValuesSame(oldS, newS Step, oldDefs, newDefs map[string]string) bool {
+	names := d6ValueNames(oldS)
+	for n := range d6ValueNames(newS) {
+		names[n] = true
+	}
+	for n := range names {
+		ov, ook := oldDefs[n]
+		nv, nok := newDefs[n]
+		if !ook || !nok || ov != nv {
+			return false
+		}
+	}
+	return true
+}
+
+// d6ResolvedPlan is a version's plan as a run of its values reads it: the concept assembled with the run's values (or, with
+// no values in the request, the version's stored text assembled with its own values), or the plan of a plan-only playbook.
+func d6ResolvedPlan(vi *verInfo, run Run) *Plan {
+	if vi == nil {
+		return nil
+	}
+	if vi.concept != "" && run.Values != nil {
+		text, err := vi.assemble(run.Playbook, run.Values)
+		if err != nil {
+			return nil
+		}
+		p, _ := ParsePlan(text)
+		return p
+	}
+	return vi.plan
+}
+
+// d6Carry is the dependency carry of a flexible playbook between the run's version and a newer one: dropped holds the steps
+// whose marks are not carried, reasons names why (a lang id). ok is false when a template or resolved plan cannot be read.
+func d6Carry(oldVi, newVi *verInfo, run Run) (dropped map[string]bool, reasons map[string]string, ok bool) {
+	oldTpl, newTpl := d6TemplatePlan(oldVi), d6TemplatePlan(newVi)
+	oldRes, newRes := d6ResolvedPlan(oldVi, run), d6ResolvedPlan(newVi, run)
+	if oldTpl == nil || newTpl == nil || oldRes == nil || newRes == nil {
+		return nil, nil, false
+	}
+	oldSteps, newSteps := map[string]Step{}, map[string]Step{}
+	for _, s := range oldRes.Steps {
+		oldSteps[StepNum(s)] = s
+	}
+	for _, s := range newRes.Steps {
+		newSteps[StepNum(s)] = s
+	}
+	oldTpls, newTpls := map[string]Step{}, map[string]Step{}
+	for _, s := range oldTpl.Steps {
+		oldTpls[StepNum(s)] = s
+	}
+	for _, s := range newTpl.Steps {
+		newTpls[StepNum(s)] = s
+	}
+	oldMode, newMode := planMode(oldTpl), planMode(newTpl)
+	oldDefs, newDefs := d6Defs(oldVi, run), d6Defs(newVi, run)
+	oldFiles, newFiles := d6Files(oldVi.v), d6Files(newVi.v)
+	changed := map[string]string{}
+	all := map[string]bool{}
+	for n := range oldSteps {
+		all[n] = true
+	}
+	for n := range newSteps {
+		all[n] = true
+	}
+	for n := range all {
+		os, inOld := oldSteps[n]
+		ns, inNew := newSteps[n]
+		ots, otis := oldTpls[n]
+		nts, ntis := newTpls[n]
+		switch {
+		case !inOld || !inNew:
+			changed[n] = "reagree.why_step"
+		case oldMode != newMode:
+			changed[n] = "reagree.why_step"
+		case Fingerprint(os, oldMode) != Fingerprint(ns, newMode):
+			changed[n] = "reagree.why_step"
+		case !otis || !ntis:
+			changed[n] = "reagree.why_step"
+		case !d6ValuesSame(ots, nts, oldDefs, newDefs):
+			changed[n] = "reagree.why_value"
+		case d6NamedFiles(os, oldFiles) != d6NamedFiles(ns, newFiles):
+			changed[n] = "reagree.why_file"
+		}
+	}
+	memo := map[string]string{}
+	var reason func(n string, stack map[string]bool) string
+	reason = func(n string, stack map[string]bool) string {
+		if r, ok := memo[n]; ok {
+			return r
+		}
+		if r, ok := changed[n]; ok {
+			memo[n] = r
+			return r
+		}
+		if stack[n] {
+			return ""
+		}
+		stack[n] = true
+		res := ""
+		for _, src := range []map[string]Step{oldSteps, newSteps} {
+			s, ok := src[n]
+			if !ok {
+				continue
+			}
+			after, _ := s["after"].([]any)
+			for _, a := range after {
+				d := anyStr(a)
+				if _, o := oldSteps[d]; !o {
+					res = "reagree.why_ancestor"
+					break
+				}
+				if _, ni := newSteps[d]; !ni {
+					res = "reagree.why_ancestor"
+					break
+				}
+				if reason(d, stack) != "" {
+					res = "reagree.why_ancestor"
+					break
+				}
+			}
+			if res != "" {
+				break
+			}
+		}
+		delete(stack, n)
+		memo[n] = res
+		return res
+	}
+	dropped, reasons = map[string]bool{}, map[string]string{}
+	for n := range all {
+		if r := reason(n, map[string]bool{}); r != "" {
+			dropped[n] = true
+			reasons[n] = r
+		}
+	}
+	return dropped, reasons, true
+}
+
+// reagreeDropped is the steps whose marks of an earlier digest a re-agreement of a flexible playbook drops (D6): nil when the
+// run was not re-agreed over a flexible playbook, or when there is nothing to compare.
+func (p *Plugin) reagreeDropped(run Run) map[string]bool {
+	if run.Reagreed == "" || run.Authority != AuthorityPlugin {
+		return nil
+	}
+	key := "d6|" + run.ID + "|" + strconv.Itoa(run.Version) + "|" + run.Reagreed + "|" + valuesHash(run.Values)
+	if got, ok := p.reagreeDropGet(key); ok {
+		return got
+	}
+	viNew, err := p.versionInfoOf(run.Playbook, run.Version)
+	if err != nil || viNew.plan == nil || planMode(viNew.plan) != "flexible" {
+		return nil
+	}
+	evs, err := p.store.RunEvents(run.ID)
+	if err != nil {
+		return nil
+	}
+	oldDigests := map[string]bool{}
+	for _, e := range evs {
+		if e.SHA != "" && e.SHA != run.Reagreed && isIn(e.Ev, markEvs...) {
+			oldDigests[e.SHA] = true
+		}
+	}
+	if len(oldDigests) == 0 {
+		return nil
+	}
+	vs, err := p.store.Versions(run.Playbook)
+	if err != nil {
+		return nil
+	}
+	var oldVi *verInfo
+	for i := len(vs) - 1; i >= 0; i-- {
+		if vs[i].N >= run.Version {
+			continue
+		}
+		vi, verr := p.verInfo(vs[i])
+		if verr != nil {
+			continue
+		}
+		if oldDigests[vi.digest] {
+			oldVi = vi
+			break
+		}
+	}
+	if oldVi == nil {
+		return nil
+	}
+	dropped, _, ok := d6Carry(oldVi, viNew, run)
+	if !ok {
+		dropped = map[string]bool{}
+		if plan, _, perr := p.runPlanOf(run); perr == nil {
+			for _, s := range plan.Steps {
+				dropped[StepNum(s)] = true
+			}
+		}
+	}
+	if dropped == nil {
+		dropped = map[string]bool{}
+	}
+	p.reagreeDropPut(key, dropped)
+	return dropped
+}
+
+// maxReagreeDrops bounds the per-run cache of dropped steps (a small cap; the oldest arbitrary entry is evicted).
+const maxReagreeDrops = 512
+
+func (p *Plugin) reagreeDropGet(key string) (map[string]bool, bool) {
+	p.reagreeDropsMu.Lock()
+	defer p.reagreeDropsMu.Unlock()
+	v, ok := p.reagreeDrops[key]
+	return v, ok
+}
+
+func (p *Plugin) reagreeDropPut(key string, v map[string]bool) {
+	p.reagreeDropsMu.Lock()
+	defer p.reagreeDropsMu.Unlock()
+	if p.reagreeDrops == nil {
+		p.reagreeDrops = map[string]map[string]bool{}
+	}
+	if _, ok := p.reagreeDrops[key]; !ok && len(p.reagreeDrops) >= maxReagreeDrops {
+		for k := range p.reagreeDrops {
+			delete(p.reagreeDrops, k)
+			break
+		}
+	}
+	p.reagreeDrops[key] = v
+}
+
 // ── fit: do the steps done and in hand have a step in the new plan? ─────────────────────────────────────────────
 
 // reagreeFit compares the plan of the run's version with the plan of the newer version made with the same values: every step
 // touched by the run's journal (a mark of it) and the step in hand must have a step with the same id in the new plan. Those with
 // the same fingerprint are kept (their marks stay); those whose fingerprint changed are changed (they return to wait and are done
-// again). Nothing touched may be gone. Untouched steps may change, come or go. plan is the new plan (nil when the version does not
-// fit); why says why not ("" when it fits).
-func (p *Plugin) reagreeFit(run Run, version int) (kept, changed []string, plan *Plan, why string, err error) {
+// again); in a flexible playbook the dependency carry of D6 decides (a changed value, a changed file named by the step or a
+// dropped step in its transitive `after` closure drops it too). Nothing touched may be gone. Untouched steps may change, come or go.
+// plan is the new plan (nil when the version does not fit); why says why not ("" when it fits); reasons names why a changed step
+// is changed (a lang id).
+func (p *Plugin) reagreeFit(run Run, version int) (kept, changed []string, plan *Plan, why string, reasons map[string]string, err error) {
 	oldPlan, oldDigest, err := p.runPlanOf(run)
 	if err != nil {
-		return nil, nil, nil, "", err
+		return nil, nil, nil, "", nil, err
 	}
 	vi, err := p.versionInfoOf(run.Playbook, version)
 	if err != nil {
-		return nil, nil, nil, "", err
+		return nil, nil, nil, "", nil, err
 	}
 	newPlan, _, bad := vi.valuesPlan(run.Playbook, run.Trigger, run.Values)
 	if bad != "" {
-		return nil, nil, nil, bad, nil
+		return nil, nil, nil, bad, nil, nil
 	}
 	if newPlan == nil {
-		return nil, nil, nil, "the playbook of version " + strconv.Itoa(version) + " cannot be read", nil
+		return nil, nil, nil, "the playbook of version " + strconv.Itoa(version) + " cannot be read", nil, nil
 	}
 	if bad := planProblems(newPlan); bad != "" {
-		return nil, nil, nil, bad, nil
+		return nil, nil, nil, bad, nil, nil
 	}
 	evs, err := p.store.RunEvents(run.ID)
 	if err != nil {
-		return nil, nil, nil, "", err
+		return nil, nil, nil, "", nil, err
 	}
 	touched := map[string]bool{}
 	for _, e := range evs {
@@ -289,6 +692,22 @@ func (p *Plugin) reagreeFit(run Run, version int) (kept, changed []string, plan 
 	d := derive(run, oldPlan.Steps, evs, oldDigest, oldDigest, planMode(oldPlan))
 	if d.Current != "" {
 		touched[d.Current] = true
+	}
+	var dropped map[string]bool
+	flexible := planMode(newPlan) == "flexible"
+	if flexible {
+		viOld, verr := p.versionInfoOf(run.Playbook, run.Version)
+		if verr != nil {
+			return nil, nil, nil, "", nil, verr
+		}
+		var ok bool
+		dropped, reasons, ok = d6Carry(viOld, vi, run)
+		if !ok {
+			dropped, reasons = map[string]bool{}, map[string]string{}
+			for _, s := range oldPlan.Steps {
+				dropped[StepNum(s)] = true
+			}
+		}
 	}
 	byNum := map[string]Step{}
 	for _, s := range newPlan.Steps {
@@ -303,6 +722,14 @@ func (p *Plugin) reagreeFit(run Run, version int) (kept, changed []string, plan 
 		if !ok {
 			continue
 		}
+		if flexible {
+			if !dropped[num] {
+				kept = append(kept, num)
+			} else {
+				changed = append(changed, num)
+			}
+			continue
+		}
 		if Fingerprint(ns, planMode(newPlan)) == Fingerprint(s, planMode(oldPlan)) {
 			kept = append(kept, num)
 		} else {
@@ -310,9 +737,9 @@ func (p *Plugin) reagreeFit(run Run, version int) (kept, changed []string, plan 
 		}
 	}
 	if len(kept)+len(changed) != len(touched) {
-		return nil, nil, nil, "a step marked in the run is not among the steps of its version", nil
+		return nil, nil, nil, "a step marked in the run is not among the steps of its version", nil, nil
 	}
-	return kept, changed, newPlan, "", nil
+	return kept, changed, newPlan, "", reasons, nil
 }
 
 // ── the post in the thread: what changed in the steps done or in hand ───────────────────────────────────────────
@@ -368,7 +795,7 @@ func reagreeValue(v any) string {
 // reagreeDiffPost is the post the plugin's bot makes in the run's thread before the re-agreement card: the steps done or in hand
 // whose content changed in the newer version, each with its say and the lines of its changed fields. It is bounded; the tail
 // names the page of the version.
-func (p *Plugin) reagreeDiffPost(run Run, version int, oldPlan, newPlan *Plan, changed []string) string {
+func (p *Plugin) reagreeDiffPost(run Run, version int, oldPlan, newPlan *Plan, changed []string, reasons map[string]string) string {
 	lang := p.lang()
 	var b strings.Builder
 	b.WriteString(trIn(lang, "reagree.diff_head", run.ID, run.Playbook, version))
@@ -379,15 +806,18 @@ func (p *Plugin) reagreeDiffPost(run Run, version int, oldPlan, newPlan *Plan, c
 			head += " — " + say
 		}
 		b.WriteString("\n\n**" + head + "**")
+		wrote := false
 		oldKind, newKind := asString(os["kind"]), asString(ns["kind"])
 		if oldKind != newKind {
 			b.WriteString("\nkind: " + oldKind + " → " + newKind)
+			wrote = true
 		}
 		for _, f := range reagreeFields {
 			ov, nv := reagreeValue(os[f.key]), reagreeValue(ns[f.key])
 			if ov == nv {
 				continue
 			}
+			wrote = true
 			b.WriteString("\n" + f.name + ":")
 			if dl, ok := lineDiff(ov, nv); ok && (strings.Contains(ov, "\n") || strings.Contains(nv, "\n")) {
 				for _, l := range dl {
@@ -396,6 +826,11 @@ func (p *Plugin) reagreeDiffPost(run Run, version int, oldPlan, newPlan *Plan, c
 				continue
 			}
 			b.WriteString("\n- " + ov + "\n+ " + nv)
+		}
+		if !wrote {
+			if r := reasons[id]; r != "" {
+				b.WriteString(trIn(lang, "reagree.diff_same", trIn(lang, r)))
+			}
 		}
 	}
 	msg := b.String()
@@ -489,7 +924,7 @@ func (p *Plugin) offerReagree(run Run) (string, int) {
 			return "", 0
 		}
 	}
-	kept, changed, plan, why, err := p.reagreeFit(run, latest)
+	kept, changed, plan, why, reasons, err := p.reagreeFit(run, latest)
 	if err != nil {
 		p.logf("run %s: no re-agreement card: %v", run.ID, err)
 		return "", 0
@@ -513,6 +948,24 @@ func (p *Plugin) offerReagree(run Run) (string, int) {
 	if err != nil {
 		p.logf("run %s: no re-agreement card: %v", run.ID, err)
 		return "", 0
+	}
+	if run.Trigger == "autorun" && run.GoCard == "" { // a run that began without a go card stands on a right of the new digest (D6)
+		viNew, verr := p.verInfo(vNew)
+		if verr != nil || !viNew.hasBlock {
+			p.logf("run %s: no re-agreement card: version %d has no readable autorun right for the run", run.ID, latest)
+			return "", 0
+		}
+		stNew, serr := p.store.Standings(run.Playbook)
+		gsNew, gerr := p.grantsOf(run.RequestedBy)
+		if serr != nil || gerr != nil {
+			p.logf("run %s: no re-agreement card: the rights were not read: %v %v", run.ID, serr, gerr)
+			return "", 0
+		}
+		if standingCurrent(stNew, viNew.conceptDigest, now) == nil &&
+			grantCurrent(gsNew, run.RequestedBy, run.Playbook, viNew.conceptDigest, now) == nil {
+			p.logf("run %s: no re-agreement card: role %s has no current right for version %d of %s", run.ID, run.RequestedBy, latest, run.Playbook)
+			return "", 0
+		}
 	}
 	owner, err := p.store.Owner(run.Playbook)
 	if err != nil {
@@ -544,7 +997,7 @@ func (p *Plugin) offerReagree(run Run) (string, int) {
 	life := int(plan.AgreeLife() / time.Second)
 	line := reagreeLine(run.ID, run.Playbook, latest, digest)
 	if len(changed) > 0 {
-		p.say(run, p.reagreeDiffPost(run, latest, oldPlan, plan, changed), p.playbookLink(run.Playbook))
+		p.say(run, p.reagreeDiffPost(run, latest, oldPlan, plan, changed, reasons), p.playbookLink(run.Playbook))
 	}
 	card, err := p.orderer().Order(CardOrder{Channel: run.Channel, Root: run.Thread, TeamID: team, ID: newConfirmID(),
 		Spec: p.reagreeSpec(run, latest, kept, changed, oldPlan, plan, line), To: to, Mention: to, TTL: life, Agreement: true})
@@ -673,7 +1126,7 @@ func (p *Plugin) reagreeAct(row Reagree, run Run, card, record, login, answer st
 		p.sayOn(card, p.tr("reagree.declined", run.ID, run.Version, row.Version, login, row.Version))
 		return true
 	}
-	kept, changed, _, fitWhy, err := p.reagreeFit(run, row.Version)
+	kept, changed, _, fitWhy, _, err := p.reagreeFit(run, row.Version)
 	if err != nil || fitWhy != "" {
 		finish()
 		p.logf("run %s: the re-agreement to version %d does not fit: %v %s", run.ID, row.Version, err, fitWhy)
@@ -695,6 +1148,16 @@ func (p *Plugin) reagreeAct(row Reagree, run Run, card, record, login, answer st
 	if envErr != nil {
 		p.logf("run %s: its clocks are not looked at after this re-agreement: %v", run.ID, envErr)
 	}
+	var viNew *verInfo
+	if run.Trigger == "autorun" && run.GoCard == "" {
+		if v, verr := p.store.Version(run.Playbook, row.Version); verr == nil {
+			viNew, _ = p.verInfo(v)
+		}
+	}
+	var (
+		noRight    bool
+		rightLabel string
+	)
 	var got Run
 	var readied []string
 	var stood *Notice
@@ -702,9 +1165,38 @@ func (p *Plugin) reagreeAct(row Reagree, run Run, card, record, login, answer st
 		if tc.Run.Version != run.Version || tc.Run.Version >= row.Version || !isIn(tc.Run.Phase, PhaseRunning, PhaseStood) || tc.Run.Reagreed == row.Digest {
 			return Transition{}, MarkDup{}
 		}
+		// a run that began without a go card stands on a right of the new digest (D6): the standing agreement first, else a grant
+		var rightStanding *Standing
+		var rightGrant *Grant
+		if tc.Run.Trigger == "autorun" && tc.Run.GoCard == "" {
+			if viNew == nil || !viNew.hasBlock {
+				noRight = true
+				return Transition{}, MarkDup{}
+			}
+			if s := standingCurrent(tc.Standings, viNew.conceptDigest, now); s != nil {
+				rightStanding = s
+			} else if g := grantCurrent(tc.Grants, tc.Run.RequestedBy, tc.Run.Playbook, viNew.conceptDigest, now); g != nil {
+				rightGrant = g
+			} else {
+				noRight = true
+				return Transition{}, MarkDup{}
+			}
+		}
 		next := tc.Run
 		next.Version, next.Digest, next.Reagreed = row.Version, row.Digest, row.Digest
-		ev := stamp(p.now(), "reagreed", login, strconv.Itoa(row.Version), whyText, record, "")
+		if rightStanding != nil {
+			next.StandingID, next.GrantID = rightStanding.ID, 0
+			rightLabel = fmt.Sprintf("standing #%d", rightStanding.ID)
+		} else if rightGrant != nil {
+			next.StandingID, next.GrantID = 0, rightGrant.ID
+			rightLabel = fmt.Sprintf("grant #%d", rightGrant.ID)
+		}
+		why := whyText
+		if rightLabel != "" {
+			why += "; right: " + rightLabel
+		}
+		ev := stamp(p.now(), "reagreed", login, strconv.Itoa(row.Version), why, record, "")
+		ev.What = rightLabel
 		ev.SHA, ev.Via = row.Digest, via
 		tr := Transition{Events: []RunEvent{ev}}
 		if env != nil {
@@ -720,6 +1212,9 @@ func (p *Plugin) reagreeAct(row Reagree, run Run, card, record, login, answer st
 	var dup MarkDup
 	if errors.As(err, &dup) {
 		finish()
+		if noRight {
+			p.sayOn(card, p.tr("reagree.no_right", run.ID, run.Version, row.Version))
+		}
 		return true
 	}
 	if err != nil {

@@ -270,7 +270,7 @@ func (rr *runReader) detail(run Run, evs []RunEvent) RunDetail {
 			rr.failed = true
 		}
 	}
-	d := derive(run, steps, evs, rp.digest, agreed, rp.mode)
+	d := deriveWith(run, steps, evs, rp.digest, agreed, rr.p.reagreeDropped(run), rp.mode)
 	d.Values = maskSecrets(run.Values) // the page of a run is read by every account: the value of a secret is not shown
 	hide := secretHider(run.Values)
 	d.CurrentWhat = hide(d.CurrentWhat)

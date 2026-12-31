@@ -205,8 +205,8 @@
  },
  {
   "file": "src/aipb/plan_values.py",
-  "old": "    if st.get(\"current\"):\n        old, marks = plan, st[\"marks\"]\n    else:\n        old = agreed_plan(name, st)\n        if old is None:\n            return []\n        marks = plan_store.fold(old, recs, (st.get(\"agreed\") or {}).get(\"sha\"))[\"marks\"]",
-  "new": "    old, marks = plan, st[\"marks\"]",
+  "old": "    old_ctx = None\n    if st.get(\"current\"):",
+  "new": "    old_ctx = None\n    if True:",
   "why": "a started step is judged by the marks of the pending plan"
  },
  {
@@ -217,8 +217,8 @@
  },
  {
   "file": "src/aipb/plan_values.py",
-  "old": "and fps.get(s[\"num\"]) != plan_store.step_fp(s, omode)]\n\n\ndef changed_steps",
-  "new": "]\n\n\ndef changed_steps",
+  "old": "        return [n for n in started_nums if fps.get(n) != olds.get(n)]",
+  "new": "        return [n for n in started_nums]",
   "why": "any started step blocks, not only a changed one"
  },
  {
@@ -550,5 +550,35 @@
   "old": "P.config.owner_hint()",
   "new": "\"set playbook.owner\"",
   "why": "the values refusal loses the hint"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "        marks = plan_store.fold(old, recs, a.get(\"sha\"), name=name, carry_source=carry)[\"marks\"]",
+  "new": "        marks = plan_store.fold(old, recs, a.get(\"sha\"), name=name, carry_source=None)[\"marks\"]",
+  "why": "the agreed plan folded passes the live source as the current carry side"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "    drops = plan_store.carry_dropped(old_ctx, new_ctx)",
+  "new": "    drops = set()",
+  "why": "the started guard ignores the carry drops, so a started step loses its mark silently"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "    drops = plan_store.carry_dropped(old_ctx, new_ctx)\n    return [n for n in started_nums if n in drops]",
+  "new": "    drops = plan_store.carry_dropped(old_ctx, new_ctx)\n    return list(started_nums)",
+  "why": "any running step blocks a value change, even when only a dependent changes"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "        if isinstance(new_texts.get(\"values\"), str) and \"values\" in new_files:\n            text = plan_source.text_of(plan_source.git_bytes(new_texts[\"values\"].encode(\"utf-8\"))) or \"\"\n            new_files[\"values\"] = dict(new_files[\"values\"], sha=plan_format.sha(text))",
+  "new": "        if False and isinstance(new_texts.get(\"values\"), str) and \"values\" in new_files:\n            text = plan_source.text_of(plan_source.git_bytes(new_texts[\"values\"].encode(\"utf-8\"))) or \"\"\n            new_files[\"values\"] = dict(new_files[\"values\"], sha=plan_format.sha(text))",
+  "why": "the set-value guard compares the old values file sha when the new values file is named by a started step"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "        if stale:\n            return P._fail(refuse_started(name, stale, \", \".join(sorted(assigned)), plural=len(assigned) > 1))",
+  "new": "        if stale:\n            return P._fail(refuse_started(name, stale, \", \".join(sorted(assigned)), plural=False))",
+  "why": "the set-value refusal keeps a singular mark wording for several values"
  }
 ]

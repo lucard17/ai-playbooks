@@ -162,6 +162,8 @@ type GrantItem struct {
 	// N is the number of the version the digest was read from; 0 for a grant given before it was kept (and for the SQL store, which keeps no
 	// column for it until a migration adds one).
 	N int `json:"n,omitempty"`
+	// flexible: the playbook's version is of a flexible agreement mode (read when the snapshot is taken; not kept)
+	flexible bool
 }
 
 // GrantCard is a card the plugin ordered for a grant: a consent card (`on`) or a withdrawal card (`off`), in a thread. The
@@ -957,6 +959,7 @@ func (m *MemoryStore) Transit(id, lock string, at int64, decide func(TransitCtx)
 			n.Phase, n.Version, n.Digest, n.Lock, n.GoCard, n.GoBy, n.GoAt, n.QueuedAt, n.Thread, n.Channel, n.Authority
 		run.StoodAt, run.StoodTotal, run.StandCard = n.StoodAt, n.StoodTotal, n.StandCard
 		run.Reagreed = n.Reagreed
+		run.StandingID, run.GrantID = n.StandingID, n.GrantID
 	}
 	if err == nil {
 		m.applyClocks(id, tr)
@@ -1409,6 +1412,7 @@ func (m *MemoryStore) FireClock(id, now int64, decide func(ClockCtx) (ClockFirin
 			n.Phase, n.Version, n.Digest, n.Lock, n.GoCard, n.GoBy, n.GoAt, n.QueuedAt, n.Thread, n.Channel, n.Authority
 		run.StoodAt, run.StoodTotal, run.StandCard = n.StoodAt, n.StoodTotal, n.StandCard
 		run.Reagreed = n.Reagreed
+		run.StandingID, run.GrantID = n.StandingID, n.GrantID
 	}
 	m.applyClocks(row.Run, f.Transition)
 	for i := range m.clocks { // the row itself: it fired, and what it must say waits with it

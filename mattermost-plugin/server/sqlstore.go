@@ -917,14 +917,15 @@ func transitIn(tx *sql.Tx, id, lock string, at int64, decide func(TransitCtx) (T
 	if derr == nil && tr.Next != nil {
 		n := tr.Next
 		if _, err := tx.Exec("UPDATE aipb_run SET state = $2, version = $3, digest = $4, lock_name = $5, go_card = $6, go_by = $7, go_at = $8, queued_at = $9, thread = $10, channel = $11, authority = $12, "+
-			"stood_at = $13, stood_total = $14, stand_card = $15, reagreed = $16 WHERE id = $1",
-			id, n.Phase, n.Version, n.Digest, n.Lock, n.GoCard, n.GoBy, n.GoAt, n.QueuedAt, n.Thread, n.Channel, n.Authority, n.StoodAt, n.StoodTotal, n.StandCard, n.Reagreed); err != nil {
+			"stood_at = $13, stood_total = $14, stand_card = $15, reagreed = $16, standing_id = $17, grant_id = $18 WHERE id = $1",
+			id, n.Phase, n.Version, n.Digest, n.Lock, n.GoCard, n.GoBy, n.GoAt, n.QueuedAt, n.Thread, n.Channel, n.Authority, n.StoodAt, n.StoodTotal, n.StandCard, n.Reagreed, n.StandingID, n.GrantID); err != nil {
 			return Run{}, nil, nil, err
 		}
 		out.Phase, out.Version, out.Digest, out.Lock, out.GoCard, out.GoBy, out.GoAt, out.QueuedAt, out.Thread, out.Channel, out.Authority =
 			n.Phase, n.Version, n.Digest, n.Lock, n.GoCard, n.GoBy, n.GoAt, n.QueuedAt, n.Thread, n.Channel, n.Authority
 		out.StoodAt, out.StoodTotal, out.StandCard = n.StoodAt, n.StoodTotal, n.StandCard
 		out.Reagreed = n.Reagreed
+		out.StandingID, out.GrantID = n.StandingID, n.GrantID
 	}
 	if derr == nil {
 		if err := applyClocks(tx, id, tr); err != nil {

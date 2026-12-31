@@ -877,7 +877,7 @@
  },
  {
   "file": "mattermost-plugin/server/runs.go",
-  "old": "if r.SHA != agreed.SHA && r.SFP != fps[n] {",
+  "old": "if r.SHA != agreed.SHA && (r.SFP != fps[n] || keepDropped[n]) {",
   "new": "if false {",
   "why": "a mark of an edited step counts"
  },
@@ -2674,8 +2674,8 @@
  },
  {
   "file": "mattermost-plugin/server/clockrules.go",
-  "old": "if end := e.holdStand(run, ctx.Events, FoldRun(e.steps, foldRecords(ctx.Events, e.digest), e.digest, planMode(e.plan))); end > 0 {",
-  "new": "if end := e.holdStand(run, ctx.Events, FoldRun(e.steps, foldRecords(ctx.Events, e.digest), e.digest, planMode(e.plan))); end > 0 && false {",
+  "old": "if end := e.holdStand(run, ctx.Events, FoldRunWith(e.steps, foldRecords(ctx.Events, e.digest), e.digest, e.dropped, planMode(e.plan))); end > 0 {",
+  "new": "if end := e.holdStand(run, ctx.Events, FoldRunWith(e.steps, foldRecords(ctx.Events, e.digest), e.digest, e.dropped, planMode(e.plan))); end > 0 && false {",
   "why": "a closed window stands the run at night"
  },
  {
@@ -5804,13 +5804,13 @@
  {
   "file": "mattermost-plugin/server/reagree.go",
   "old": "\t\tif Fingerprint(ns, planMode(newPlan)) == Fingerprint(s, planMode(oldPlan)) {\n\t\t\tkept = append(kept, num)\n\t\t} else {\n\t\t\tchanged = append(changed, num)\n\t\t}",
-  "new": "\t\tif Fingerprint(ns, planMode(newPlan)) == Fingerprint(s, planMode(oldPlan)) {\n\t\t\tkept = append(kept, num)\n\t\t} else {\n\t\t\treturn nil, nil, nil, \"step \" + num + \" done or in hand changed\", nil\n\t\t}",
+  "new": "\t\tif Fingerprint(ns, planMode(newPlan)) == Fingerprint(s, planMode(oldPlan)) {\n\t\t\tkept = append(kept, num)\n\t\t} else {\n\t\t\treturn nil, nil, nil, \"step \" + num + \" done or in hand changed\", nil, nil\n\t\t}",
   "why": "a changed touched step still blocks the re-agreement"
  },
  {
   "file": "mattermost-plugin/server/reagree.go",
-  "old": "\tif len(kept)+len(changed) != len(touched) {\n\t\treturn nil, nil, nil, \"a step marked in the run is not among the steps of its version\", nil\n\t}",
-  "new": "\tif false && len(kept)+len(changed) != len(touched) {\n\t\treturn nil, nil, nil, \"a step marked in the run is not among the steps of its version\", nil\n\t}",
+  "old": "\tif len(kept)+len(changed) != len(touched) {\n\t\treturn nil, nil, nil, \"a step marked in the run is not among the steps of its version\", nil, nil\n\t}",
+  "new": "\tif false && len(kept)+len(changed) != len(touched) {\n\t\treturn nil, nil, nil, \"a step marked in the run is not among the steps of its version\", nil, nil\n\t}",
   "why": "a touched step gone from the new version is accepted"
  },
  {
@@ -5821,8 +5821,8 @@
  },
  {
   "file": "mattermost-plugin/server/reagree.go",
-  "old": "\tif len(changed) > 0 {\n\t\tp.say(run, p.reagreeDiffPost(run, latest, oldPlan, plan, changed), p.playbookLink(run.Playbook))\n\t}",
-  "new": "\tif false && len(changed) > 0 {\n\t\tp.say(run, p.reagreeDiffPost(run, latest, oldPlan, plan, changed), p.playbookLink(run.Playbook))\n\t}",
+  "old": "\tif len(changed) > 0 {\n\t\tp.say(run, p.reagreeDiffPost(run, latest, oldPlan, plan, changed, reasons), p.playbookLink(run.Playbook))\n\t}",
+  "new": "\tif false && len(changed) > 0 {\n\t\tp.say(run, p.reagreeDiffPost(run, latest, oldPlan, plan, changed, reasons), p.playbookLink(run.Playbook))\n\t}",
   "why": "the thread is not told which steps changed"
  },
  {
@@ -5833,8 +5833,8 @@
  },
  {
   "file": "mattermost-plugin/server/reagree.go",
-  "old": "\t\tif oldKind != newKind {\n\t\t\tb.WriteString(\"\\nkind: \" + oldKind + \" → \" + newKind)\n\t\t}",
-  "new": "\t\tif false && oldKind != newKind {\n\t\t\tb.WriteString(\"\\nkind: \" + oldKind + \" → \" + newKind)\n\t\t}",
+  "old": "\t\tif oldKind != newKind {\n\t\t\tb.WriteString(\"\\nkind: \" + oldKind + \" → \" + newKind)\n\t\t\twrote = true\n\t\t}",
+  "new": "\t\tif false && oldKind != newKind {\n\t\t\tb.WriteString(\"\\nkind: \" + oldKind + \" → \" + newKind)\n\t\t\twrote = true\n\t\t}",
   "why": "the thread post does not say a step changed its kind"
  },
  {
@@ -8280,5 +8280,167 @@
   "old": "if expired {",
   "new": "if expired && false {",
   "why": "a stand card press read after its life is carried out instead of refused"
+ },
+ {
+  "file": "mattermost-plugin/server/reagree.go",
+  "old": "\t\tcase Fingerprint(os, oldMode) != Fingerprint(ns, newMode):\n\t\t\tchanged[n] = \"reagree.why_step\"",
+  "new": "\t\tcase false:\n\t\t\tchanged[n] = \"reagree.why_step\"",
+  "why": "a step whose template text changed keeps its mark in a flexible re-agreement"
+ },
+ {
+  "file": "mattermost-plugin/server/reagree.go",
+  "old": "\t\tcase !d6ValuesSame(ots, nts, oldDefs, newDefs):\n\t\t\tchanged[n] = \"reagree.why_value\"",
+  "new": "\t\tcase !d6ValuesSame(ots, nts, oldDefs, newDefs) && false:\n\t\t\tchanged[n] = \"reagree.why_value\"",
+  "why": "a changed value a step reads does not drop its mark"
+ },
+ {
+  "file": "mattermost-plugin/server/reagree.go",
+  "old": "\t\tcase d6NamedFiles(os, oldFiles) != d6NamedFiles(ns, newFiles):\n\t\t\tchanged[n] = \"reagree.why_file\"",
+  "new": "\t\tcase d6NamedFiles(os, oldFiles) != d6NamedFiles(ns, newFiles) && false:\n\t\t\tchanged[n] = \"reagree.why_file\"",
+  "why": "a changed file a step names does not drop its mark"
+ },
+ {
+  "file": "mattermost-plugin/server/reagree.go",
+  "old": "\t\t\t\tif reason(d, stack) != \"\" {\n\t\t\t\t\tres = \"reagree.why_ancestor\"\n\t\t\t\t\tbreak\n\t\t\t\t}",
+  "new": "\t\t\t\tif false {\n\t\t\t\t\tres = \"reagree.why_ancestor\"\n\t\t\t\t\tbreak\n\t\t\t\t}",
+  "why": "a step that rests on a dropped step keeps its mark"
+ },
+ {
+  "file": "mattermost-plugin/server/reagree.go",
+  "old": "\tif run.Trigger == \"autorun\" && run.GoCard == \"\" { // a run that began without a go card stands on a right of the new digest (D6)",
+  "new": "\tif false && run.Trigger == \"autorun\" && run.GoCard == \"\" { // a run that began without a go card stands on a right of the new digest (D6)",
+  "why": "a re-agreement card is offered without a current right of the new digest"
+ },
+ {
+  "file": "mattermost-plugin/server/reagree.go",
+  "old": "\t\tif tc.Run.Trigger == \"autorun\" && tc.Run.GoCard == \"\" {\n\t\t\tif viNew == nil || !viNew.hasBlock {",
+  "new": "\t\tif false && tc.Run.Trigger == \"autorun\" && tc.Run.GoCard == \"\" {\n\t\t\tif viNew == nil || !viNew.hasBlock {",
+  "why": "the press moves a run without a current right of the new digest"
+ },
+ {
+  "file": "mattermost-plugin/server/reagree.go",
+  "old": "\t\t\t} else if g := grantCurrent(tc.Grants, tc.Run.RequestedBy, tc.Run.Playbook, viNew.conceptDigest, now); g != nil {",
+  "new": "\t\t\t} else if g := grantCurrent(tc.Grants, tc.Run.RequestedBy, tc.Run.Playbook, viNew.conceptDigest, now); false && g != nil {",
+  "why": "a grant of the new digest does not count as the run's right at the press"
+ },
+ {
+  "file": "mattermost-plugin/server/reagree.go",
+  "old": "\t\tif rightStanding != nil {\n\t\t\tnext.StandingID, next.GrantID = rightStanding.ID, 0",
+  "new": "\t\tif rightStanding != nil {\n\t\t\tnext.StandingID, next.GrantID = 0, 0",
+  "why": "a re-agreement under a standing agreement does not re-bind standing_id"
+ },
+ {
+  "file": "mattermost-plugin/server/reagree.go",
+  "old": "\t\t} else if rightGrant != nil {\n\t\t\tnext.StandingID, next.GrantID = 0, rightGrant.ID",
+  "new": "\t\t} else if rightGrant != nil {\n\t\t\tnext.StandingID, next.GrantID = 0, 0",
+  "why": "a re-agreement under a grant does not re-bind grant_id"
+ },
+ {
+  "file": "mattermost-plugin/server/reagree.go",
+  "old": "\t\tev.What = rightLabel",
+  "new": "\t\tev.What = \"\"",
+  "why": "the reagreed record does not name the right"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\t\t\tif !ok && noRightOfNewDigest(vi, latestVi, run, st, gs, int64(now)) { // the actor reads what right to give (D6)\n\t\t\t\twhy = withRightToGive(why, p.tr(\"right.to_give\", run.Playbook, run.RequestedBy, run.Playbook, run.RequestedBy))\n\t\t\t}",
+  "new": "\t\t\tif false && !ok && noRightOfNewDigest(vi, latestVi, run, st, gs, int64(now)) { // the actor reads what right to give (D6)\n\t\t\t\twhy = withRightToGive(why, p.tr(\"right.to_give\", run.Playbook, run.RequestedBy, run.Playbook, run.RequestedBy))\n\t\t\t}",
+  "why": "the agreement-ended refusal does not name the right to give"
+ },
+ {
+  "file": "mattermost-plugin/server/reagree.go",
+  "old": "\t\tif oldDigests[vi.digest] {\n\t\t\toldVi = vi\n\t\t\tbreak\n\t\t}",
+  "new": "\t\tif false {\n\t\t\toldVi = vi\n\t\t\tbreak\n\t\t}",
+  "why": "the fold cannot find the old version, so the marks a re-agreement dropped survive"
+ },
+ {
+  "file": "mattermost-plugin/server/reagree.go",
+  "old": "\t\tif !wrote {\n\t\t\tif r := reasons[id]; r != \"\" {\n\t\t\t\tb.WriteString(trIn(lang, \"reagree.diff_same\", trIn(lang, r)))\n\t\t\t}\n\t\t}",
+  "new": "\t\tif !wrote && false {\n\t\t\tif r := reasons[id]; r != \"\" {\n\t\t\t\tb.WriteString(trIn(lang, \"reagree.diff_same\", trIn(lang, r)))\n\t\t\t}\n\t\t}",
+  "why": "the diff post does not say why a step of unchanged text is proved again"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "\t\tif it.flexible {\n\t\t\treturn true\n\t\t}",
+  "new": "\t\tif false && it.flexible {\n\t\t\treturn true\n\t\t}",
+  "why": "the grant card treats a flexible playbook as strict"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "\t\tif it.flexible {\n\t\t\tline += trIn(lang, \"grant.flexible_mark\")\n\t\t}",
+  "new": "\t\tif false {\n\t\t\tline += trIn(lang, \"grant.flexible_mark\")\n\t\t}",
+  "why": "a flexible playbook in the grant card's set carries no mark"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "\tif anyFlexible(items) {\n\t\ttext += trIn(lang, \"grant.gives_flexible\")\n\t}",
+  "new": "\tif false {\n\t\ttext += trIn(lang, \"grant.gives_flexible\")\n\t}",
+  "why": "the grant ask card does not name the flexible allowance"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "\tif anyFlexible(items) {\n\t\tsteps = append(steps, trIn(lang, \"grant.step_flexible1\"), trIn(lang, \"grant.step_flexible2\"))\n\t}",
+  "new": "\tif false {\n\t\tsteps = append(steps, trIn(lang, \"grant.step_flexible1\"), trIn(lang, \"grant.step_flexible2\"))\n\t}",
+  "why": "the grant confirm card does not name the flexible allowance"
+ },
+ {
+  "file": "mattermost-plugin/server/reagree.go",
+  "old": "\tif when, ok := s[\"when\"].(string); ok && when != \"\" {\n\t\tif terms, err := parseWhenCondition(when); err == \"\" {",
+  "new": "\tif when, ok := s[\"when\"].(string); ok && when != \"\" {\n\t\tif terms, err := parseWhenCondition(when); err == \"\" && false {",
+  "why": "a value a step reads through when: is not counted in the carry"
+ },
+ {
+  "file": "mattermost-plugin/server/reagree.go",
+  "old": "\t\t\t\tfor k < len(text) && (text[k] == '.' || text[k] == '-') {\n\t\t\t\t\tk++\n\t\t\t\t}",
+  "new": "\t\t\t\tfor false && k < len(text) && (text[k] == '.' || text[k] == '-') {\n\t\t\t\t\tk++\n\t\t\t\t}",
+  "why": "a trailing dot or dash after a file name blocks matching it"
+ },
+ {
+  "file": "mattermost-plugin/server/reagree.go",
+  "old": "\t\t\tp.sayOn(card, p.tr(\"reagree.no_right\", run.ID, run.Version, row.Version))",
+  "new": "\t\t\tp.sayOn(card, p.tr(\"reagree.no_right\", run.Version, row.Version))",
+  "why": "the press-without-right card message loses its run id argument"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\treturn grantCurrent(gs, run.RequestedBy, run.Playbook, latestVi.conceptDigest, now) == nil",
+  "new": "\treturn true",
+  "why": "the right-to-give hint appears even when a right of the new digest stands"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\tif why != \"\" && !strings.HasSuffix(why, \".\") && !strings.HasSuffix(why, \"!\") && !strings.HasSuffix(why, \"?\") {\n\t\twhy += \".\"\n\t}",
+  "new": "\tif false && why != \"\" && !strings.HasSuffix(why, \".\") && !strings.HasSuffix(why, \"!\") && !strings.HasSuffix(why, \"?\") {\n\t\twhy += \".\"\n\t}",
+  "why": "the right-to-give hint is glued to the refusal without a full stop"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "\t\tif found != nil && found.plan != nil && planMode(found.plan) == \"flexible\" {\n\t\t\tout[i].flexible = true\n\t\t}",
+  "new": "\t\tif false {\n\t\t\tout[i].flexible = true\n\t\t}",
+  "why": "the withdraw card read back from a store does not mark a flexible playbook"
+ },
+ {
+  "file": "mattermost-plugin/server/reagree.go",
+  "old": "\t\tcase d6NamedFiles(os, oldFiles) != d6NamedFiles(ns, newFiles):\n\t\t\tchanged[n] = \"reagree.why_file\"",
+  "new": "\t\tcase d6NamedFiles(ots, oldFiles) != d6NamedFiles(nts, newFiles):\n\t\t\tchanged[n] = \"reagree.why_file\"",
+  "why": "a file named through a substituted value is not matched"
+ },
+ {
+  "file": "mattermost-plugin/server/reagree.go",
+  "old": "\t\tcase oldMode != newMode:\n\t\t\tchanged[n] = \"reagree.why_step\"\n\t\tcase Fingerprint(os, oldMode) != Fingerprint(ns, newMode):\n\t\t\tchanged[n] = \"reagree.why_step\"",
+  "new": "\t\tcase false:\n\t\t\tchanged[n] = \"reagree.why_step\"\n\t\tcase (Fingerprint(os, newMode) != Fingerprint(ns, newMode)) && oldMode != \"\\x00\":\n\t\t\tchanged[n] = \"reagree.why_step\"",
+  "why": "a step keeps its mark across a strict-flexible switch"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\tif latestVi.conceptDigest == vi.conceptDigest {\n\t\treturn false\n\t}",
+  "new": "\tif false && latestVi.conceptDigest == vi.conceptDigest {\n\t\treturn false\n\t}",
+  "why": "the right-to-give hint is added for an allowed edit whose contract digest did not change"
+ },
+ {
+  "file": "mattermost-plugin/server/reagree.go",
+  "old": "\tif _, ok := p.reagreeDrops[key]; !ok && len(p.reagreeDrops) >= maxReagreeDrops {",
+  "new": "\tif _, ok := p.reagreeDrops[key]; !ok && len(p.reagreeDrops) >= maxReagreeDrops && false {",
+  "why": "the re-agreement drop cache is never evicted when full"
  }
 ]

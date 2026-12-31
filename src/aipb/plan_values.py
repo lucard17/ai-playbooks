@@ -202,19 +202,62 @@ def unknown_standing(name: str, st: Optional[dict]) -> bool:
     return bool((st or {}).get("agreed")) and prior_approvers(name, st) is None
 
 
-def started(name: str, st: dict, plan: dict, new: dict, recs: List[dict]) -> List[int]:
-    """The steps that are started and not done in the agreed plan and whose text `new` changes."""
+def started(name: str, st: dict, plan: dict, new: dict, recs: List[dict], new_texts: Optional[dict] = None) -> List[int]:
+    """The started steps whose own mark a pending change would drop: the same D6 carry rule the fold applies after the
+    agreement (a changed step text, a value read including `when:`, a file named, or a step the started step rests on
+    through `after`). A changed dependent of a running step does not refuse the change: the started step's mark survives and
+    only the dependent is proved again. In a strict playbook a changed step fingerprint."""
+    a = st.get("agreed") or {}
+    old_ctx = None
     if st.get("current"):
-        old, marks = plan, st["marks"]
+        old = plan
+        marks = st["marks"]
+        kept, shas = plan_store.kept_at(name, a.get("sha"))
+        old_files = shas or a.get("files")
+        if kept:
+            old_ctx = plan_store.carry_context(kept, old_files, name, resolved_over=old)
+            carry = {"texts": kept, "files": old_files}
+        else:
+            src = plan_store.current_carry_source(name)
+            old_ctx = plan_store.carry_context(src["texts"], src["files"], name, resolved_over=old) if src else None
+            carry = None
     else:
-        old = agreed_plan(name, st)
-        if old is None:
-            return []
-        marks = plan_store.fold(old, recs, (st.get("agreed") or {}).get("sha"))["marks"]
+        kept, shas = plan_store.kept_at(name, a.get("sha"))
+        if kept:
+            old_ctx = plan_store.carry_context(kept, shas or a.get("files"), name)
+        if old_ctx is not None:
+            old = old_ctx["resolved"]
+            carry = {"texts": kept, "files": shas or a.get("files")}
+        else:
+            old = agreed_plan(name, st)
+            if old is None:
+                return []
+            carry = None
+        marks = plan_store.fold(old, recs, a.get("sha"), name=name, carry_source=carry)["marks"]
+    started_nums = [s["num"] for s in old["steps"] if marks.get(s["num"]) in ("run", "rollback")]
+    if not started_nums:
+        return []
     nmode, omode = new.get("mode") or "strict", old.get("mode") or "strict"
-    fps = {s["num"]: plan_store.step_fp(s, nmode) for s in new["steps"]}
-    return [s["num"] for s in old["steps"] if marks.get(s["num"]) in ("run", "rollback")
-            and fps.get(s["num"]) != plan_store.step_fp(s, omode)]
+    if nmode == "strict" and omode == "strict":
+        fps = {s["num"]: plan_store.step_fp(s, nmode) for s in new["steps"]}
+        olds = {s["num"]: plan_store.step_fp(s, omode) for s in old["steps"]}
+        return [n for n in started_nums if fps.get(n) != olds.get(n)]
+    if new_texts is not None:
+        src = plan_store.current_carry_source(name)
+        new_files = dict(src["files"]) if src else {}
+        if isinstance(new_texts.get("values"), str) and "values" in new_files:
+            text = plan_source.text_of(plan_source.git_bytes(new_texts["values"].encode("utf-8"))) or ""
+            new_files["values"] = dict(new_files["values"], sha=plan_format.sha(text))
+        new_block = new_texts
+    else:
+        src = plan_store.current_carry_source(name)
+        new_block = src["texts"] if src else None
+        new_files = src["files"] if src else {}
+    new_ctx = plan_store.carry_context(new_block, new_files, name, resolved_over=new) if new_block is not None else None
+    if old_ctx is None or new_ctx is None:
+        return list(started_nums)
+    drops = plan_store.carry_dropped(old_ctx, new_ctx)
+    return [n for n in started_nums if n in drops]
 
 
 def changed_steps(old: dict, new: dict) -> List[int]:
@@ -225,10 +268,11 @@ def changed_steps(old: dict, new: dict) -> List[int]:
     return [n for n in order if fps.get(n) != now.get(n)]
 
 
-def refuse_started(name: str, nums: List[int], what: str) -> str:
+def refuse_started(name: str, nums: List[int], what: str, plural: bool = False) -> str:
     n = ", ".join(str(x) for x in nums)
-    return ("step %s is started and not done, and %s changes its text — stop it first: aipb playbook stop %s <step> --why "
-            "\"…\"; its mark would be lost with the old value" % (n, what, name))
+    mark = "their marks" if plural else "its mark"
+    return ("step %s is started and not done, and %s would drop %s — stop it first: aipb playbook stop %s <step> --why "
+            "\"…\"; %s would be lost with the old value" % (n, what, mark, name, mark))
 
 
 def _write_values(path: str, assigned: Dict[str, str]) -> Tuple[Optional[str], str]:
@@ -319,9 +363,11 @@ def set_value(cfg: dict, name: str, items: List[str]) -> int:
             if by.lower() not in {c.lower() for c in cand}:
                 return P._fail("%s may not change an approver of this playbook: only the approver that stands (%s) does"
                                % (by, ", ".join(cand)))
-        stale = started(name, st, plan, new_plan, plan_store.journal(name))
+        new_texts = plan_source.texts(src)
+        new_texts["values"] = new_text
+        stale = started(name, st, plan, new_plan, plan_store.journal(name), new_texts=new_texts)
         if stale:
-            return P._fail(refuse_started(name, stale, ", ".join(sorted(assigned))))
+            return P._fail(refuse_started(name, stale, ", ".join(sorted(assigned)), plural=len(assigned) > 1))
         changes = [(k, old_values.get(k, ""), v) for k, v in assigned.items() if old_values.get(k) != v]
         if not changes:
             print("aipb playbook: %s: unchanged — %s" % (name, ", ".join("%s=%s" % (k, "…" if secret(k) else v)

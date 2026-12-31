@@ -220,7 +220,7 @@ def _fence_line(x: str) -> bool:
     return x.lstrip().startswith(("```", "~~~"))
 
 
-def _field(label: str, value: str) -> List[str]:
+def _field(label: str, value: str, indent: str = "") -> List[str]:
     """A field of a step: one line, escaped; a value of several lines goes in a fenced block, as written (an at-sign gets its
     zero-width space even there: ai-most scans the whole message for handles). A block with a line that itself starts a fence
     cannot be fenced, so it goes as a quote with every mark escaped."""
@@ -228,10 +228,11 @@ def _field(label: str, value: str) -> List[str]:
     if "\n" in value.strip():
         lines = value.strip("\n").split("\n")
         if any(_fence_line(x) for x in lines):
-            return ["- **%s:**" % label] + ["  > " + plain(x) if x.strip() else "  >" for x in lines]
+            return [indent + "- **%s:**" % label] + [indent + "  > " + plain(x) if x.strip() else indent + "  >" for x in lines]
         lines = [x.replace("@", "@" + ZWSP) for x in lines]
-        return ["- **%s:**" % label] + ["  " + x for x in plan_cards.fenced("\n".join(lines)).split("\n")]  # nested in the item
-    return ["- **%s:** %s" % (label, escape(" ".join(value.split())))]
+        return [indent + "- **%s:**" % label] + [indent + "  " + x
+                                                 for x in plan_cards.fenced("\n".join(lines)).split("\n")]  # nested in the item
+    return [indent + "- **%s:** %s" % (label, escape(" ".join(value.split())))]
 
 
 def _else(n: dict) -> str:
@@ -249,9 +250,77 @@ def branches_of(plan: dict) -> Dict[str, Dict[str, List[str]]]:
     return out
 
 
+def _explanation_lines(cfg: dict, s: dict) -> List[str]:
+    """The explanations of a flexible step, under their label: every line indented and escaped, so a line of a `say:` or a
+    `note` cannot pose as a label or as the agreed part of the step."""
+    out = []
+    for key, label in (("what", "md.what"), ("note", "md.note")):
+        value = plan_cards.say_of(s) if key == "what" else s.get("note")
+        if not value:
+            continue
+        text = str(value).replace("\r\n", "\n").replace("\r", "\n")
+        out.append("  - **%s:**" % tr(cfg, label))
+        out += ["    > " + escape(x) if x.strip() else "    >" for x in text.split("\n")]
+    return out
+
+
+def flex_step_block(cfg: dict, s: dict, plan: Optional[dict] = None) -> List[str]:
+    """One step of a flexible playbook: its agreed part (`who`, `after`, the windows, `require`, `do`, `ensure`, `else`, the
+    condition and loop of an `if`/`while`) apart from its explanations (`say`, `note`), each under a label the tool makes
+    (design.md, D9)."""
+    out = ["**%s %s**" % (tr(cfg, "md.step"), plan_cards.name(s))]
+    agreed = ["  - **%s:** %s" % (tr(cfg, "md.who"), plan_cards.who_shown(cfg, str(s["who"]), escape))]
+    if s.get("kind") == "recovery":
+        agreed.append("  - **%s**" % tr(cfg, "md.recovery"))
+    b = s.get("branch")
+    if b:
+        agreed.append("  - **%s:** %s" % (tr(cfg, "md.branch"), tr(cfg, "md.then" if b[1] == "then" else "md.otherwise", _code(str(b[0])))))
+    if str(s["num"]) in [str(x) for x in (plan or {}).get("noreturn") or []]:
+        agreed.append("  - **%s**" % tr(cfg, "md.noreturn"))
+    for key, label in (("not_before", "md.not_before"), ("not_after", "md.not_after")):
+        if s.get(key):
+            agreed += _field(tr(cfg, label), s[key], "  ")
+    if s.get("kind") == "while":
+        agreed += _field(tr(cfg, "md.condition"), s.get("done") or "", "  ")
+        lp = s.get("loop") or {}
+        agreed.append("  - **%s:** %s; max %d; %s: %s" % (
+            tr(cfg, "md.loop"), tr(cfg, "md.loop_do" if lp.get("mode") == "do" else "md.loop_while"), lp.get("max", 0),
+            tr(cfg, "md.body"), ", ".join(_code(x) for x in lp.get("body") or []) or tr(cfg, "md.nothing")))
+    elif s.get("kind") == "if":
+        agreed += _field(tr(cfg, "md.condition"), s.get("done") or "", "  ")
+        arms = branches_of(plan or {}).get(str(s["num"]))
+        if arms:
+            for arm, label in (("then", "md.if_yes"), ("otherwise", "md.if_no")):
+                agreed.append("  - **%s:** %s" % (tr(cfg, label), ", ".join(_code(x) for x in arms[arm]) or tr(cfg, "md.nothing")))
+    else:
+        for label, v in ((tr(cfg, "md.require"), s.get("require")), (tr(cfg, "md.do"), s.get("do"))):
+            if v:
+                agreed += _field(label, v, "  ")
+        after = s.get("after")
+        if after:
+            agreed.append("  - **%s:** %s" % (tr(cfg, "md.after"), ", ".join(_code(str(x)) for x in after)))
+        if s.get("within"):
+            agreed += _field(tr(cfg, "md.within"), s["within"], "  ")
+        if s.get("confirm") == "yes":
+            agreed.append("  - **%s**" % tr(cfg, "md.go"))
+        if s.get("done"):
+            agreed += _field(tr(cfg, "md.done"), s["done"], "  ")
+        agreed += _field(tr(cfg, "md.else"), _else(s["if_not"]), "  ")
+    out.append("- **%s:**" % tr(cfg, "md.agreed"))
+    out += agreed
+    expl = _explanation_lines(cfg, s)
+    if expl:
+        out.append("- **%s:**" % tr(cfg, "md.explanations"))
+        out += expl
+    return out
+
+
 def step_block(cfg: dict, s: dict, plan: Optional[dict] = None) -> List[str]:
     """One step as markdown lines: its name and who, then what it says and requires, does, ends with, and does if it fails — and
-    what changes when it runs: the branch it belongs to, that it is a recovery, its window, that nothing may be rolled back after it."""
+    what changes when it runs: the branch it belongs to, that it is a recovery, its window, that nothing may be rolled back after it.
+    In a flexible playbook the agreed part and the explanations are shown apart (`flex_step_block`)."""
+    if (plan or {}).get("mode") == "flexible":
+        return flex_step_block(cfg, s, plan)
     out = ["**%s %s — %s**" % (tr(cfg, "md.step"), plan_cards.name(s), plan_cards.who_shown(cfg, str(s["who"]), escape))]
     say = plan_cards.say_of(s)
     if say:
@@ -449,10 +518,17 @@ def _squash(text: str) -> str:
 
 
 def _required(plan: dict) -> List[str]:
-    """The words of the plan, in the order the post shows them: title, goal, then per step what it says, requires, does and ends with."""
+    """The words of the plan, in the order the post shows them: title, goal, then per step what it says, requires, does and ends
+    with; in a flexible playbook the agreed part first (require, do, ensure, else), then the explanations (say, note)."""
+    flexible = plan.get("mode") == "flexible"
     out = [plan.get("title") or "", plan.get("goal") or ""]
     for s in plan["steps"]:
-        out += [plan_cards.say_of(s), s.get("require") or "", s.get("do") or "", s.get("done") or "", (s.get("if_not") or {}).get("text") or ""]
+        if flexible:
+            out += [s.get("require") or "", s.get("do") or "", s.get("done") or "", (s.get("if_not") or {}).get("text") or "",
+                    plan_cards.say_of(s), s.get("note") or ""]
+        else:
+            out += [plan_cards.say_of(s), s.get("require") or "", s.get("do") or "", s.get("done") or "",
+                    (s.get("if_not") or {}).get("text") or ""]
     return [_squash(str(x)) for x in out if _squash(str(x))]
 
 
