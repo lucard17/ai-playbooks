@@ -43,7 +43,7 @@ Test: NEW `tests/test_plan_modes.py` (Contract.test_repeated_allowed_edits_then_
 
 ### Requirement: A step of a flexible playbook may declare variants
 A `step` or a `recovery` of a flexible playbook MAY declare two or more `variant <name>` blocks instead of its own `do` and `ensure`; each variant carries both `do` and `ensure`, indented deeper than its `variant` line; a name SHALL match `[a-z][a-z0-9_-]*`, at most 24 characters, and be unique in the step.
-`check` SHALL refuse one variant only, a variant without `do` or `ensure`, a step with variants that has a `do` or an `ensure` of its own, a variant in a strict playbook, on a table plan or on an `if`, and a variant step whose `who:` names a person (a variant step is done by a role or a bot).
+`check` SHALL refuse one variant only, a variant without `do` or `ensure`, a step with variants that has a `do` or an `ensure` of its own, a variant in a strict playbook, on a table plan or on an `if`, and a variant step whose `who:` names a person or holds a value (a variant step is done by a role or a bot, not by a person or a value).
 The parsed step SHALL carry `variants` as `{name: {"do": …, "ensure": …}}` in the name order of its source; the shared parser vectors SHALL keep the tool and the plugin equal.
 
 #### Scenario: a step with variants passes the check
