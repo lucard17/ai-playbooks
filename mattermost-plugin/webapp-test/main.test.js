@@ -2677,3 +2677,38 @@ test("the page of a template says so", () => {
     assert.deepStrictEqual(b[b.length - 1], {tone: "info", word: "template"});
     assert.ok(!lib.playbookBadges({agreement: {version: 2}}, {status: "none"}, null).some((x) => x.word === "template"));
 });
+
+test("a run page shows the chosen variant and attempt of the step in hand, and the playbook page the mode and the variants", () => {
+    const d = Object.assign({}, DETAIL, {state: "running", current_step: "2", current_what: "ship it", current_who: "bob",
+        current_variant: "repair", current_attempt: 2, mode: "flexible",
+        steps: [{num: "2", what: "ship it", who: "bob", mark: "run", variants: ["fresh", "repair"], variant: "repair", attempt: 2}]});
+    const o = {account: (id) => id, now: 1796000700, href: (r) => "/" + r, nav() {}, search: ""};
+    const runText = texts(lib.RunPageView(h, d, o)).join("|");
+    assert.ok(runText.includes("mode flexible"), runText);
+    assert.ok(runText.includes("chosen variant: repair · attempt 2"), runText);
+    assert.ok(runText.includes("variant repair") && runText.includes("attempt 2"), runText);
+    const pending = Object.assign({}, d, {current_variant: "", current_attempt: 0, current_choice: "fresh"});
+    const pendingText = texts(lib.RunPageView(h, pending, o)).join("|");
+    assert.ok(pendingText.includes("choice: fresh (not started)"), pendingText);
+    assert.ok(pendingText.includes("choice fresh (not started)"), pendingText);
+    assert.ok(!pendingText.includes("chosen variant:"), pendingText);
+    const rows = lib.stepRows({title: "t", goal: "g", mode: "flexible", steps: [{num: "0100-install", who: "builder", what: "0100-install",
+        variants: {fresh: {do: "do fresh", ensure: "fresh ok"}, repair: {do: "do repair", ensure: "repair ok"}}}]});
+    assert.strictEqual(rows.mode, "flexible");
+    assert.deepStrictEqual(rows.steps[0].variants.map((v) => v.name), ["fresh", "repair"]);
+    const ordered = lib.stepRows({title: "t", goal: "g", mode: "flexible", steps: [{num: "0100-install", who: "builder", what: "0100-install",
+        variants: {fresh: {do: "do fresh", ensure: "fresh ok"}, repair: {do: "do repair", ensure: "repair ok"}}}]},
+        {"0100-install": ["repair", "fresh"]});
+    assert.deepStrictEqual(ordered.steps[0].variants.map((v) => v.name), ["repair", "fresh"]);
+    const stepsText = texts(lib.StepsView(h, rows, [])).join("|");
+    assert.ok(stepsText.includes("Mode: flexible"), stepsText);
+    assert.ok(stepsText.includes("variants: fresh, repair") && stepsText.includes("do repair"), stepsText);
+    const PLAN = {title: "t", goal: "g", mode: "flexible", steps: [{num: "0100-install", who: "builder", what: "0100-install",
+        variants: {fresh: {do: "do fresh", ensure: "fresh ok"}, repair: {do: "do repair", ensure: "repair ok"}}}]};
+    const dd = {name: "roll", version: {n: 1, shared_by: "u", shared_at: 1790000000, plan: PLAN, text: "TEXT", files: []}, versions: [], cmp: 1,
+        agreement: {approvers: ["alice"], edge_set: true, line: "l"}, standing: {has_block: false}, archive: {archived: false}, waits: []};
+    const page = h("div", {}, lib.PlaybookPageView(h, dd, {open: [], account: (id) => id, href: (r) => "/" + r, nav() {}, now: 1796000700,
+        runs: [], start: "s", readme: null, files: [], onPick() {}, onCompare() {}, onFold() {}}));
+    const pageText = texts(page).join("|");
+    assert.ok(pageText.includes("Mode: flexible") && pageText.includes("variants: fresh, repair"), pageText);
+});

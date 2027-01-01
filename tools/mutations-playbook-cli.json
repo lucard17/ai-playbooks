@@ -187,8 +187,8 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "    with plan_store.locked(name):\n        return _start(cfg, name, n)",
-  "new": "    return _start(cfg, name, n)",
+  "old": "    with plan_store.locked(name):\n        return _start(cfg, name, n, variant, why)",
+  "new": "    return _start(cfg, name, n, variant, why)",
   "why": "start without the lock"
  },
  {
@@ -229,14 +229,14 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "def wait(cfg: dict, name: str, n: str, why: str) -> int:\n    \"\"\"The step's require does not hold yet: back to wait with the reason; start is repeated when it holds.\"\"\"\n    if not why.strip():",
-  "new": "def wait(cfg: dict, name: str, n: str, why: str) -> int:\n    \"\"\"The step's require does not hold yet: back to wait with the reason; start is repeated when it holds.\"\"\"\n    if False:",
+  "old": "def wait(cfg: dict, name: str, n: str, why: str, attempt: int = 0, variant: str = \"\") -> int:\n    \"\"\"The step's require does not hold yet: back to wait with the reason; start is repeated when it holds.\"\"\"\n    if not why.strip():",
+  "new": "def wait(cfg: dict, name: str, n: str, why: str, attempt: int = 0, variant: str = \"\") -> int:\n    \"\"\"The step's require does not hold yet: back to wait with the reason; start is repeated when it holds.\"\"\"\n    if False:",
   "why": "a local wait needs no reason"
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "        missing = _waits_for(st, s)\n        if missing:\n            return _fail(\"step %s waits for step %s — not done yet\" % (s[\"num\"], \", \".join(str(a) for a in missing)))\n        lw = plan_store.loop_wait(plan, st, s)\n        if lw:\n            return _fail(lw)\n        _record(name, \"wait\", s, sha, plan, why=why.strip())",
-  "new": "        missing = _waits_for(st, s)\n        if False:\n            return _fail(\"step %s waits for step %s — not done yet\" % (s[\"num\"], \", \".join(str(a) for a in missing)))\n        lw = plan_store.loop_wait(plan, st, s)\n        if lw:\n            return _fail(lw)\n        _record(name, \"wait\", s, sha, plan, why=why.strip())",
+  "old": "        missing = _waits_for(st, s)\n        if missing:\n            return _fail(\"step %s waits for step %s — not done yet\" % (s[\"num\"], \", \".join(str(a) for a in missing)))\n        lw = plan_store.loop_wait(plan, st, s)\n        if lw:\n            return _fail(lw)\n        extra, err = _variant_mark(plan, st, name, sha, s, \"wait\", attempt, variant)\n        if err:\n            return _fail(err)\n        _record(name, \"wait\", s, sha, plan, why=why.strip(), **extra)",
+  "new": "        missing = _waits_for(st, s)\n        if False:\n            return _fail(\"step %s waits for step %s — not done yet\" % (s[\"num\"], \", \".join(str(a) for a in missing)))\n        lw = plan_store.loop_wait(plan, st, s)\n        if lw:\n            return _fail(lw)\n        extra, err = _variant_mark(plan, st, name, sha, s, \"wait\", attempt, variant)\n        if err:\n            return _fail(err)\n        _record(name, \"wait\", s, sha, plan, why=why.strip(), **extra)",
   "why": "a local wait starts before its after predecessors are done"
  },
  {
@@ -259,8 +259,8 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "        _record(name, \"wait\", s, sha, plan, why=why.strip())",
-  "new": "        _record(name, \"start\", s, sha, plan, why=why.strip())",
+  "old": "        _record(name, \"wait\", s, sha, plan, why=why.strip(), **extra)",
+  "new": "        _record(name, \"start\", s, sha, plan, why=why.strip(), **extra)",
   "why": "a local wait is written as a start"
  },
  {
@@ -334,5 +334,107 @@
   "old": "    out = problems(cfg, name)\n    if out:\n        return _fail(\"cannot be agreed yet:\\n- \" + \"\\n- \".join(out))\n    try:\n        text, plan, sha, st = load(name)\n    except ValueError as e:\n        return _fail(str(e))",
   "new": "    out = problems(cfg, name)\n    if out:\n        return _fail(\"cannot be agreed yet:\\n- \" + \"\\n- \".join(out))\n    try:\n        text, plan, sha, st = load(name)\n    except ValueError as e:\n        raise",
   "why": "ask crashes on a playbook whose files have no contract sha"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "        if not chosen:\n            return _fail(\"the step has variants: name one — variant %s\" % \", \".join(vs))",
+  "new": "        if False:\n            return _fail(\"the step has variants: name one — variant %s\" % \", \".join(vs))",
+  "why": "a variant step starts without a variant or a choice"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "        if chosen not in vs:\n            return _fail(\"the step has no variant %r — its variants: %s\" % (chosen, \", \".join(vs)))",
+  "new": "        if False:\n            return _fail(\"the step has no variant %r — its variants: %s\" % (chosen, \", \".join(vs)))",
+  "why": "a start names a variant the step does not declare"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "        if mark == \"run\":\n            return _fail(\"the step is started: close it first — fail or wait — then choose in the next attempt\")",
+  "new": "        if False:\n            return _fail(\"the step is started: close it first — fail or wait — then choose in the next attempt\")",
+  "why": "a choice on a started step is accepted"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "        if variant not in vs:\n            return _fail(\"the step has no variant %r — its variants: %s\" % (variant, \", \".join(vs)))",
+  "new": "        if False:\n            return _fail(\"the step has no variant %r — its variants: %s\" % (variant, \", \".join(vs)))",
+  "why": "a choice names a variant the step does not declare"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "        if not why.strip():\n            return _fail(\"why is required for choose\", 2)\n        missing = _waits_for(st, s)",
+  "new": "        if False:\n            return _fail(\"why is required for choose\", 2)\n        missing = _waits_for(st, s)",
+  "why": "a choice needs no reason"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if not ra[\"open\"] or attempt != ra[\"attempt\"]:\n        return {}, \"the step is in attempt %d: a mark of attempt %d is refused\" % (ra[\"attempt\"], attempt)",
+  "new": "    if not ra[\"open\"]:\n        return {}, \"the step is in attempt %d: a mark of attempt %d is refused\" % (ra[\"attempt\"], attempt)",
+  "why": "a mark of another attempt is accepted"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if variant != ra[\"variant\"]:\n        return {}, \"the step's variant is %s: a %s of %s is refused\" % (ra[\"variant\"], ev, variant)",
+  "new": "    if False:\n        return {}, \"the step's variant is %s: a %s of %s is refused\" % (ra[\"variant\"], ev, variant)",
+  "why": "a mark of another variant is accepted"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "        return {}, \"the step's variant is %s: a %s of %s is refused\" % (cur_var, ev, variant)\n        return {\"attempt\": attempt, \"value\": variant}, \"\"",
+  "new": "        return {}, \"the step's variant is %s: a %s of %s is refused\" % (cur_var, ev, variant)\n        return {}, \"\"",
+  "why": "a mark of a variant step records neither its attempt nor its variant"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "        _record(name, \"start\", s, sha, plan, value=chosen, round=ra[\"round\"], attempt=att_new, why=why.strip())",
+  "new": "        _record(name, \"start\", s, sha, plan, value=chosen, round=ra[\"round\"], attempt=att_new)",
+  "why": "a variant start records no reason"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "                return start(cfg, rest[0], rest[1], variant, why)",
+  "new": "                return start(cfg, rest[0], rest[1], why=why)",
+  "why": "the --variant flag of start is dropped"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "        if mark == \"rollback\":\n            return _fail(\"the step is rolling back: close the rollback with fail --rolled-back, then choose in the next attempt\")",
+  "new": "        if False:\n            return _fail(\"the step is rolling back: close the rollback with fail --rolled-back, then choose in the next attempt\")",
+  "why": "choose in rollback does not name the way out"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if not vs:\n        if attempt or variant:\n            return {}, \"step %s has no variants: --attempt and --variant are for a step with variants\" % s[\"num\"]\n        return {}, \"\"",
+  "new": "    if not vs:\n        return {}, \"\"",
+  "why": "a plain step accepts --attempt or --variant silently"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if not vs and variant:\n        return _fail(\"step %s has no variants: --variant is for a step with variants\" % s[\"num\"])",
+  "new": "    if False:\n        return _fail(\"step %s has no variants: --variant is for a step with variants\" % s[\"num\"])",
+  "why": "a plain step starts with --variant silently"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "            flags = (\" --attempt %d --variant %s\" % (attempt, variant)) if s.get(\"variants\") else \"\"",
+  "new": "            flags = \"\"",
+  "why": "the rollback hint leaves the attempt and variant flags out"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if ev == \"rolled-back\":\n        cur_att, cur_var = ra.get(\"rollback_attempt\", 0), ra.get(\"rollback_variant\", \"\")",
+  "new": "    if False:\n        cur_att, cur_var = ra.get(\"rollback_attempt\", 0), ra.get(\"rollback_variant\", \"\")",
+  "why": "a rolled-back mark is judged only against an open attempt"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "            elif ra[\"choice\"]:\n                print(\"  step %s variants: %s — choice: %s (not started)\" % (\n                    n, \", \".join(s[\"variants\"]), ra[\"choice\"]))",
+  "new": "            elif False:\n                print(\"  step %s variants: %s — choice: %s (not started)\" % (\n                    n, \", \".join(s[\"variants\"]), ra[\"choice\"]))",
+  "why": "show leaves a pending choice out"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "        if cmd == \"start\":\n            if attempt_s:\n                return _fail(\"--attempt is for done, fail, wait or rolled-back, not start\", 2)",
+  "new": "        if cmd == \"start\":\n            if False:\n                return _fail(\"--attempt is for done, fail, wait or rolled-back, not start\", 2)",
+  "why": "a local start accepts --attempt silently"
  }
 ]

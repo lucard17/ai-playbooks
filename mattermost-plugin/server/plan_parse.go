@@ -44,7 +44,13 @@ type Plan struct {
 func (p *Plan) Canon() map[string]any {
 	steps := make([]any, len(p.Steps))
 	for i, s := range p.Steps {
-		steps[i] = map[string]any(s)
+		own := map[string]any{}
+		for k, v := range s {
+			if k != "_variants_order" {
+				own[k] = v
+			}
+		}
+		steps[i] = own
 	}
 	modes := map[string]any{}
 	for k, v := range p.Modes {
@@ -465,6 +471,9 @@ var (
 	reWhenAt      = regexp.MustCompile(`\bwhen\s*:`)
 	reWhenStmt    = regexp.MustCompile(`^when\s*:`)
 	reDigits      = regexp.MustCompile(`^[0-9]+$`)
+	reVariant     = regexp.MustCompile(`^variant\s+(\S+)\s*$`)
+	reVariantStrt = regexp.MustCompile(`^variant\b`)
+	reVariantName = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,23}$`)
 	blockOne      = []string{"who", "after", "within", "say", "not-before", "not-after", "when"}
 	blockLoop     = []string{"who", "after", "within", "say", "not-before", "not-after"}
 	blockRefuse   = []string{"when", "confirm", "do", "require", "ensure"}
@@ -531,6 +540,8 @@ type node struct {
 	confirm        bool
 	line           int
 	f              map[string]string // the fields of a step or an if
+	variants       map[string]map[string]string
+	variantOrder   []string
 	then, other    []*node
 	items          []string
 	body           []*node
@@ -591,13 +602,13 @@ func (p *blockParser) body(indent int, inLoop bool) []*node {
 		}
 		if m := reStep.FindStringSubmatch(head); m != nil {
 			n := &node{t: m[1], id: m[2], confirm: m[3] != "", line: l.no}
-			n.f = p.fields(indent, nil, nil, inLoop)
+			n.f = p.fields(indent, n, nil, nil, inLoop)
 			nodes = append(nodes, n)
 			continue
 		}
 		if m := reIf.FindStringSubmatch(head); m != nil {
 			n := &node{t: "if", id: m[1], cond: asciiTrim(m[2]), line: l.no}
-			n.f = p.fields(indent, n, nil, inLoop)
+			n.f = p.fields(indent, n, n, nil, inLoop)
 			nodes = append(nodes, n)
 			continue
 		}
@@ -610,7 +621,7 @@ func (p *blockParser) body(indent int, inLoop bool) []*node {
 				mode = "do"
 			}
 			n := &node{t: mode, id: m[1], cond: asciiTrim(m[2]), line: l.no}
-			n.f = p.fields(indent, n, n, true)
+			n.f = p.fields(indent, n, n, n, true)
 			if !n.bodySeen {
 				p.err(l.no, mode+" "+n.id+": no body (a body block is required)")
 			}
@@ -650,7 +661,7 @@ func (p *blockParser) body(indent int, inLoop bool) []*node {
 	return nodes
 }
 
-func (p *blockParser) fields(indent int, branches *node, loop *node, inLoop bool) map[string]string {
+func (p *blockParser) fields(indent int, own *node, branches *node, loop *node, inLoop bool) map[string]string {
 	if branches != nil && branches.t == "if" && loop != nil {
 		loop = nil
 	}
@@ -713,6 +724,26 @@ func (p *blockParser) fields(indent int, branches *node, loop *node, inLoop bool
 			if len(b) == 0 {
 				p.err(l.no, "body without a body")
 			}
+			last = ""
+			continue
+		}
+		if branches != nil || loop != nil {
+			if reVariantStrt.MatchString(headOf(l.text)) {
+				if branches != nil {
+					p.err(l.no, "variant is not allowed on an if — variants are for a step or a recovery")
+				} else {
+					p.err(l.no, "variant is not allowed on a "+loop.t+" — variants are for a step or a recovery")
+				}
+				p.i++
+				for p.i < len(p.L) && p.L[p.i].indent > l.indent {
+					p.i++
+				}
+				last = ""
+				continue
+			}
+		} else if m := reVariant.FindStringSubmatch(headOf(l.text)); m != nil {
+			p.i++
+			p.variantBlock(l.indent, l.no, own, m[1])
 			last = ""
 			continue
 		}
@@ -784,6 +815,56 @@ func (p *blockParser) fields(indent int, branches *node, loop *node, inLoop bool
 		p.i++
 	}
 	return out
+}
+
+func (p *blockParser) variantBlock(indent int, no int, own *node, name string) {
+	if own.variants == nil {
+		own.variants = map[string]map[string]string{}
+	}
+	_, dup := own.variants[name]
+	if dup {
+		p.err(no, "variant "+name+" given twice")
+	}
+	fields := map[string]string{}
+	cur, vi := "", -1
+	for p.i < len(p.L) {
+		l := p.L[p.i]
+		if l.indent <= indent {
+			break
+		}
+		p.i++
+		if vi < 0 {
+			vi = l.indent
+		}
+		if l.indent < vi {
+			p.err(l.no, "unexpected indent: "+l.text)
+			continue
+		}
+		if l.indent > vi {
+			if cur != "" {
+				fields[cur] += "\n" + l.text
+			} else {
+				p.err(l.no, "unexpected indent: "+l.text)
+			}
+			continue
+		}
+		m := reField.FindStringSubmatch(l.text)
+		if m != nil && (m[1] == "do" || m[1] == "ensure") {
+			if _, has := fields[m[1]]; has {
+				p.err(l.no, m[1]+" given twice in variant "+name)
+			}
+			fields[m[1]] = asciiTrim(m[3])
+			cur = m[1]
+		} else {
+			p.err(l.no, "unknown field in variant "+name+": "+l.text)
+			cur = ""
+		}
+	}
+	if !dup {
+		do, ens := fields["do"], fields["ensure"]
+		own.variants[name] = map[string]string{"do": do, "ensure": ens}
+		own.variantOrder = append(own.variantOrder, name)
+	}
 }
 
 func elseOf(raw string) map[string]any {
@@ -859,6 +940,14 @@ func unroll(nodes []*node, suffix string, env map[string]string, branch []any, g
 		}
 		if note, ok := n.f["note"]; ok { // explanation of a flexible playbook: no value substitution
 			common["note"] = note
+		}
+		if len(n.variants) > 0 {
+			vs := map[string]any{}
+			for nm, v := range n.variants {
+				vs[nm] = map[string]any{"do": subst(v["do"], env), "ensure": subst(v["ensure"], env)}
+			}
+			common["variants"] = vs
+			common["_variants_order"] = append([]string(nil), n.variantOrder...)
 		}
 		if w, ok := n.f["when"]; ok { // the condition on the values of a case; evaluated when the case is expanded
 			common["when"] = subst(w, env)
@@ -957,7 +1046,7 @@ func unroll(nodes []*node, suffix string, env map[string]string, branch []any, g
 		if _, ok := n.f["else"]; n.t == "step" && !ok {
 			out.errs = append(out.errs, fmt.Sprintf("step %s: no else (fix <N> | rollback (…) | stop | run <recovery>)", sid))
 		}
-		if _, ok := n.f["ensure"]; n.t == "step" && !ok {
+		if _, ok := n.f["ensure"]; n.t == "step" && !ok && len(n.variants) == 0 {
 			out.errs = append(out.errs, fmt.Sprintf("step %s: no ensure", sid))
 		}
 	}

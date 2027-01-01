@@ -216,6 +216,11 @@ func (p *Plugin) makeRequest(uid, name string, req runRequest) (Run, map[string]
 	if bad = planProblems(plan); bad != "" {
 		return Run{}, nil, refusal409("%s", bad)
 	}
+	if msg, perr := p.variantPersonProblem(plan, owner); perr != nil {
+		return Run{}, nil, refuse(perr.code, "%s", perr.msg)
+	} else if msg != "" {
+		return Run{}, nil, refusal409("%s", msg)
+	}
 	now := p.now()
 	ags, err := p.store.Agreements(name)
 	if err != nil {

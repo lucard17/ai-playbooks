@@ -1,10 +1,14 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
+	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -135,6 +139,55 @@ func (e *trigEnv) shareModPlain(text string) {
 		e.t.Fatalf("share: %d %s", w.Code, w.Body.String())
 	}
 	e.refresh()
+}
+
+func TestModVariantsRoundVectors(t *testing.T) {
+	raw, err := os.ReadFile("../../tests/vectors/variants-rounds.json")
+	if err != nil {
+		t.Fatalf("the vectors are not mounted: %v", err)
+	}
+	var vs []struct {
+		Name    string     `json:"name"`
+		Text    string     `json:"text"`
+		Digest  string     `json:"digest"`
+		Events  []RunEvent `json:"events"`
+		Step    string     `json:"step"`
+		Dropped []string   `json:"dropped"`
+		State   struct {
+			Round           int    `json:"round"`
+			Attempt         int    `json:"attempt"`
+			Open            bool   `json:"open"`
+			Variant         string `json:"variant"`
+			Choice          string `json:"choice"`
+			RollbackAttempt int    `json:"rollback_attempt"`
+			RollbackVariant string `json:"rollback_variant"`
+		} `json:"state"`
+	}
+	if err := json.Unmarshal(raw, &vs); err != nil {
+		t.Fatal(err)
+	}
+	if len(vs) < 8 {
+		t.Fatalf("%d vectors", len(vs))
+	}
+	for _, v := range vs {
+		plan, errs := ParsePlan(v.Text)
+		if plan == nil {
+			t.Fatalf("%s: %v", v.Name, errs)
+		}
+		var dropped map[string]bool
+		if v.Dropped != nil {
+			dropped = map[string]bool{}
+			for _, d := range v.Dropped {
+				dropped[d] = true
+			}
+		}
+		got := roundAttemptOf(plan.Steps, v.Events, v.Digest, v.Step, planMode(plan), dropped)
+		want := RoundState{Round: v.State.Round, Attempt: v.State.Attempt, Open: v.State.Open, Variant: v.State.Variant,
+			Choice: v.State.Choice, RollbackAttempt: v.State.RollbackAttempt, RollbackVariant: v.State.RollbackVariant}
+		if got != want {
+			t.Errorf("%s: got %+v, want %+v", v.Name, got, want)
+		}
+	}
 }
 
 func TestModAllowedEditOrdersNoCardAndKeepsRights(t *testing.T) {
@@ -1486,5 +1539,853 @@ func TestModAnEndedAgreementOfAnotherDigestIsRefusedAsEnded(t *testing.T) {
 	mr := agreementOf(ags, 1, "new")
 	if mr == nil || mr.reason != "agreement-ended" || !strings.Contains(mr.msg, "version 2 was shared") {
 		t.Fatalf("an ended agreement of another digest was refused as %+v", mr)
+	}
+}
+
+// ── variants: choose, attempts, the variant of the mandate, the run detail (D7, D8, D99) ─────────────────────────────────
+
+const modVariantPlan = `# Playbook: install the app
+Goal: the application installs
+Approvers: alice, carol
+Mode: flexible
+
+## Proposal
+**Why.** w
+**What changes.** c
+**What does not change.** n
+**Risks.** r
+**Rollback.** b
+
+` + "```playbook" + `
+step 0100-install
+  who:     alice-builder
+  say:     Install the application
+  note    run hidden-tool --host host-a from the note
+  require the host is reachable
+  variant fresh
+    do      run fresh-tool --host host-a
+    ensure  ` + "`check`" + ` exits 0
+  variant repair
+    do      run repair-tool --host host-a
+    ensure  ` + "`check`" + ` exits 0
+  else    fix 2
+` + "```" + `
+`
+
+func (e *trigEnv) variantEnv(concept string) string {
+	e.t.Helper()
+	e.shareModPlain(concept)
+	e.agreeLatest()
+	id := e.requested("alice", nil)
+	e.pressGo(id, "carol", "yes")
+	if r := e.run(id); r.Phase != PhaseRunning {
+		e.t.Fatalf("the run is not running: %+v", r)
+	}
+	return id
+}
+
+func (e *trigEnv) mandateOf(role, command, run string) map[string]any {
+	e.t.Helper()
+	w := e.do("GET", "/api/v1/mandate?role="+url.QueryEscape(role)+"&command="+url.QueryEscape(command)+"&run="+url.QueryEscape(run), "bot-alice", nil)
+	if w.Code != http.StatusOK {
+		e.t.Fatalf("mandate: %d %s", w.Code, w.Body.String())
+	}
+	return decode(e.t, w)
+}
+
+func TestModVariantChooseIsRecordedAndChangesNothingElse(t *testing.T) {
+	e := newTrigEnv(t)
+	id := e.variantEnv(modVariantPlan)
+	before := e.digest
+	w := e.do("POST", "/api/v1/runs/"+id+"/marks", "bot-alice", map[string]any{
+		"ev": "variant", "step": "0100-install", "value": "repair", "why": "the previous partial install", "sid": "s1"})
+	if w.Code != http.StatusOK {
+		t.Fatalf("choose: %d %s", w.Code, w.Body.String())
+	}
+	ans := decode(t, w)
+	ev := ans["event"].(map[string]any)
+	if ev["ev"] != "variant" || ev["value"] != "repair" || ev["why"] != "the previous partial install" || ev["round"].(float64) != 1 {
+		t.Fatalf("the choice record: %v", ev)
+	}
+	fold := ans["fold"].(map[string]any)
+	if fold["marks"].(map[string]any)["0100-install"] != "wait" {
+		t.Fatalf("a preliminary choice changed the step's mark: %v", fold["marks"])
+	}
+	if e.digest != before {
+		t.Fatalf("the digest changed: %s -> %s", before, e.digest)
+	}
+	// the start without a variant uses the preliminary choice, in one transition with the choice removed
+	w = e.do("POST", "/api/v1/runs/"+id+"/marks", "bot-alice", map[string]any{
+		"ev": "start", "step": "0100-install", "why": "go with repair", "sid": "s2"})
+	if w.Code != http.StatusOK {
+		t.Fatalf("start: %d %s", w.Code, w.Body.String())
+	}
+	ans = decode(t, w)
+	ev = ans["event"].(map[string]any)
+	if ev["value"] != "repair" || ev["attempt"].(float64) != 1 || ev["round"].(float64) != 1 || ev["why"] != "go with repair" {
+		t.Fatalf("the start record: %v", ev)
+	}
+	if ans["attempt"].(float64) != 1 {
+		t.Fatalf("the answer names no attempt: %v", ans)
+	}
+	if e.digest != before {
+		t.Fatalf("the choice and the start changed the digest: %s -> %s", before, e.digest)
+	}
+}
+
+func TestModChoiceOnAStartedStepIsRefused(t *testing.T) {
+	e := newTrigEnv(t)
+	id := e.variantEnv(modVariantPlan)
+	// a variant the step does not declare
+	w := e.do("POST", "/api/v1/runs/"+id+"/marks", "bot-alice", map[string]any{
+		"ev": "variant", "step": "0100-install", "value": "fast", "why": "x", "sid": "s0"})
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "has no variant") {
+		t.Fatalf("a bad variant name: %d %s", w.Code, w.Body.String())
+	}
+	// not the step's actor
+	w = e.do("POST", "/api/v1/runs/"+id+"/marks", "bob", map[string]any{
+		"ev": "variant", "step": "0100-install", "value": "fresh", "why": "x", "sid": "s0"})
+	if w.Code != http.StatusForbidden {
+		t.Fatalf("a stranger choosing: %d %s", w.Code, w.Body.String())
+	}
+	// without --why
+	w = e.do("POST", "/api/v1/runs/"+id+"/marks", "bot-alice", map[string]any{
+		"ev": "variant", "step": "0100-install", "value": "fresh", "sid": "s1"})
+	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "why is required for choose") {
+		t.Fatalf("a choose without a reason: %d %s", w.Code, w.Body.String())
+	}
+	// a start of a variant step with neither a variant nor a choice
+	w = e.do("POST", "/api/v1/runs/"+id+"/marks", "bot-alice", map[string]any{
+		"ev": "start", "step": "0100-install", "sid": "s2", "why": "start"})
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "the step has variants: name one — variant fresh, repair") {
+		t.Fatalf("a start with no variant: %d %s", w.Code, w.Body.String())
+	}
+	if w := e.do("POST", "/api/v1/runs/"+id+"/marks", "bot-alice", map[string]any{
+		"ev": "start", "step": "0100-install", "value": "fresh", "why": "start", "sid": "s2"}); w.Code != http.StatusOK {
+		t.Fatalf("start: %d %s", w.Code, w.Body.String())
+	}
+	evsBefore, _ := e.p.store.RunEvents(id)
+	w = e.do("POST", "/api/v1/runs/"+id+"/marks", "bot-alice", map[string]any{
+		"ev": "variant", "step": "0100-install", "value": "repair", "why": "change my mind", "sid": "s3"})
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "the step is started: close it first — fail or wait — then choose in the next attempt") {
+		t.Fatalf("a choice on a started step: %d %s", w.Code, w.Body.String())
+	}
+	evs, _ := e.p.store.RunEvents(id)
+	if len(evs) != len(evsBefore) {
+		t.Fatalf("a refused choice wrote something: %d -> %d events", len(evsBefore), len(evs))
+	}
+}
+
+func TestModLateDoneOfThePreviousAttemptIsRefused(t *testing.T) {
+	e := newTrigEnv(t)
+	id := e.variantEnv(modVariantPlan)
+	post := func(body map[string]any) (int, string) {
+		w := e.do("POST", "/api/v1/runs/"+id+"/marks", "bot-alice", body)
+		return w.Code, w.Body.String()
+	}
+	if c, b := post(map[string]any{"ev": "start", "step": "0100-install", "value": "fresh", "why": "first", "sid": "s1"}); c != http.StatusOK {
+		t.Fatalf("start 1: %d %s", c, b)
+	}
+	if c, b := post(map[string]any{"ev": "wait", "step": "0100-install", "attempt": 1, "value": "fresh", "why": "require: no", "sid": "s2"}); c != http.StatusOK {
+		t.Fatalf("wait: %d %s", c, b)
+	}
+	if c, b := post(map[string]any{"ev": "start", "step": "0100-install", "value": "fresh", "why": "first again", "sid": "s3"}); c != http.StatusOK {
+		t.Fatalf("start 2: %d %s", c, b)
+	}
+	evsBefore, _ := e.p.store.RunEvents(id)
+	c, b := post(map[string]any{"ev": "done", "step": "0100-install", "attempt": 1, "value": "fresh", "proof": "ok", "sid": "s4"})
+	if c != http.StatusConflict || !strings.Contains(b, "the step is in attempt 2: a mark of attempt 1 is refused") {
+		t.Fatalf("a late done of attempt 1: %d %s", c, b)
+	}
+	c, b = post(map[string]any{"ev": "done", "step": "0100-install", "attempt": 2, "value": "repair", "proof": "ok", "sid": "s5"})
+	if c != http.StatusConflict || !strings.Contains(b, "the step's variant is fresh: a done of repair is refused") {
+		t.Fatalf("a done of another variant: %d %s", c, b)
+	}
+	evsAfter, _ := e.p.store.RunEvents(id)
+	if len(evsAfter) != len(evsBefore) {
+		t.Fatalf("a refused mark was written: %d -> %d", len(evsBefore), len(evsAfter))
+	}
+	if c, b := post(map[string]any{"ev": "done", "step": "0100-install", "attempt": 2, "value": "fresh", "proof": "ok", "sid": "s6"}); c != http.StatusOK {
+		t.Fatalf("done of attempt 2: %d %s", c, b)
+	}
+	if got := e.reagreeMarks(id)["0100-install"]; got != "done" {
+		t.Fatalf("the step is %s", got)
+	}
+}
+
+func TestModTwoConcurrentStartsAdmitOne(t *testing.T) {
+	e := newTrigEnv(t)
+	id := e.variantEnv(modVariantPlan)
+	codes := make(chan int, 2)
+	var wg sync.WaitGroup
+	for i, v := range []string{"fresh", "repair"} {
+		wg.Add(1)
+		go func(i int, v string) {
+			defer wg.Done()
+			w := e.do("POST", "/api/v1/runs/"+id+"/marks", "bot-alice", map[string]any{
+				"ev": "start", "step": "0100-install", "value": v, "why": "race", "sid": fmt.Sprintf("race-%d", i)})
+			codes <- w.Code
+		}(i, v)
+	}
+	wg.Wait()
+	close(codes)
+	ok, refused := 0, 0
+	for c := range codes {
+		if c == http.StatusOK {
+			ok++
+		} else if c == http.StatusConflict {
+			refused++
+		} else {
+			t.Fatalf("unexpected status %d", c)
+		}
+	}
+	if ok != 1 || refused != 1 {
+		t.Fatalf("two concurrent starts: %d admitted, %d refused", ok, refused)
+	}
+	evs, _ := e.p.store.RunEvents(id)
+	starts := 0
+	for _, ev := range evs {
+		if ev.Ev == "start" && ev.Step == "0100-install" {
+			starts++
+		}
+	}
+	if starts != 1 {
+		t.Fatalf("%d start records were written", starts)
+	}
+}
+
+func TestModMandateCoversTheChosenVariantOnly(t *testing.T) {
+	e := newTrigEnv(t)
+	id := e.variantEnv(modVariantPlan)
+	if w := e.do("POST", "/api/v1/runs/"+id+"/marks", "bot-alice", map[string]any{
+		"ev": "start", "step": "0100-install", "value": "fresh", "why": "first", "sid": "s1"}); w.Code != http.StatusOK {
+		t.Fatalf("start fresh: %d %s", w.Code, w.Body.String())
+	}
+	ans := e.mandateOf("alice-builder", "run fresh-tool --host host-a", id)
+	if ans["ok"] != true || !strings.Contains(ans["why"].(string), "step's command (variant fresh)") {
+		t.Fatalf("the command of the chosen variant is covered naming it: %v", ans)
+	}
+	ans = e.mandateOf("alice-builder", "run repair-tool --host host-a", id)
+	if ans["ok"] != false || ans["kind"] != "command" || !strings.Contains(ans["why"].(string), "variant fresh") {
+		t.Fatalf("another variant's text is not covered: %v", ans)
+	}
+	// wait and a new start with repair: the previous variant's text is no longer covered
+	if w := e.do("POST", "/api/v1/runs/"+id+"/marks", "bot-alice", map[string]any{
+		"ev": "wait", "step": "0100-install", "attempt": 1, "value": "fresh", "why": "require: no", "sid": "s2"}); w.Code != http.StatusOK {
+		t.Fatalf("wait: %d %s", w.Code, w.Body.String())
+	}
+	if w := e.do("POST", "/api/v1/runs/"+id+"/marks", "bot-alice", map[string]any{
+		"ev": "start", "step": "0100-install", "value": "repair", "why": "second", "sid": "s3"}); w.Code != http.StatusOK {
+		t.Fatalf("start repair: %d %s", w.Code, w.Body.String())
+	}
+	if ans := e.mandateOf("alice-builder", "run fresh-tool --host host-a", id); ans["ok"] != false {
+		t.Fatalf("the previous attempt's variant is covered: %v", ans)
+	}
+	if ans := e.mandateOf("alice-builder", "run repair-tool --host host-a", id); ans["ok"] != true || !strings.Contains(ans["why"].(string), "variant repair") {
+		t.Fatalf("the new attempt's variant is covered: %v", ans)
+	}
+}
+
+func TestModMandateCoversNothingBeforeAChoice(t *testing.T) {
+	e := newTrigEnv(t)
+	id := e.variantEnv(modVariantPlan)
+	ans := e.mandateOf("alice-builder", "run fresh-tool --host host-a", id)
+	if ans["ok"] != false || ans["kind"] != "command" || !strings.Contains(ans["why"].(string), "no attempt") {
+		t.Fatalf("a work command before any start is not covered: %v", ans)
+	}
+	// a preliminary choose exists, and still no work command is covered
+	if w := e.do("POST", "/api/v1/runs/"+id+"/marks", "bot-alice", map[string]any{
+		"ev": "variant", "step": "0100-install", "value": "fresh", "why": "first", "sid": "s1"}); w.Code != http.StatusOK {
+		t.Fatalf("choose: %d %s", w.Code, w.Body.String())
+	}
+	ans = e.mandateOf("alice-builder", "run fresh-tool --host host-a", id)
+	if ans["ok"] != false || ans["kind"] != "command" {
+		t.Fatalf("a preliminary choice covers no work command: %v", ans)
+	}
+}
+
+func TestModMandateNeverCoversANote(t *testing.T) {
+	e := newTrigEnv(t)
+	id := e.variantEnv(modVariantPlan)
+	if w := e.do("POST", "/api/v1/runs/"+id+"/marks", "bot-alice", map[string]any{
+		"ev": "start", "step": "0100-install", "value": "fresh", "why": "first", "sid": "s1"}); w.Code != http.StatusOK {
+		t.Fatalf("start: %d %s", w.Code, w.Body.String())
+	}
+	ans := e.mandateOf("alice-builder", "run hidden-tool --host host-a", id)
+	if ans["ok"] != false || ans["kind"] != "command" {
+		t.Fatalf("a command from the note is covered: %v", ans)
+	}
+}
+
+func TestModMandateCoversTheChooseMark(t *testing.T) {
+	e := newTrigEnv(t)
+	id := e.variantEnv(modVariantPlan)
+	choose := "aipb playbook choose " + id + " 0100-install fresh --why \"first\""
+	ans := e.mandateOf("alice-builder", choose, id)
+	if ans["ok"] != true || !strings.Contains(ans["why"].(string), "step's mark") {
+		t.Fatalf("a choose mark is a mark of the step: %v", ans)
+	}
+	if w := e.do("POST", "/api/v1/runs/"+id+"/marks", "bot-alice", map[string]any{
+		"ev": "start", "step": "0100-install", "value": "fresh", "why": "first", "sid": "s1"}); w.Code != http.StatusOK {
+		t.Fatalf("start: %d %s", w.Code, w.Body.String())
+	}
+	done := "aipb playbook done " + id + " 0100-install --attempt 1 --variant fresh --proof \"ok\""
+	ans = e.mandateOf("alice-builder", done, id)
+	if ans["ok"] != true || !strings.Contains(ans["why"].(string), "step's mark") {
+		t.Fatalf("a mark with a trailing --attempt is a mark of the step: %v", ans)
+	}
+}
+
+func TestModRunDetailNamesTheChosenVariant(t *testing.T) {
+	e := newTrigEnv(t)
+	id := e.variantEnv(modVariantPlan)
+	if w := e.do("POST", "/api/v1/runs/"+id+"/marks", "bot-alice", map[string]any{
+		"ev": "start", "step": "0100-install", "value": "repair", "why": "the previous partial install", "sid": "s1"}); w.Code != http.StatusOK {
+		t.Fatalf("start: %d %s", w.Code, w.Body.String())
+	}
+	d := decode(t, e.do("GET", "/api/v1/runs/"+id, "bob", nil))
+	if d["current_variant"] != "repair" || d["current_attempt"].(float64) != 1 || d["mode"] != "flexible" {
+		t.Fatalf("the detail does not name the chosen variant and attempt: current_variant=%v current_attempt=%v mode=%v",
+			d["current_variant"], d["current_attempt"], d["mode"])
+	}
+	steps := d["steps"].([]any)
+	st := steps[0].(map[string]any)
+	vs, _ := json.Marshal(st["variants"])
+	if st["mark"] != "run" || string(vs) != `["fresh","repair"]` || st["variant"] != "repair" || st["attempt"].(float64) != 1 {
+		t.Fatalf("the step of the detail: %v", st)
+	}
+}
+
+func TestModVariantCarryReadsVariantValuesAndFiles(t *testing.T) {
+	concept := `# Playbook: roll a release
+Goal: the release runs on the host
+Approvers: alice, carol
+Mode: flexible
+Go: none
+
+## Proposal
+**Why.** w
+**What changes.** c
+**What does not change.** n
+**Risks.** r
+**Rollback.** b
+
+` + "```playbook" + `
+step 0100-vm
+  who:     alice-builder
+  say:     Create the vm
+  variant fresh
+    do      run scripts/vm.sh for ${VMID}
+    ensure  ` + "`check ${VMID}`" + ` exits 0
+  variant repair
+    do      repair scripts/vm.sh for ${VMID}
+    ensure  ` + "`check ${VMID}`" + ` exits 0
+  else    stop
+
+step 0200-app
+  who:     alice-builder
+  after:   0100-vm
+  say:     Install the app
+  do      install the app on the created vm
+  ensure  ` + "`appcheck`" + ` exits 0
+  else    stop
+
+step 0300-report
+  who:     alice-builder
+  say:     Write the report
+  do      run scripts/report.sh
+  ensure  ` + "`reportcheck`" + ` exits 0
+  else    stop
+
+step 0400-finish
+  who:     alice-builder
+  after:   0200-app
+  say:     Finish the release
+  do      finish the release
+  ensure  ` + "`finishcheck`" + ` exits 0
+  else    stop
+` + "```" + `
+`
+	baseScript := "#!/bin/sh\necho vm 101\n"
+	reportScript := "#!/bin/sh\necho report\n"
+	values := "VMID=101\n"
+	editValue := func(c, v, vm, r string) (string, string, string, string) { return c, "VMID=102\n", vm, r }
+	editFile := func(c, v, vm, r string) (string, string, string, string) {
+		return c, v, "#!/bin/sh\necho vm 102\n", r
+	}
+	for label, edit := range map[string]func(c, v, vm, r string) (string, string, string, string){"value": editValue, "file": editFile} {
+		t.Run(label, func(t *testing.T) {
+			e := newTrigEnv(t)
+			e.shareCarry(concept, values, baseScript, reportScript)
+			e.agreeLatest()
+			id := e.requested("alice", nil)
+			if r := e.run(id); r.Phase != PhaseRunning || r.Version != 1 || r.GoCard != "" {
+				t.Fatalf("the run starts at once on version 1 without a go card: %+v", r)
+			}
+			for _, b := range []map[string]any{
+				{"ev": "start", "step": "0100-vm", "value": "fresh", "why": "first", "sid": "v1"},
+				{"ev": "done", "step": "0100-vm", "attempt": 1, "value": "fresh", "proof": "`check 101` exits 0", "sid": "v1"},
+			} {
+				if w := e.do("POST", "/api/v1/runs/"+id+"/marks", "bot-alice", b); w.Code != http.StatusOK {
+					t.Fatalf("mark %v: %d %s", b, w.Code, w.Body.String())
+				}
+			}
+			e.reagreeDoneStep(id, "0200-app", "bot-alice")
+			e.reagreeDoneStep(id, "0300-report", "bot-alice")
+			before := len(e.cards.order)
+			c, v, vm, r := edit(concept, values, baseScript, reportScript)
+			e.shareCarry(c, v, vm, r)
+			if len(e.cards.order) != before+1 {
+				t.Fatalf("one re-agreement card is ordered: %v", e.cards.order[before:])
+			}
+			e.pressReagree(e.cards.order[len(e.cards.order)-1], "alice", "yes")
+			marks := e.reagreeMarks(id)
+			if marks["0100-vm"] != "wait" || marks["0200-app"] != "wait" || marks["0300-report"] != "done" {
+				t.Fatalf("the variant step and its dependent are proved again, the independent mark stays: %v", marks)
+			}
+		})
+	}
+}
+
+func TestModTheServerRefusesABadVariant(t *testing.T) {
+	e := newTrigEnv(t)
+	bad := strings.Replace(modVariantPlan, `  variant repair
+    do      run repair-tool --host host-a
+    ensure  `+"`check`"+` exits 0
+`, "", 1)
+	w := e.do("POST", "/api/v1/playbooks/roll/versions", "bot-alice", map[string]any{"text": bad, "structure": "{}",
+		"files": []map[string]any{file("plan", "plan.md", bad)}})
+	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "two or more") {
+		t.Fatalf("a plan with one variant only: %d %s", w.Code, w.Body.String())
+	}
+	strict := strings.Replace(modVariantPlan, "Mode: flexible\n", "", 1)
+	strict = strings.Replace(strict, "  note    run hidden-tool --host host-a from the note\n", "", 1)
+	w = e.do("POST", "/api/v1/playbooks/roll/versions", "bot-alice", map[string]any{"text": strict, "structure": "{}",
+		"files": []map[string]any{file("plan", "plan.md", strict)}})
+	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "variant is only for a flexible playbook") {
+		t.Fatalf("a variant in a strict plan: %d %s", w.Code, w.Body.String())
+	}
+}
+
+// The SQL store keeps a variant mark's attempt and round (D99, slice 3); the memory store is not the only one the plugin runs on.
+func TestSQLStoreVariantRunKeepsAttemptAndRound(t *testing.T) {
+	db := openPG(t)
+	if err := Migrate(db); err != nil {
+		t.Fatal(err)
+	}
+	s := NewSQLStore(db)
+	evs := []RunEvent{
+		{Seq: 0, TS: 1, T: "t", Ev: "start", Step: "0100-install", By: "bot-alice", SID: "s1", SHA: strings.Repeat("d", 64), SFP: "f",
+			Value: "fresh", Attempt: 1, Round: 1, Origin: OriginPlugin},
+		{Seq: 1, TS: 2, T: "t", Ev: "done", Step: "0100-install", By: "bot-alice", SID: "s1", SHA: strings.Repeat("d", 64), SFP: "f",
+			Value: "fresh", Attempt: 1, Round: 1, Proof: "ok", Origin: OriginPlugin},
+	}
+	if _, err := s.AddRunEvents("roll", "run-000000000001", 1, "bot-alice", 1, evs); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.RunEvents("run-000000000001")
+	if err != nil || len(got) != 2 {
+		t.Fatalf("%v %v", got, err)
+	}
+	if got[0].Attempt != 1 || got[0].Round != 1 || got[0].Value != "fresh" || got[1].Attempt != 1 || got[1].Round != 1 {
+		t.Fatalf("attempt/round lost by the SQL store: %+v", got)
+	}
+}
+
+func TestModVariantChooseRouteAcceptsChooseAndReplacesTheChoice(t *testing.T) {
+	e := newTrigEnv(t)
+	id := e.variantEnv(modVariantPlan)
+	post := func(ev, value, why string) *httptest.ResponseRecorder {
+		return e.do("POST", "/api/v1/runs/"+id+"/marks", "bot-alice", map[string]any{
+			"ev": ev, "step": "0100-install", "value": value, "why": why, "sid": "c-" + value})
+	}
+	if w := post("choose", "fresh", "first"); w.Code != http.StatusOK {
+		t.Fatalf("choose: %d %s", w.Code, w.Body.String())
+	} else if ev := decode(t, w)["event"].(map[string]any); ev["ev"] != "variant" || ev["value"] != "fresh" {
+		t.Fatalf("the choose mark is recorded as variant: %v", ev)
+	}
+	if w := post("choose", "repair", "second"); w.Code != http.StatusOK {
+		t.Fatalf("second choose: %d %s", w.Code, w.Body.String())
+	}
+	d := decode(t, e.do("GET", "/api/v1/runs/"+id, "bob", nil))
+	if d["current_choice"] != "repair" {
+		t.Fatalf("the second choice replaced the first: current_choice=%v current_variant=%v", d["current_choice"], d["current_variant"])
+	}
+	if _, has := d["current_variant"]; has || d["current_attempt"] != nil {
+		t.Fatalf("a pending choice carries no variant and attempt: %v", d)
+	}
+	// the start uses the second choice
+	if w := e.do("POST", "/api/v1/runs/"+id+"/marks", "bot-alice", map[string]any{
+		"ev": "start", "step": "0100-install", "why": "go", "sid": "s1"}); w.Code != http.StatusOK {
+		t.Fatalf("start: %d %s", w.Code, w.Body.String())
+	} else if ev := decode(t, w)["event"].(map[string]any); ev["value"] != "repair" || ev["attempt"].(float64) != 1 {
+		t.Fatalf("the start uses the second choice: %v", ev)
+	}
+}
+
+func TestModVariantRollbackClosesTheFailedAttempt(t *testing.T) {
+	e := newTrigEnv(t)
+	id := e.variantEnv(strings.Replace(modVariantPlan, "  else    fix 2", "  else    rollback (undo the install)", 1))
+	post := func(body map[string]any) (int, string) {
+		w := e.do("POST", "/api/v1/runs/"+id+"/marks", "bot-alice", body)
+		return w.Code, w.Body.String()
+	}
+	if c, b := post(map[string]any{"ev": "start", "step": "0100-install", "value": "fresh", "why": "first", "sid": "s1"}); c != http.StatusOK {
+		t.Fatalf("start: %d %s", c, b)
+	}
+	if c, b := post(map[string]any{"ev": "fail", "step": "0100-install", "attempt": 1, "value": "fresh", "why": "broke", "sid": "s2"}); c != http.StatusOK {
+		t.Fatalf("fail: %d %s", c, b)
+	}
+	if c, b := post(map[string]any{"ev": "variant", "step": "0100-install", "value": "repair", "why": "other", "sid": "s3"}); c != http.StatusConflict ||
+		!strings.Contains(b, "rolling back") || !strings.Contains(b, "--rolled-back") {
+		t.Fatalf("choose in rollback: %d %s", c, b)
+	}
+	if c, b := post(map[string]any{"ev": "rolled-back", "step": "0100-install", "attempt": 1, "value": "repair", "why": "undone", "sid": "s4"}); c != http.StatusConflict ||
+		!strings.Contains(b, "the step's variant is fresh") {
+		t.Fatalf("rolled-back of another variant: %d %s", c, b)
+	}
+	if c, b := post(map[string]any{"ev": "rolled-back", "step": "0100-install", "attempt": 1, "value": "fresh", "why": "undone", "sid": "s5"}); c != http.StatusOK {
+		t.Fatalf("rolled-back: %d %s", c, b)
+	}
+	if got := e.reagreeMarks(id)["0100-install"]; got != "stop" {
+		t.Fatalf("the step is %s, not stop", got)
+	}
+}
+
+func TestModVariantPersonIsRefusedOnPublish(t *testing.T) {
+	e := newTrigEnv(t)
+	plan := strings.Replace(modVariantPlan, "who:     alice-builder", "who:     alice", 1)
+	w := e.do("POST", "/api/v1/playbooks/roll/versions", "bot-alice", map[string]any{"text": plan, "structure": "{}",
+		"files": []map[string]any{file("plan", "plan.md", plan)}})
+	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "not by a person") {
+		t.Fatalf("a variant step of a person: %d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestModPlainStepRefusesAttemptAndVariant(t *testing.T) {
+	e := newTrigEnv(t)
+	e.shareModPlain(modFlexPlain("Roll the release", "a note about the roll", "roll the release", ""))
+	e.agreeLatest()
+	id := e.requested("alice", nil)
+	e.pressGo(id, "carol", "yes")
+	w := e.do("POST", "/api/v1/runs/"+id+"/marks", "bot-alice", map[string]any{
+		"ev": "start", "step": "0100-roll", "value": "fresh", "why": "x", "sid": "s1"})
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "has no variants") {
+		t.Fatalf("a plain step with a variant flag: %d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestModReadyNoticeOfAVariantStepNamesVariantsAndHint(t *testing.T) {
+	e := newTrigEnv(t)
+	e.shareModPlain(modVariantPlan)
+	e.agreeLatest()
+	id := e.requested("alice", nil)
+	e.pressGo(id, "carol", "yes")
+	run := e.run(id)
+	env, err := e.p.clockEnvOf(run)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := env.readyNotice(run, []string{"0100-install"})
+	if n == nil {
+		t.Fatal("no ready notice")
+	}
+	for _, want := range []string{"the step has variants: fresh, repair", "--variant <name>", "--why", "aipb playbook start " + id + " <step>"} {
+		if !strings.Contains(n.Msg, want) {
+			t.Fatalf("the ready notice says %q: %q", want, n.Msg)
+		}
+	}
+	// a strict playbook keeps the old hint, byte for byte
+	e2 := newClkEnv(t)
+	e2.shareTwo("", "", "")
+	id2 := e2.running()
+	run2 := e2.run(id2)
+	env2, err := e2.p.clockEnvOf(run2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n2 := env2.readyNotice(run2, []string{"0100-pre"})
+	if n2 == nil || !strings.Contains(n2.Msg, "To start a step: `aipb playbook start "+id2+" <step>`.") || strings.Contains(n2.Msg, "--variant") {
+		t.Fatalf("the strict ready notice changed: %v", n2)
+	}
+}
+
+func TestModVariantMarkOrderIsKeptInMessagesAndDetail(t *testing.T) {
+	// source order repair before fresh survives the parse, the ready notice, the run detail and the playbook page payload
+	text := strings.Replace(modVariantPlan, `  variant fresh
+    do      run fresh-tool --host host-a
+    ensure  `+"`check`"+` exits 0
+  variant repair
+    do      run repair-tool --host host-a
+    ensure  `+"`check`"+` exits 0`, `  variant repair
+    do      run repair-tool --host host-a
+    ensure  `+"`check`"+` exits 0
+  variant fresh
+    do      run fresh-tool --host host-a
+    ensure  `+"`check`"+` exits 0`, 1)
+	plan, errs := ParsePlan(text)
+	if plan == nil {
+		t.Fatalf("%v", errs)
+	}
+	if names := variantNames(plan.Steps[0]); len(names) != 2 || names[0] != "repair" || names[1] != "fresh" {
+		t.Fatalf("source order lost: %v", names)
+	}
+	e := newTrigEnv(t)
+	e.shareModPlain(text)
+	e.agreeLatest()
+	id := e.requested("alice", nil)
+	e.pressGo(id, "carol", "yes")
+	run := e.run(id)
+	env, err := e.p.clockEnvOf(run)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := env.readyNotice(run, []string{"0100-install"}); n == nil || !strings.Contains(n.Msg, "(the step has variants: repair, fresh)") {
+		t.Fatalf("the ready notice order: %v", n)
+	}
+	d := decode(t, e.do("GET", "/api/v1/runs/"+id, "bob", nil))
+	st := d["steps"].([]any)[0].(map[string]any)
+	if vs, _ := json.Marshal(st["variants"]); string(vs) != `["repair","fresh"]` {
+		t.Fatalf("the run detail order: %s", vs)
+	}
+	pg := decode(t, e.do("GET", "/api/v1/playbooks/roll/versions/1", "bob", nil))
+	if ord, _ := json.Marshal(pg["variant_order"]); string(ord) != `{"0100-install":["repair","fresh"]}` {
+		t.Fatalf("the page payload order: %s", ord)
+	}
+}
+
+const modVariantCarryConcept = `# Playbook: roll a release
+Goal: the release runs on the host
+Approvers: alice, carol
+Mode: flexible
+Go: none
+
+## Proposal
+**Why.** w
+**What changes.** c
+**What does not change.** n
+**Risks.** r
+**Rollback.** b
+
+` + "```playbook" + `
+step 0100-vm
+  who:     alice-builder
+  say:     Create the vm
+  require the vm is ready
+  variant fresh
+    do      run scripts/vm.sh for ${VMID}
+    ensure  ` + "`check ${VMID}`" + ` exits 0
+  variant repair
+    do      repair scripts/vm.sh for ${VMID}
+    ensure  ` + "`check ${VMID}`" + ` exits 0
+  else    fix 2
+
+step 0200-app
+  who:     alice-builder
+  after:   0100-vm
+  say:     Install the app
+  do      install the app on the created vm
+  ensure  ` + "`appcheck`" + ` exits 0
+  else    stop
+
+step 0300-report
+  who:     alice-builder
+  say:     Write the report
+  do      run scripts/report.sh
+  ensure  ` + "`reportcheck`" + ` exits 0
+  else    stop
+` + "```" + `
+`
+
+func (e *trigEnv) variantCarryMark(id string, body map[string]any) *httptest.ResponseRecorder {
+	e.t.Helper()
+	return e.do("POST", "/api/v1/runs/"+id+"/marks", "bot-alice", body)
+}
+
+func TestModVariantStepCarriesThroughReagreementAndNeverReusesAnAttempt(t *testing.T) {
+	baseScript := "#!/bin/sh\necho vm 101\n"
+	reportScript := "#!/bin/sh\necho report\n"
+	values := "VMID=101\n"
+	// (a) a carried running variant step stays usable after an unrelated contract edit
+	t.Run("carried-running", func(t *testing.T) {
+		e := newTrigEnv(t)
+		e.shareCarry(modVariantCarryConcept, values, baseScript, reportScript)
+		e.agreeLatest()
+		id := e.requested("alice", nil)
+		if w := e.variantCarryMark(id, map[string]any{"ev": "start", "step": "0100-vm", "value": "fresh", "why": "first", "sid": "s1"}); w.Code != http.StatusOK {
+			t.Fatalf("start: %d %s", w.Code, w.Body.String())
+		}
+		before := len(e.cards.order)
+		e.shareCarry(strings.Replace(modVariantCarryConcept, "do      run scripts/report.sh", "do      run scripts/report.sh now", 1), values, baseScript, reportScript)
+		if len(e.cards.order) != before+1 {
+			t.Fatalf("no re-agreement card: %v", e.cards.order[before:])
+		}
+		e.pressReagree(e.cards.order[len(e.cards.order)-1], "alice", "yes")
+		if got := e.reagreeMarks(id)["0100-vm"]; got != "run" {
+			t.Fatalf("the carried running step is %s", got)
+		}
+		if w := e.variantCarryMark(id, map[string]any{"ev": "done", "step": "0100-vm", "attempt": 1, "value": "fresh", "proof": "ok", "sid": "s2"}); w.Code != http.StatusOK {
+			t.Fatalf("done of the carried attempt: %d %s", w.Code, w.Body.String())
+		}
+	})
+	// (b) a wait before re-agreement starts the next attempt as attempt 2
+	t.Run("wait-then-new-start", func(t *testing.T) {
+		e := newTrigEnv(t)
+		e.shareCarry(modVariantCarryConcept, values, baseScript, reportScript)
+		e.agreeLatest()
+		id := e.requested("alice", nil)
+		if w := e.variantCarryMark(id, map[string]any{"ev": "start", "step": "0100-vm", "value": "fresh", "why": "first", "sid": "s1"}); w.Code != http.StatusOK {
+			t.Fatalf("start: %d %s", w.Code, w.Body.String())
+		}
+		if w := e.variantCarryMark(id, map[string]any{"ev": "wait", "step": "0100-vm", "attempt": 1, "value": "fresh", "why": "require: no", "sid": "s2"}); w.Code != http.StatusOK {
+			t.Fatalf("wait: %d %s", w.Code, w.Body.String())
+		}
+		before := len(e.cards.order)
+		e.shareCarry(strings.Replace(modVariantCarryConcept, "do      run scripts/report.sh", "do      run scripts/report.sh now", 1), values, baseScript, reportScript)
+		if len(e.cards.order) != before+1 {
+			t.Fatalf("no re-agreement card: %v", e.cards.order[before:])
+		}
+		e.pressReagree(e.cards.order[len(e.cards.order)-1], "alice", "yes")
+		if w := e.variantCarryMark(id, map[string]any{"ev": "start", "step": "0100-vm", "value": "fresh", "why": "again", "sid": "s3"}); w.Code != http.StatusOK {
+			t.Fatalf("start after re-agreement: %d %s", w.Code, w.Body.String())
+		} else if ev := decode(t, w)["event"].(map[string]any); ev["attempt"].(float64) != 2 {
+			t.Fatalf("the new attempt is number %v, not 2", ev["attempt"])
+		}
+		if w := e.variantCarryMark(id, map[string]any{"ev": "done", "step": "0100-vm", "attempt": 1, "value": "fresh", "proof": "ok", "sid": "s4"}); w.Code != http.StatusConflict ||
+			!strings.Contains(w.Body.String(), "the step is in attempt 2: a mark of attempt 1 is refused") {
+			t.Fatalf("a mark of attempt 1: %d %s", w.Code, w.Body.String())
+		}
+		if w := e.variantCarryMark(id, map[string]any{"ev": "done", "step": "0100-vm", "attempt": 2, "value": "fresh", "proof": "ok", "sid": "s5"}); w.Code != http.StatusOK {
+			t.Fatalf("done of attempt 2: %d %s", w.Code, w.Body.String())
+		}
+	})
+	// (c) a variant text edit drops the old attempt, and the new attempt is numbered after it
+	t.Run("dropped-variant-text", func(t *testing.T) {
+		e := newTrigEnv(t)
+		e.shareCarry(modVariantCarryConcept, values, baseScript, reportScript)
+		e.agreeLatest()
+		id := e.requested("alice", nil)
+		if w := e.variantCarryMark(id, map[string]any{"ev": "start", "step": "0100-vm", "value": "fresh", "why": "first", "sid": "s1"}); w.Code != http.StatusOK {
+			t.Fatalf("start: %d %s", w.Code, w.Body.String())
+		}
+		changed := strings.Replace(modVariantCarryConcept, "run scripts/vm.sh for ${VMID}", "run scripts/vm.sh for ${VMID} now", 1)
+		e.shareCarry(changed, values, baseScript, reportScript)
+		e.pressReagree(e.cards.order[len(e.cards.order)-1], "alice", "yes")
+		if got := e.reagreeMarks(id)["0100-vm"]; got != "wait" {
+			t.Fatalf("the dropped step is %s", got)
+		}
+		if w := e.variantCarryMark(id, map[string]any{"ev": "start", "step": "0100-vm", "value": "fresh", "why": "again", "sid": "s2"}); w.Code != http.StatusOK {
+			t.Fatalf("start after re-agreement: %d %s", w.Code, w.Body.String())
+		} else if ev := decode(t, w)["event"].(map[string]any); ev["attempt"].(float64) != 2 {
+			t.Fatalf("the new attempt is number %v, not 2", ev["attempt"])
+		}
+		if w := e.variantCarryMark(id, map[string]any{"ev": "done", "step": "0100-vm", "attempt": 1, "value": "fresh", "proof": "ok", "sid": "s3"}); w.Code != http.StatusConflict ||
+			!strings.Contains(w.Body.String(), "the step is in attempt 2: a mark of attempt 1 is refused") {
+			t.Fatalf("a late done of the dropped attempt: %d %s", w.Code, w.Body.String())
+		}
+		if got := e.reagreeMarks(id)["0100-vm"]; got != "run" {
+			t.Fatalf("the late done closed the new attempt: %s", got)
+		}
+		if w := e.variantCarryMark(id, map[string]any{"ev": "done", "step": "0100-vm", "attempt": 2, "value": "fresh", "proof": "ok", "sid": "s4"}); w.Code != http.StatusOK {
+			t.Fatalf("done of attempt 2: %d %s", w.Code, w.Body.String())
+		}
+	})
+}
+
+func seedVersionDirect(t *testing.T, p *Plugin, name, text string) int {
+	t.Helper()
+	sum := sha256hex(text)
+	if err := p.store.PutBlob(sum, []byte(text)); err != nil {
+		t.Fatal(err)
+	}
+	n, _, err := p.store.AddVersion(Version{Playbook: name, Text: text, TextSHA: sum, Structure: "{}", SharedBy: "bot-alice", SharedAt: 1,
+		Files: []FileRef{{Key: "plan", Path: "plan.md", SHA256: sum}}}, func(string) bool { return true })
+	if err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func TestModVariantPersonIsRefusedOnTemplateImportRequestAndReagreement(t *testing.T) {
+	// a value cannot stand in the who: of a variant step
+	e := newTrigEnv(t)
+	tpl := strings.Replace(modVariantPlan, "who:     alice-builder", "who:     ${WHO}", 1)
+	w := e.do("POST", "/api/v1/playbooks/roll/versions", "bot-alice", map[string]any{"text": tpl, "structure": "{}",
+		"files": []map[string]any{file("plan", "plan.md", tpl)}})
+	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "not a value") {
+		t.Fatalf("a value in who: of a variant step: %d %s", w.Code, w.Body.String())
+	}
+	// git import refuses a variant step whose who: resolves to a person
+	g := newGitEnv(t)
+	bad := strings.Replace(modVariantPlan, "who:     alice-builder", "who:     alice", 1)
+	g.mustPush(g.commit(sh(1), ftree{}.put("ops/rollout/backend/plan.md", bad), ""))
+	if vs := g.versions("backend"); len(vs) != 0 {
+		t.Fatalf("a git playbook with a person variant step was imported: %+v", vs)
+	}
+	if p := strings.Join(g.state().Problems, "\n"); !strings.Contains(p, "not by a person") {
+		t.Fatalf("the import did not report the person: %q", p)
+	}
+	// a run request over a stored version with a person variant step is refused
+	e2 := newTrigEnv(t)
+	e2.name = "roll"
+	seedVersionDirect(t, e2.p, "roll", bad)
+	w = e2.request("alice", nil)
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "not by a person") {
+		t.Fatalf("a request over a person variant step: %d %s", w.Code, w.Body.String())
+	}
+	// a re-agreement to a version with a person variant step is not offered
+	e3 := newTrigEnv(t)
+	id := e3.variantEnv(modVariantPlan)
+	seedVersionDirect(t, e3.p, "roll", bad)
+	_, _, _, why, _, err := e3.p.reagreeFit(e3.run(id), 2)
+	if err != nil || !strings.Contains(why, "not by a person") {
+		t.Fatalf("a re-agreement to a person variant step: why=%q err=%v", why, err)
+	}
+	// when the owner cannot be read, the re-agreement fails closed instead of skipping the person check
+	e3.p.store = &partyFailStore{MemoryStore: e3.p.store.(*MemoryStore), ownerErr: fmt.Errorf("boom")}
+	_, _, _, why, _, err = e3.p.reagreeFit(e3.run(id), 2)
+	if err == nil || why != "" {
+		t.Fatalf("a re-agreement whose owner read fails: why=%q err=%v", why, err)
+	}
+}
+
+func TestModVariantPersonIsRefusedOnAgreementAndGitAgreementPress(t *testing.T) {
+	bad := strings.Replace(modVariantPlan, "who:     alice-builder", "who:     alice", 1)
+	// the agreement route refuses a stored version whose variant step names a person
+	a := newAgreeEnv(t)
+	n := seedVersionDirect(t, a.p, a.name, bad)
+	w := a.agree("bot-alice", "rec", n)
+	if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "not by a person") {
+		t.Fatalf("an agreement to a person variant step: %d %s", w.Code, w.Body.String())
+	}
+	if a.agreed() {
+		t.Fatal("the agreement route agreed a person variant step")
+	}
+	// a press on the agreement card of a git version with a person variant step agrees nothing
+	g := newGitEnv(t)
+	sum := sha256hex(bad)
+	if err := g.p.store.PutBlob(sum, []byte(bad)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := g.p.store.ImportCommit(CommitImport{SHA: sh(1), At: g.now.Unix(), By: "pbot", Present: []string{"backend"},
+		Blobs: map[string][]byte{sum: []byte(bad)},
+		Items: []ImportItem{{Version: Version{Playbook: "backend", Text: bad, TextSHA: sum, Structure: "{}",
+			Files: []FileRef{{Key: "plan", Path: "plan.md", SHA256: sum}}}, Path: "ops/rollout/backend", Category: "rollout"}}}); err != nil {
+		t.Fatal(err)
+	}
+	vs := g.versions("backend")
+	if len(vs) != 1 {
+		t.Fatalf("versions: %d", len(vs))
+	}
+	digest, err := g.p.VersionDigest(vs[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := g.p.orderAgreement("backend", 1, digest); err != nil {
+		t.Fatalf("order card: %v", err)
+	}
+	g.pressAgreement(g.cardOf("backend", 1), "alice", "yes")
+	if g.agreedNow() {
+		t.Fatal("a git agreement press agreed a person variant step")
 	}
 }

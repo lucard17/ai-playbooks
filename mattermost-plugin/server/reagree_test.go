@@ -555,6 +555,25 @@ func TestReagreeAllowsChangedPendingSteps(t *testing.T) {
 	}
 }
 
+func TestReagreeAPressWhenOwnerCannotBeReadNamesTheFailure(t *testing.T) {
+	e := newReagreeEnv(t)
+	id := e.reagreeRunning()
+	e.reagreeDone(id, "bot-alice")
+	e.shareReagree(reagreePlain(reagreeStepRoll, reagreeStepCheck))
+	card := e.cards.order[len(e.cards.order)-1]
+	e.p.store = &partyFailStore{MemoryStore: e.p.store.(*MemoryStore), ownerErr: fmt.Errorf("boom"), ownerErrAfter: 2}
+	e.pressReagree(card, "alice", "yes")
+	if r := e.run(id); r.Version != 1 || r.Reagreed != "" {
+		t.Fatalf("a press whose check failed moves nothing: %+v", r)
+	}
+	if !e.said("could not be checked") || !e.said("boom") {
+		t.Fatal("the card does not name the failure")
+	}
+	if o, err := e.p.store.ReagreeOfCard(card); err != nil || o.DoneAt == 0 {
+		t.Fatalf("the card is finished: %+v %v", o, err)
+	}
+}
+
 func TestReagreeAPressOfSomeoneWhoMayNotIsNotTaken(t *testing.T) {
 	e := newReagreeEnv(t)
 	id := e.reagreeRunning()

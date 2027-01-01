@@ -343,14 +343,14 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "            if i + 1 >= len(rest) or rest[i + 1].startswith(\"--\"):",
-  "new": "            if i + 1 >= len(rest):",
+  "old": "    if i + 1 >= len(rest) or _is_flag(rest[i + 1]):\n        raise _Usage(_missing_msg(flag))",
+  "new": "    if i + 1 >= len(rest):\n        raise _Usage(_missing_msg(flag))",
   "why": "a flag is taken as the run folder"
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "            if i + 1 >= len(rest) or rest[i + 1].startswith(\"--\"):",
-  "new": "            if rest[i + 1].startswith(\"--\"):",
+  "old": "    if i + 1 >= len(rest) or _is_flag(rest[i + 1]):\n        raise _Usage(_missing_msg(flag))",
+  "new": "    if _is_flag(rest[i + 1]):\n        raise _Usage(_missing_msg(flag))",
   "why": "--run with no folder is a traceback"
  },
  {

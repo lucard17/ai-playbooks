@@ -70,6 +70,8 @@ class ParseModes(unittest.TestCase):
             self.assertEqual(json.loads(json.dumps(plan)), v["plan"], v["name"])
             mode = plan.get("mode") or "strict"
             self.assertEqual({str(s["num"]): plan_store.step_fp(s, mode) for s in plan["steps"]}, v["fingerprints"], v["name"])
+            order = {str(s["num"]): list(s["variants"]) for s in plan["steps"] if s.get("variants")}
+            self.assertEqual(order, v.get("variants_order", {}), v["name"])
         by = {v["name"]: v for v in vectors}
         self.assertNotIn("mode", by["strict-block"]["plan"])
         self.assertEqual(by["flexible-plan"]["plan"].get("mode"), "flexible")
@@ -104,6 +106,28 @@ class FlexibleContract(unittest.TestCase):
                     self.assertEqual(hashlib.sha256(e["text"].encode("utf-8")).hexdigest(), e["sha256"], v["name"])
                 entries.append({"key": e["key"], "path": e["path"], "sha256": e.get("contract_sha256", e["sha256"]), "exec": e["exec"]})
             self.assertEqual(plan_source.digest_of_entries(entries), v["digest"], v["name"])
+
+
+class VariantsRounds(unittest.TestCase):
+    """tests/vectors/variants-rounds.json: the round and attempt of a step derived from a run's events — the plugin's Go
+    `roundAttemptOf` gives the same (mattermost-plugin/server/modes_test.go)."""
+
+    def test_vectors(self):
+        from aipb import plan_store
+        with open(os.path.join(ROOT, "tests", "vectors", "variants-rounds.json"), encoding="utf-8") as f:
+            vectors = json.load(f)
+        self.assertGreaterEqual(len(vectors), 8)
+        names = {v["name"] for v in vectors}
+        self.assertTrue({"first-start", "fail-fix-new-round", "wait-new-attempt", "loop-pass-while", "recovery",
+                         "take-keeps-the-attempt", "reagreement-dropped-old-attempt-not-reused", "reagreement-old-digest-other-fp-dropped",
+                         "reagreement-carried-running", "reagreement-carried-wait-new-start",
+                         "rollback-failed-attempt", "rollback-closed", "loop-fail-fix-then-pass", "recovery-old-digest-carried-fail-opens-second-round"} <= names, names)
+        for v in vectors:
+            plan, errors = plan_format.parse(v["text"])
+            self.assertEqual(errors, [], v["name"])
+            dropped = set(v["dropped"]) if isinstance(v.get("dropped"), list) else None
+            got = plan_store.round_attempt(plan, v["events"], v["digest"], v["step"], dropped=dropped)
+            self.assertEqual(got, v["state"], v["name"])
 
 
 class RunFold(unittest.TestCase):

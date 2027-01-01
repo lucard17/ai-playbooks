@@ -59,9 +59,10 @@ class RunRequest(Request):
             rc, out, err = run("HOST=host-a", *argv)
             self.assertEqual(rc, 2, (argv, out, err))
             self.assertIn(want, err)
-        for argv, want in ((("--on",), "--on is the number of a start: condition"),
-                           (("--since",), "--since is a duration like 6m or 2h"),
-                           (("--seen",), "--seen is a duration like 6m or 2h")):
+        for argv, want in ((("--on",), "--on needs a value (use --on=<value> when the value starts with --)"),
+                           (("--on", "--since", "6m"), "--on needs a value (use --on=<value> when the value starts with --)"),
+                           (("--since",), "--since needs a value (use --since=<value> when the value starts with --)"),
+                           (("--seen",), "--seen needs a value (use --seen=<value> when the value starts with --)")):
             rc, out, err = run("HOST=host-a", *argv)
             self.assertEqual(rc, 2, (argv, out, err))
             self.assertIn(want, err)

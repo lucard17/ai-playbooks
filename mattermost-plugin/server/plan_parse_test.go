@@ -12,13 +12,14 @@ import (
 // The vectors of tests/vectors/plan-parse.json are made by the Python tool and run by its tests too: the same text gives the
 // same plan (or the same errors) and the same fingerprint of every step in both languages.
 type parseVector struct {
-	Name         string            `json:"name"`
-	Text         string            `json:"text"`
-	Errors       []string          `json:"errors"`
-	Plan         map[string]any    `json:"plan"`
-	Duration     *string           `json:"duration"` // a duration as `within:` writes it (then Text is empty)
-	Seconds      *int64            `json:"seconds"`
-	Fingerprints map[string]string `json:"fingerprints"`
+	Name          string              `json:"name"`
+	Text          string              `json:"text"`
+	Errors        []string            `json:"errors"`
+	Plan          map[string]any      `json:"plan"`
+	Duration      *string             `json:"duration"` // a duration as `within:` writes it (then Text is empty)
+	Seconds       *int64              `json:"seconds"`
+	Fingerprints  map[string]string   `json:"fingerprints"`
+	VariantsOrder map[string][]string `json:"variants_order"`
 }
 
 func loadParseVectors(t *testing.T) []parseVector {
@@ -120,6 +121,19 @@ func TestPlanParseModesVectors(t *testing.T) {
 		}
 		if fps := Fingerprints(plan.Steps, planMode(plan)); !reflect.DeepEqual(fps, v.Fingerprints) {
 			t.Errorf("%s: fingerprints\n got  %v\n want %v", v.Name, fps, v.Fingerprints)
+		}
+		order := map[string][]string{}
+		for _, s := range plan.Steps {
+			if len(stepVariants(s)) > 0 {
+				order[StepNum(s)] = variantNames(s)
+			}
+		}
+		wantOrder := map[string][]string{}
+		for k, list := range v.VariantsOrder {
+			wantOrder[k] = list
+		}
+		if !reflect.DeepEqual(order, wantOrder) && !(len(order) == 0 && len(wantOrder) == 0) {
+			t.Errorf("%s: variant source order\n got  %v\n want %v", v.Name, order, wantOrder)
 		}
 	}
 }

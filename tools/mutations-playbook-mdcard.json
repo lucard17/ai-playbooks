@@ -514,5 +514,11 @@
   "old": "    for key, label in ((\"what\", \"md.what\"), (\"note\", \"md.note\")):",
   "new": "    for key, label in ((\"what\", \"md.what\"),):",
   "why": "a note is not shown under Explanations"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "        if s.get(\"variants\"):\n            agreed.append(\"  - **%s:**\" % tr(cfg, \"md.variants\"))",
+  "new": "        if False:\n            agreed.append(\"  - **%s:**\" % tr(cfg, \"md.variants\"))",
+  "why": "the plan post leaves the variants out"
  }
 ]

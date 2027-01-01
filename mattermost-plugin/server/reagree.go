@@ -331,7 +331,7 @@ func d6StepStrings(s Step, keys ...string) []string {
 				sort.Strings(names)
 				for _, name := range names {
 					if v, ok := x[name].(map[string]any); ok {
-						for _, f := range []string{"do", "done"} {
+						for _, f := range []string{"do", "ensure", "done"} {
 							if str := asString(v[f]); str != "" {
 								out = append(out, str)
 							}
@@ -405,6 +405,7 @@ func d6HasToken(text, tok string) bool {
 // d6NamedFiles is a canonical text of the file entries of the playbook named by the step's `do`, `ensure`, `require` or `else`.
 func d6NamedFiles(s Step, files []d6File) string {
 	parts := d6StepStrings(s, "do", "done", "require")
+	parts = append(parts, d6StepStrings(s, "variants")...)
 	if ifn, ok := s["if_not"].(map[string]any); ok {
 		for _, f := range []string{"kind", "text", "run"} {
 			if t := asString(ifn[f]); t != "" {
@@ -678,6 +679,15 @@ func (p *Plugin) reagreeFit(run Run, version int) (kept, changed []string, plan 
 	}
 	if bad := planProblems(newPlan); bad != "" {
 		return nil, nil, nil, bad, nil, nil
+	}
+	owner, oerr := p.store.Owner(run.Playbook)
+	if oerr != nil {
+		return nil, nil, nil, "", nil, oerr
+	}
+	if msg, perr := p.variantPersonProblem(newPlan, owner); perr != nil {
+		return nil, nil, nil, perr.msg, nil, nil
+	} else if msg != "" {
+		return nil, nil, nil, msg, nil, nil
 	}
 	evs, err := p.store.RunEvents(run.ID)
 	if err != nil {
@@ -1127,7 +1137,13 @@ func (p *Plugin) reagreeAct(row Reagree, run Run, card, record, login, answer st
 		return true
 	}
 	kept, changed, _, fitWhy, _, err := p.reagreeFit(run, row.Version)
-	if err != nil || fitWhy != "" {
+	if err != nil {
+		finish()
+		p.logf("run %s: the re-agreement to version %d does not fit: %v %s", run.ID, row.Version, err, fitWhy)
+		p.sayOn(card, p.tr("reagree.no_fit_error", row.Version, err.Error()))
+		return true
+	}
+	if fitWhy != "" {
 		finish()
 		p.logf("run %s: the re-agreement to version %d does not fit: %v %s", run.ID, row.Version, err, fitWhy)
 		p.sayOn(card, p.tr("reagree.no_fit", row.Version, fitWhy))

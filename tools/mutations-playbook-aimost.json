@@ -76,5 +76,11 @@
   "old": "    return m.group(1) if m else \"\"",
   "new": "    return \"\"",
   "why": "a mark in the command names no run"
+ },
+ {
+  "file": "contrib/aimost/playbooks.py",
+  "old": "(?:start|done|fail|wait|stop|decide|choose)",
+  "new": "(?:start|done|fail|wait|stop|decide)",
+  "why": "a choose mark names no run"
  }
 ]

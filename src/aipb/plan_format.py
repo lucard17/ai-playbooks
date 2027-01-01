@@ -432,6 +432,11 @@ def check(plan: dict, known: Iterable[str], people: Iterable[str], words: Iterab
             if s["who"] not in people and not checkable(s["done"], words):
                 out.append("%s %s%s: the condition cannot be checked — give a number, a link, a command or a state: %r"
                            % (s.get("kind"), n, " (line %d)" % s["line"] if s.get("line") else "", s["done"]))
+        elif s.get("variants"):
+            for vname, v in s["variants"].items():
+                if isinstance(v, dict) and re.strip(v.get("ensure") or "") and not checkable(v["ensure"], words):
+                    out.append(UNCHECKABLE.replace("'Done when'", "'ensure'") % ("%s (variant %s)" % (n, vname))
+                               + " (line %d): %r" % (s.get("line") or 0, v["ensure"]) if plan.get("format") == "blocks" else UNCHECKABLE % n)
         elif not re.strip(s["done"]) and plan.get("format") == "blocks":
             pass  # "no ensure" is a parse error already
         elif not checkable(s["done"], words):

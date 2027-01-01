@@ -55,8 +55,8 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "if len(why.strip()) < 10 or",
-  "new": "if len(why.strip()) < 1 or",
+  "old": "if len(why.strip()) < 10:",
+  "new": "if len(why.strip()) < 1:",
   "why": "a local run gives a one-word reason"
  },
  {

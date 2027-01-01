@@ -392,10 +392,14 @@ class Cancel(Shared):
     def test_the_reason_is_one_line_of_the_right_length_and_the_id_is_an_id(self):
         self.go(self.run_view())
         for argv, said in (([RUN], "--why is one line"), ([RUN, "--why", ""], "--why is one line"), ([RUN, "--why", "x" * 201], "--why is one line"),
-                           ([RUN, "--why", "a\nb"], "--why is one line"), (["Not an id", "--why", "x"], "usage"), ([RUN, "--why"], "--why is one line")):
+                           ([RUN, "--why", "a\nb"], "--why is one line"), (["Not an id", "--why", "x"], "usage")):
             rc, out, err = pb("cancel", *argv)
             self.assertEqual((rc, self.asked()), (1, []), argv)
             self.assertIn(said, err)
+        for argv in ([RUN, "--why"], [RUN, "--why", "--attempt=1"], [RUN, "--why", "--role"], [RUN, "--why="]):
+            rc, out, err = pb("cancel", *argv)
+            self.assertEqual((rc, self.asked()), (2, []), argv)
+            self.assertIn("--why needs a value (use --why=<value> when the value starts with --)", err)
 
     def test_a_reason_the_card_would_cut_or_clear_is_not_sent_changed(self):
         self.go(self.run_view(), {"stdout": "{}"}, confirm_stdout=self.pressed())
@@ -425,7 +429,7 @@ class Cancel(Shared):
     def test_a_requested_run_is_withdrawn_by_the_bot_that_asked_with_no_card(self):
         self.go(self.run_view(state="requested", requested_by="alice-builder", trigger="autorun"),
                 withdraw={"stdout": json.dumps({"run": RUN, "state": "cancelled", "by": "alice-builder", "why": "the head moved"})})
-        rc, out, err = pb("cancel", RUN, "--why", "the head moved")
+        rc, out, err = pb("cancel", RUN, "--why=the head moved")
         self.assertEqual(rc, 0, err)
         self.assertEqual(self.asked(), [])
         self.assertIn("run %s is cancelled — on the server" % RUN, out)
@@ -455,7 +459,9 @@ class Cancel(Shared):
 
     def test_the_reason_and_the_id_are_refused_before_any_http_call(self):
         self.go(self.run_view(state="requested"))
-        for argv in ([RUN], [RUN, "--why", ""], [RUN, "--why", "x" * 201], [RUN, "--why", "a\nb"], ["Not an id", "--why", "x"], [RUN, "--why"]):
+        for argv in ([RUN], [RUN, "--why", ""], [RUN, "--why", "x" * 201], [RUN, "--why", "a\nb"], ["Not an id", "--why", "x"]):
             rc, out, err = pb("cancel", *argv)
             self.assertEqual(rc, 1, argv)
-        self.assertEqual(self.api_calls(), [])
+        rc, out, err = pb("cancel", RUN, "--why")
+        self.assertEqual((rc, self.api_calls()), (2, []))
+        self.assertIn("--why needs a value", err)

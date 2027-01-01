@@ -877,7 +877,7 @@
  },
  {
   "file": "mattermost-plugin/server/runs.go",
-  "old": "if r.SHA != agreed.SHA && (r.SFP != fps[n] || keepDropped[n]) {",
+  "old": "if !recKept(r, agreed.SHA, fps[n], keepDropped, n) {",
   "new": "if false {",
   "why": "a mark of an edited step counts"
  },
@@ -4691,14 +4691,14 @@
  },
  {
   "file": "mattermost-plugin/server/lang.go",
-  "old": "\"To start a step: `aipb playbook start %s <step>`.\"",
-  "new": "\"To start a step: `aipb playbook start %s <stp>`.\"",
+  "old": "\"To start a step: `aipb playbook start %s <step>` (a step with variants",
+  "new": "\"To start a step: `aipb playbook start %s <stp>` (a step with variants",
   "why": "the ready post does not give the command that starts a step by the run id"
  },
  {
   "file": "mattermost-plugin/server/gocard.go",
-  "old": " + \"\\n\" + startHintIn(lang, run)",
-  "new": "",
+  "old": "startHintFor(lang, run, anyVariants)",
+  "new": "startHintFor(lang, run, anyVariants)[:0]",
   "why": "the post that starts a run does not give the command to start a step"
  },
  {
@@ -7015,8 +7015,8 @@
  },
  {
   "file": "mattermost-plugin/server/mandate.go",
-  "old": "if what != \"\" {\n\t\t\twhy += \": \" + what\n\t\t}",
-  "new": "if false {\n\t\t\twhy += \": \" + what\n\t\t}",
+  "old": "\t\t\tif what != \"\" {\n\t\t\t\twhy += \": \" + what\n\t\t\t}",
+  "new": "\t\t\tif false {\n\t\t\t\twhy += \": \" + what\n\t\t\t}",
   "why": "a refusal does not carry its reason up to the answer"
  },
  {
@@ -7033,8 +7033,8 @@
  },
  {
   "file": "mattermost-plugin/server/mandate.go",
-  "old": "Step: d.Current, Kind: \"command\"}, nil",
-  "new": "Step: d.Current}, nil",
+  "old": "return mandateAnswer{Why: mandateCut(why, mandateWhyMax), Run: run.ID, Step: d.Current, Kind: \"command\"}, nil",
+  "new": "return mandateAnswer{Why: mandateCut(why, mandateWhyMax), Run: run.ID, Step: d.Current}, nil",
   "why": "a command refusal does not say it is about the command"
  },
  {
@@ -8151,8 +8151,8 @@
  },
  {
   "file": "mattermost-plugin/server/fingerprint.go",
-  "old": "\t\tif k == \"say\" || (flexible && (k == \"note\" || k == \"line\")) {",
-  "new": "\t\tif k == \"say\" || (flexible && false) {",
+  "old": "\t\tif k == \"say\" || k == \"_variants_order\" || (flexible && (k == \"note\" || k == \"line\")) {",
+  "new": "\t\tif k == \"say\" || k == \"_variants_order\" || (flexible && false) {",
   "why": "the flexible fingerprint keeps note and line"
  },
  {
@@ -8241,13 +8241,13 @@
  },
  {
   "file": "mattermost-plugin/server/gitplaybooks.go",
-  "old": "\tif bad := noteProblems(plan); bad != \"\" {\n\t\treturn Version{}, nil, \"the server refuses the playbook: \" + bad, nil\n\t}",
-  "new": "\tif bad := noteProblems(plan); false && bad != \"\" {\n\t\treturn Version{}, nil, \"the server refuses the playbook: \" + bad, nil\n\t}",
+  "old": "\tif bad := playbookProblems(plan); bad != \"\" {\n\t\treturn Version{}, nil, \"the server refuses the playbook: \" + bad, nil\n\t}",
+  "new": "\tif bad := playbookProblems(plan); false && bad != \"\" {\n\t\treturn Version{}, nil, \"the server refuses the playbook: \" + bad, nil\n\t}",
   "why": "a git import takes a strict playbook with a note or an invisible character in a note"
  },
  {
   "file": "mattermost-plugin/server/gitagree.go",
-  "old": "\t\tplan, perrs := ParsePlan(v.Text)\n\t\tif plan == nil || len(perrs) > 0 || noteProblems(plan) != \"\" {\n\t\t\treturn nil\n\t\t}",
+  "old": "\t\tplan, perrs := ParsePlan(v.Text)\n\t\tif plan == nil || len(perrs) > 0 || playbookProblems(plan) != \"\" {\n\t\t\treturn nil\n\t\t}",
   "new": "\t\tplan, perrs := ParsePlan(v.Text)\n\t\tif plan == nil || len(perrs) > 0 {\n\t\t\treturn nil\n\t\t}",
   "why": "a git agreement press takes a strict playbook with a note or an invisible character in a note"
  },
@@ -8442,5 +8442,221 @@
   "old": "\tif _, ok := p.reagreeDrops[key]; !ok && len(p.reagreeDrops) >= maxReagreeDrops {",
   "new": "\tif _, ok := p.reagreeDrops[key]; !ok && len(p.reagreeDrops) >= maxReagreeDrops && false {",
   "why": "the re-agreement drop cache is never evicted when full"
+ },
+ {
+  "file": "mattermost-plugin/server/variants.go",
+  "old": "\tif r.SHA == digest {\n\t\treturn true\n\t}",
+  "new": "\tif true {\n\t\treturn true\n\t}",
+  "why": "records under an old digest count for the new digest"
+ },
+ {
+  "file": "mattermost-plugin/server/variants.go",
+  "old": "\t\t\tif loopMode == \"do\" {\n\t\t\t\tout.Round++\n\t\t\t}",
+  "new": "\t\t\tif loopMode == \"do\" {\n\t\t\t\tout.Round += 0\n\t\t\t}",
+  "why": "a do loop pass does not open a new round"
+ },
+ {
+  "file": "mattermost-plugin/server/variants.go",
+  "old": "\t\t\t\tif kind == \"fix\" || kind == \"rollback\" {\n\t\t\t\t\tout.Round++\n\t\t\t\t}",
+  "new": "\t\t\t\tif kind == \"fix\" || kind == \"rollback\" {\n\t\t\t\t\tout.Round += 0\n\t\t\t\t}",
+  "why": "a fail with fix does not open a new round"
+ },
+ {
+  "file": "mattermost-plugin/server/variants.go",
+  "old": "\t\tcase \"take\":\n\t\t\tout.Choice = \"\"",
+  "new": "\t\tcase \"take\":\n\t\t\tout.Choice = out.Choice",
+  "why": "a take does not drop the preliminary choice"
+ },
+ {
+  "file": "mattermost-plugin/server/variants.go",
+  "old": "\t\t\tif r.Round == 0 || r.Round == out.Round {",
+  "new": "\t\t\tif r.Round == 0 || true {",
+  "why": "a stale round's choice is taken for the current round"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_parse.go",
+  "old": "\t\t\tcommon[\"variants\"] = vs",
+  "new": "\t\t\tcommon[\"_variants\"] = vs",
+  "why": "the parsed steps carry no variants"
+ },
+ {
+  "file": "mattermost-plugin/server/trigger.go",
+  "old": "\t\tif len(names) < 2 {\n\t\t\treturn fmt.Sprintf(\"%sstep %s: a step with variants names two or more (has %s)\", line, StepNum(s), strings.Join(names, \", \"))",
+  "new": "\t\tif len(names) < 1 {\n\t\t\treturn fmt.Sprintf(\"%sstep %s: a step with variants names two or more (has %s)\", line, StepNum(s), strings.Join(names, \", \"))",
+  "why": "one variant is accepted as a set of variants"
+ },
+ {
+  "file": "mattermost-plugin/server/trigger.go",
+  "old": "\t\tif !flexible {\n\t\t\treturn fmt.Sprintf(\"%sstep %s: variant is only for a flexible playbook — add Mode: flexible to the playbook\", line, StepNum(s))",
+  "new": "\t\tif false && !flexible {\n\t\t\treturn fmt.Sprintf(\"%sstep %s: variant is only for a flexible playbook — add Mode: flexible to the playbook\", line, StepNum(s))",
+  "why": "a variant in a strict playbook is accepted"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate.go",
+  "old": "\t\t\t\tok, what = true, \"step's command (variant \"+variantName+\")\"",
+  "new": "\t\t\t\tok, what = true, \"step's command\"",
+  "why": "the covered answer does not name the variant"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate.go",
+  "old": "\t\t} else if !variantOpen {",
+  "new": "\t\t} else if false && !variantOpen {",
+  "why": "a work command before the attempt opens is judged against an empty do"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\t\tif mark == \"run\" {\n\t\t\treturn bad(\"state\", \"the step is started: close it first — fail or wait — then choose in the next attempt\")\n\t\t}",
+  "new": "\t\tif mark == \"run\" {\n\t\t\treturn nil\n\t\t}",
+  "why": "a choice on a started step is accepted"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\t\tif !ra.Open || c.req.Attempt != ra.Attempt {",
+  "new": "\t\tif !ra.Open {",
+  "why": "a mark of another attempt is accepted"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\t\tif c.req.Value != ra.Variant {",
+  "new": "\t\tif false {",
+  "why": "a mark of another variant is accepted"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\t\t\tif c.req.Value == \"\" {\n\t\t\t\tc.req.Value = ra.Choice\n\t\t\t}",
+  "new": "\t\t\tif c.req.Value == \"\" {\n\t\t\t\t_ = ra.Choice\n\t\t\t}",
+  "why": "a start without --variant does not use the preliminary choice"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\t\tans[\"attempt\"] = e.Attempt",
+  "new": "\t\tans[\"attempt\"] = 0",
+  "why": "the answer of a mark names no attempt"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "\t\t\td.CurrentVariant = d.Steps[i].Variant",
+  "new": "\t\t\td.CurrentVariant = \"\"",
+  "why": "the run detail names no chosen variant"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "\t\t\tst.Variants = names",
+  "new": "\t\t\t_ = names",
+  "why": "the run detail serves no variants of a step"
+ },
+ {
+  "file": "mattermost-plugin/server/reagree.go",
+  "old": "\tparts = append(parts, d6StepStrings(s, \"variants\")...)",
+  "new": "\t_ = d6StepStrings(s, \"variants\")",
+  "why": "the files a variant names are not in the D6 carry"
+ },
+ {
+  "file": "mattermost-plugin/server/variants.go",
+  "old": "\t\t\t} else if whileSeen {\n\t\t\t\tout.Round++\n\t\t\t} else {\n\t\t\t\twhileSeen = true\n\t\t\t}",
+  "new": "\t\t\t} else if whileSeen {\n\t\t\t\tout.Round += 0\n\t\t\t} else {\n\t\t\t\twhileSeen = true\n\t\t\t}",
+  "why": "a while loop pass after a fail-fix does not increase the round"
+ },
+ {
+  "file": "mattermost-plugin/server/variants.go",
+  "old": "\t\t\t\tif kind == \"rollback\" {\n\t\t\t\t\tout.RollbackAttempt, out.RollbackVariant = fallbackAtt, out.Variant\n\t\t\t\t}",
+  "new": "\t\t\t\tif kind == \"rollback\" {\n\t\t\t\t\tout.RollbackAttempt, out.RollbackVariant = fallbackAtt, \"\"\n\t\t\t\t}",
+  "why": "the failed rollback attempt is not remembered"
+ },
+ {
+  "file": "mattermost-plugin/server/variants.go",
+  "old": "\t\tcase \"take\":\n\t\t\tout.Choice = \"\"",
+  "new": "\t\tcase \"take\":\n\t\t\tout.Choice = out.Choice",
+  "why": "a take does not drop the preliminary choice"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\t\tif ev == \"rolled-back\" {\n\t\t\tbase := ra.RollbackAttempt",
+  "new": "\t\tif false {\n\t\t\tbase := ra.RollbackAttempt",
+  "why": "a rolled-back mark is judged only against an open attempt"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\t\tif mark == \"rollback\" {\n\t\t\treturn bad(\"state\", \"the step is rolling back: close the rollback with fail --rolled-back, then choose in the next attempt\")\n\t\t}",
+  "new": "\t\tif false {\n\t\t\treturn bad(\"state\", \"the step is rolling back: close the rollback with fail --rolled-back, then choose in the next attempt\")\n\t\t}",
+  "why": "choose in rollback does not name the way out"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\tif !hasVar && (c.req.Attempt != 0 || (isIn(ev, \"start\", \"done\", \"fail\", \"rolled-back\", \"wait\") && c.req.Value != \"\")) {",
+  "new": "\tif false && (c.req.Attempt != 0 || (isIn(ev, \"start\", \"done\", \"fail\", \"rolled-back\", \"wait\") && c.req.Value != \"\")) {",
+  "why": "a plain step accepts --attempt or --variant silently"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\tif req.Ev == \"choose\" { // the CLI verb of the preliminary choice; its journal record is `variant` (D7)\n\t\treq.Ev = \"variant\"\n\t}",
+  "new": "\tif false {\n\t\treq.Ev = \"variant\"\n\t}",
+  "why": "an ev choose on the JSON route is refused"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "\t\t\t\tst.Choice = ra.Choice",
+  "new": "\t\t\t\tst.Choice = \"\"",
+  "why": "the run detail leaves the pending choice out"
+ },
+ {
+  "file": "mattermost-plugin/server/trigger.go",
+  "old": "\t\t\tif pf.id != \"\" && !pf.bot {\n\t\t\t\treturn fmt.Sprintf(\"step %s: a variant step is done by a role or bot, not by a person (%s)\", StepNum(s), pf.name), nil\n\t\t\t}",
+  "new": "\t\t\tif false {\n\t\t\t\treturn fmt.Sprintf(\"step %s: a variant step is done by a role or bot, not by a person (%s)\", StepNum(s), pf.name), nil\n\t\t\t}",
+  "why": "a variant step of a person is published"
+ },
+ {
+  "file": "mattermost-plugin/server/clockrules.go",
+  "old": "\tkey := \"start.hint\"\n\tif variant {\n\t\tkey = \"start.hint_variant\"\n\t}",
+  "new": "\tkey := \"start.hint\"\n\tif false {\n\t\tkey = \"start.hint_variant\"\n\t}",
+  "why": "the ready notice of a variant step gives no variant hint"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_parse.go",
+  "old": "\t\town.variantOrder = append(own.variantOrder, name)",
+  "new": "\t\t_ = own.variantOrder",
+  "why": "the parser loses the source order of variants"
+ },
+ {
+  "file": "mattermost-plugin/server/fingerprint.go",
+  "old": "\t\tif k == \"say\" || k == \"_variants_order\" || (flexible && (k == \"note\" || k == \"line\")) {",
+  "new": "\t\tif k == \"say\" || (flexible && (k == \"note\" || k == \"line\")) {",
+  "why": "the flexible fingerprint includes the variant order key"
+ },
+ {
+  "file": "mattermost-plugin/server/api.go",
+  "old": "\t\tif len(order) > 0 {\n\t\t\tview.VariantOrder = order\n\t\t}",
+  "new": "\t\tif false {\n\t\t\tview.VariantOrder = order\n\t\t}",
+  "why": "the playbook page payload carries no variant order"
+ },
+ {
+  "file": "mattermost-plugin/server/trigger.go",
+  "old": "\t\tfor _, who := range performerNames(asString(s[\"who\"])) {\n\t\t\tif strings.Contains(who, \"${\") {",
+  "new": "\t\tfor _, who := range performerNames(asString(s[\"who\"])) {\n\t\t\tif false {",
+  "why": "a value in the who: of a variant step passes the server check"
+ },
+ {
+  "file": "mattermost-plugin/server/request.go",
+  "old": "\tif msg, perr := p.variantPersonProblem(plan, owner); perr != nil {\n\t\treturn Run{}, nil, refuse(perr.code, \"%s\", perr.msg)\n\t} else if msg != \"\" {\n\t\treturn Run{}, nil, refusal409(\"%s\", msg)\n\t}",
+  "new": "\tif msg, perr := p.variantPersonProblem(plan, owner); false && perr != nil {\n\t\treturn Run{}, nil, refuse(perr.code, \"%s\", perr.msg)\n\t} else if false && msg != \"\" {\n\t\treturn Run{}, nil, refusal409(\"%s\", msg)\n\t}",
+  "why": "a run request over a variant step of a person is accepted"
+ },
+ {
+  "file": "mattermost-plugin/server/reagree.go",
+  "old": "\towner, oerr := p.store.Owner(run.Playbook)\n\tif oerr != nil {\n\t\treturn nil, nil, nil, \"\", nil, oerr\n\t}\n\tif msg, perr := p.variantPersonProblem(newPlan, owner); perr != nil {\n\t\treturn nil, nil, nil, perr.msg, nil, nil\n\t} else if msg != \"\" {\n\t\treturn nil, nil, nil, msg, nil, nil\n\t}",
+  "new": "\towner, oerr := p.store.Owner(run.Playbook)\n\tif oerr != nil {\n\t\treturn nil, nil, nil, \"\", nil, oerr\n\t}\n\tif msg, perr := p.variantPersonProblem(newPlan, owner); false && perr != nil {\n\t\treturn nil, nil, nil, perr.msg, nil, nil\n\t} else if false && msg != \"\" {\n\t\treturn nil, nil, nil, msg, nil, nil\n\t}",
+  "why": "a re-agreement to a variant step of a person is offered"
+ },
+ {
+  "file": "mattermost-plugin/server/reagree.go",
+  "old": "\tif oerr != nil {\n\t\treturn nil, nil, nil, \"\", nil, oerr\n\t}",
+  "new": "\tif false && oerr != nil {\n\t\treturn nil, nil, nil, \"\", nil, oerr\n\t}",
+  "why": "a re-agreement skips the person check when the owner cannot be read"
+ },
+ {
+  "file": "mattermost-plugin/server/reagree.go",
+  "old": "\t\tp.sayOn(card, p.tr(\"reagree.no_fit_error\", row.Version, err.Error()))",
+  "new": "\t\tp.sayOn(card, p.tr(\"reagree.no_fit\", row.Version, \"\"))",
+  "why": "a re-agreement that could not be checked names no failure"
  }
 ]

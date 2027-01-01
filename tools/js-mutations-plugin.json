@@ -1822,5 +1822,29 @@
   "old": "        watchdog: \"answer the watchdog",
   "new": "        watchdogX: \"answer the watchdog",
   "why": "run watchdog (D83): the waits list has no words for the watchdog card"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "const keys = s.variants && typeof s.variants === \"object\" && !Array.isArray(s.variants) ? Object.keys(s.variants).filter((k) => typeof k === \"string\") : [];",
+  "new": "const keys = false && typeof s.variants === \"object\" && !Array.isArray(s.variants) ? Object.keys(s.variants).filter((k) => typeof k === \"string\") : [];",
+  "why": "the playbook page leaves the variants out"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "str(d.current_variant) && Number(d.current_attempt) > 0 ? h(\"div\", {key: \"cv\", style: S.muted}, \"chosen variant: \" + str(d.current_variant) +",
+  "new": "false ? h(\"div\", {key: \"cv\", style: S.muted}, \"chosen variant: \" + str(d.current_variant) +",
+  "why": "the run page leaves the chosen variant out"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "choice && !variant ? \"choice \" + choice + \" (not started)\" : \"\"",
+  "new": "false ? \"choice \" + choice + \" (not started)\" : \"\"",
+  "why": "the run page leaves a pending choice out"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "const listed = order && typeof order === \"object\" && Array.isArray(order[str(s.num)]) ? order[str(s.num)].map(str).filter((k) => keys.includes(k)) : [];",
+  "new": "const listed = false ? order[str(s.num)].map(str).filter((k) => keys.includes(k)) : [];",
+  "why": "the playbook page puts the variants in map order instead of the source order"
  }
 ]

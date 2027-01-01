@@ -100,5 +100,11 @@
   "old": "        suffix = tr(cfg, \"n.iteration\", it) if isinstance(s.get(\"loop\"), str) and it > 1 else \"\"",
   "new": "        suffix = \"\"",
   "why": "a notice of a loop body step does not name its pass"
+ },
+ {
+  "file": "src/aipb/plan_handover.py",
+  "old": "            if s.get(\"variants\"):\n                msg = tr(cfg, \"n.step_variant\", name, plan_cards.name(s), plan_cards.spoken(s), name, n, \", \".join(s[\"variants\"]))",
+  "new": "            if False:\n                msg = tr(cfg, \"n.step_variant\", name, plan_cards.name(s), plan_cards.spoken(s), name, n, \", \".join(s[\"variants\"]))",
+  "why": "the ready notice of a variant step leaves the variants and the variant start hint out"
  }
 ]

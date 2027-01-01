@@ -66,7 +66,7 @@ class Request(Autorun):
 
     def test_the_start_condition_flags_travel_in_the_body_of_new(self):
         self.share()
-        rc, out, err = self.new(self.case(), "--on", "2", "--since", "6m", "--seen", "1m")
+        rc, out, err = self.new(self.case(), "--on=2", "--since", "6m", "--seen=1m")
         self.assertEqual((rc, err), (0, ""))
         (method, route, body), = [c for c in self.server.calls if c[1] != "/api/v1/health"]
         self.assertEqual((method, route), ("POST", "/api/v1/playbooks/%s/runs" % NAME))
@@ -76,7 +76,8 @@ class Request(Autorun):
     def test_bad_start_flags_are_usage_errors_before_any_call(self):
         self.share()
         for argv, want in ((("--on", "0"), "--on is the number of a start: condition: 1, 2, …"),
-                           (("--on",), "--on is the number of a start: condition: 1, 2, …"),
+                           (("--on",), "--on needs a value (use --on=<value> when the value starts with --)"),
+                           (("--on", "--since", "6m"), "--on needs a value (use --on=<value> when the value starts with --)"),
                            (("--since", "1.5h"), "--since is a duration like 6m or 2h"),
                            (("--seen", "abc"), "--seen is a duration like 6m or 2h")):
             rc, out, err = self.new(self.case(), *argv)
@@ -470,3 +471,21 @@ class GrantAsk(Isolated):
         rc, out, err = pb("grants", "--role", "dev")
         self.assertEqual(rc, 1)
         self.assertIn("bad role", err)
+
+    def test_equals_values_and_empty_equals_are_handled(self):
+        ok = {"stdout": json.dumps({"card": "c1", "link": "", "role": "dev", "kind": "tag", "value": "release",
+                                    "term": "12h", "term_secs": 43200, "set_digest": "x", "items": []})}
+        self.aimost(**self.routes(card=ok))
+        rc, out, err = pb("grant-ask", "--role=dev", "--tag=release", "--term=12h", "--thread=" + TID)
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(self.card_bodies(), [{"state": "on", "role": "dev", "kind": "tag", "value": "release",
+                                               "term": "12h", "thread": TID}])
+        self.aimost(api={"routes": {GRANTS + "?role=dev": {"stdout": json.dumps([{"id": 1, "role": "dev", "kind": "tag",
+                                                                                 "value": "release", "state": "active", "given_by": "alice"}])}}})
+        rc, out, err = pb("grants", "--role=dev")
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(self.api_calls()[-1]["args"][2], "/plugins/ai-playbooks/api/v1/grants?role=dev")
+        for args in (("grant-ask", "--role="), ("grant-ask", "--role", "--tag=x"), ("grants", "--role="), ("grants", "--role", "--tag=x")):
+            rc, out, err = pb(*args)
+            self.assertEqual(rc, 2, (args, err))
+            self.assertIn("--role needs a value", err)

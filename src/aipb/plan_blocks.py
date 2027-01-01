@@ -29,6 +29,8 @@ SINGLE = ("who", "after", "within", "say", "not-before", "not-after", "when")
 LOOP_SINGLE = ("who", "after", "within", "say", "not-before", "not-after")
 REFUSED_ON_LOOP = ("when", "confirm", "do", "require", "ensure")
 FIELD = re.compile(r"^([a-z]+(?:-[a-z]+)?)(:?)(?:\s+(.*))?$")
+VARIANT = re.compile(r"^variant\s+(\S+)\s*$")
+VARIANT_NAME = re.compile(r"^[a-z][a-z0-9_-]{0,23}$")
 SECTIONS = ("require", "do", "ensure", "else")
 NOTE = "note"
 LOOP_SECTIONS = ("else",)
@@ -183,6 +185,25 @@ class _P:
                     self.err(no, "body without a body")
                 last = None
                 continue
+            if branches is not None or loop is not None:
+                hal = _head(text)
+                if re.match(r"^variant\b", hal):
+                    if branches is not None:
+                        self.err(no, "variant is not allowed on an if — variants are for a step or a recovery")
+                    else:
+                        self.err(no, "variant is not allowed on a %s — variants are for a step or a recovery" % loop["t"])
+                    self.i += 1
+                    while self.i < len(self.L) and self.L[self.i][1] > ind:
+                        self.i += 1
+                    last = None
+                    continue
+            elif branches is None and loop is None:
+                mv = VARIANT.match(_head(text))
+                if mv:
+                    self.i += 1
+                    self.variant_block(ind, no, out, mv.group(1))
+                    last = None
+                    continue
             m = FIELD.match(text)
             key = m.group(1) if m else ""
             if loop is not None:
@@ -235,6 +256,43 @@ class _P:
             self.i += 1
         return out
 
+    def variant_block(self, indent: int, no: int, out: dict, name: str) -> None:
+        """One `variant <name>` block of a step: its own `do` and `ensure` sections, each with continuation lines."""
+        variants = out.setdefault("variants", {})
+        dup = name in variants
+        if dup:
+            self.err(no, "variant %s given twice" % name)
+        fields: Dict[str, str] = {}
+        cur, vi = None, None
+        while self.i < len(self.L):
+            lno, lind, ltext = self.L[self.i]
+            if lind <= indent:
+                break
+            self.i += 1
+            if vi is None:
+                vi = lind
+            if lind < vi:
+                self.err(lno, "unexpected indent: %s" % ltext)
+                continue
+            if lind > vi:
+                if cur:
+                    fields[cur] += "\n" + ltext
+                else:
+                    self.err(lno, "unexpected indent: %s" % ltext)
+                continue
+            m = FIELD.match(ltext)
+            key = m.group(1) if m else ""
+            if m and m.group(1) in ("do", "ensure"):
+                if key in fields:
+                    self.err(lno, "%s given twice in variant %s" % (key, name))
+                fields[key] = re.strip(m.group(3) or "")
+                cur = key
+            else:
+                self.err(lno, "unknown field in variant %s: %s" % (name, ltext))
+                cur = None
+        if not dup:
+            variants[name] = {"do": fields.get("do", ""), "ensure": fields.get("ensure", "")}
+
 
 def _else(text: str) -> dict:
     m = ELSE.match(re.strip((text or "")))
@@ -280,6 +338,9 @@ def _unroll(nodes: List[dict], suffix: str, env: Dict[str, str], branch, group: 
             common["say"] = _subst(n["say"], env)  # the line for the person; a step without one is refused by check
         if "note" in n:
             common["note"] = n["note"]  # explanation of a flexible playbook: no value substitution
+        if n.get("variants"):
+            common["variants"] = {nm: {"do": _subst(v.get("do", ""), env), "ensure": _subst(v.get("ensure", ""), env)}
+                                  for nm, v in n["variants"].items()}
         if "when" in n:
             common["when"] = _subst(n["when"], env)  # the condition on the values of a case; evaluated when the case is expanded
         for key in ("not-before", "not-after"):  # the window of a step: only when the step has one
@@ -339,7 +400,7 @@ def _unroll(nodes: List[dict], suffix: str, env: Dict[str, str], branch, group: 
                                  require=_subst(n.get("require", ""), env), do=do))
         if t == "step" and "else" not in n:
             out["errors"].append("step %s: no else (fix <N> | rollback (…) | stop | run <recovery>)" % sid)
-        if t == "step" and "ensure" not in n:
+        if t == "step" and "ensure" not in n and not n.get("variants"):
             out["errors"].append("step %s: no ensure" % sid)
 
 
@@ -437,6 +498,11 @@ def bare_name_problems(text: str, plan: dict) -> List[str]:
                             ("else", s["if_not"].get("text") if s["if_not"].get("kind") == "rollback" else "")):
             if body:
                 scan("%s (%s)" % (where, field), body)
+        for vname, v in (s.get("variants") or {}).items():
+            if isinstance(v, dict):
+                for field in ("do", "ensure"):
+                    if v.get(field):
+                        scan("%s (variant %s %s)" % (where, vname, field), v[field])
     return out
 
 
@@ -565,11 +631,59 @@ def say_problems(plan: dict) -> List[str]:
     return out
 
 
+def variant_stats(plan: dict) -> Tuple[int, int]:
+    """(N variant blocks, M steps that have variants) of a parsed plan."""
+    steps = plan.get("steps") or []
+    n = sum(len(s.get("variants") or {}) for s in steps)
+    m = sum(1 for s in steps if s.get("variants"))
+    return n, m
+
+
+def variant_problems(plan: dict, people=()) -> List[str]:
+    """A `variant` block is only in a flexible playbook, on a step or recovery: two or more, each with do and ensure, a name
+    `[a-z][a-z0-9_-]*` at most 24 characters, unique, and no step-level do/ensure beside them; a variant step names a role or
+    bot only, not a person."""
+    from . import plan_format
+    people = set(people or ())
+    out: List[str] = []
+    flexible = plan.get("mode") == "flexible"
+    for s in plan.get("steps") or []:
+        vs = s.get("variants")
+        if not isinstance(vs, dict) or not vs:
+            continue
+        line = "line %d: " % s["line"] if s.get("line") else ""
+        if s.get("kind") in ("if", "while"):
+            out.append("%s%s: variant is only for a step or a recovery — a condition takes no variant" % (line, s["num"]))
+            continue
+        if not flexible:
+            out.append("%sstep %s: variant is only for a flexible playbook — add Mode: flexible to the playbook" % (line, s["num"]))
+            continue
+        if s.get("do") or s.get("done"):
+            out.append("%sstep %s: a step with variants takes no do or ensure of its own" % (line, s["num"]))
+        for who in plan_format.performers(s.get("who") or ""):
+            if "${" in who:
+                out.append("%sstep %s: a variant step's who: names a role or bot, not a value (%s)" % (line, s["num"], who))
+            elif who in people:
+                out.append("%sstep %s: a variant step is done by a role or bot, not by a person (%s)" % (line, s["num"], who))
+        for name in vs:
+            if not VARIANT_NAME.match(name):
+                out.append("%sstep %s: variant %r — a name is a-z, 0-9, _ and -, starting with a letter, at most 24 characters"
+                           % (line, s["num"], name))
+        if len(vs) < 2:
+            out.append("%sstep %s: a step with variants names two or more (has %s)" % (line, s["num"], ", ".join(vs)))
+        for name, v in vs.items():
+            if not (isinstance(v, dict) and (v.get("do") or "").strip()):
+                out.append("%sstep %s: variant %s has no do" % (line, s["num"], name))
+            if not (isinstance(v, dict) and (v.get("ensure") or "").strip()):
+                out.append("%sstep %s: variant %s has no ensure" % (line, s["num"], name))
+    return out
+
+
 def check(plan: dict, people) -> List[str]:
     """What the table check does not know: run targets, recovery use, noreturn, if conditions, leftover ${…}, a `when:` that
     was not evaluated from the values of a case."""
     from .plan_format import checkable  # noqa: F401 — the words come from the caller's check
-    out = id_problems(plan) + say_problems(plan) + note_problems(plan)
+    out = id_problems(plan) + say_problems(plan) + note_problems(plan) + variant_problems(plan, people)
     if not plan.get("source_problems"):  # an expanded case already named what is wrong with a `when:` left in it
         from . import plan_when
         for s in plan["steps"]:
@@ -596,8 +710,12 @@ def check(plan: dict, people) -> List[str]:
             if r not in steps or steps[r]["kind"] != "recovery":
                 out.append("step %s: else run %s — no such recovery" % (s["num"], r))
             used_rec.add(r)
-        for field in ("who", "done", "do", "require", "within", "not_before", "not_after"):
-            for m in re.finditer(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}", s.get(field) or ""):
+        texts = [s.get(field) or "" for field in ("who", "done", "do", "require", "within", "not_before", "not_after")]
+        for v in (s.get("variants") or {}).values():
+            if isinstance(v, dict):
+                texts += [v.get("do") or "", v.get("ensure") or ""]
+        for text in texts:
+            for m in re.finditer(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}", text):
                 out.append("step %s: unexpanded ${%s}" % (s["num"], m.group(1)))
     for s in plan["steps"]:
         if s["kind"] == "recovery" and s["num"] not in used_rec:

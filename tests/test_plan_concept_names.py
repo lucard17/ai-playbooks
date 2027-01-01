@@ -144,6 +144,10 @@ class RunFlag(PlanWorld):
         rc, out, err = pb("new", "--case", self.run_dir)
         self.assertEqual(rc, 0, err)
         self.assertEqual(ps.read("app-to-b"), first)
+        shutil.rmtree(ps.path("app-to-b"))
+        rc, out, err = pb("new", "--run=" + self.run_dir)
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(ps.read("app-to-b"), first)
 
     def test_the_words_a_person_reads_say_run(self):
         rc, out, err = pb("new", "--run", self.run_dir)
@@ -259,10 +263,15 @@ class RunFlagUsage(PlanWorld):
             self.assertIn("--run", err)
 
     def test_run_without_a_value_is_a_usage_error_and_a_flag_is_no_value(self):
-        for argv in (("new", "foo", "--run"), ("new", "foo", "--case"), ("new", "--run", "--json"), ("relocate", "foo", "--run")):
+        for argv, flag in ((("new", "foo", "--run"), "--run"), (("new", "foo", "--case"), "--case"),
+                           (("new", "--run", "--json"), "--run"), (("relocate", "foo", "--run"), "--run"),
+                           (("new", "foo", "--run="), "--run"), (("new", "foo", "--case="), "--case"),
+                           (("relocate", "foo", "--run="), "--run"), (("new", "foo", "--concept="), "--concept"),
+                           (("new", "foo", "--from="), "--from"), (("new", "foo", "--values="), "--values"),
+                           (("new", "foo", "--thread="), "--thread"), (("new", "foo", "--local="), "--local")):
             rc, out, err = pb(*argv)
             self.assertEqual(rc, 2, (argv, out, err))
-            self.assertIn("needs a run folder", err, argv)
+            self.assertIn(flag, err, argv)
         self.assertFalse(os.path.exists(ps.path("foo")))
 
 

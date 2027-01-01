@@ -389,8 +389,12 @@ func (p *Plugin) checkAgreement(uid, name string, n int, record string) (Agreeme
 	}
 	if plan, perrs := ParsePlan(v.Text); plan == nil {
 		return none, refuse(http.StatusForbidden, "the server cannot parse the playbook of version %d (%s): no one agrees to a playbook the plugin cannot read", n, strings.Join(perrs, "; "))
-	} else if bad := noteProblems(plan); bad != "" {
+	} else if bad := playbookProblems(plan); bad != "" {
 		return none, refuse(http.StatusForbidden, "the server refuses the playbook of version %d: %s", n, bad)
+	} else if msg, perr := p.variantPersonProblem(plan, owner); perr != nil {
+		return none, refuse(perr.code, "%s", perr.msg)
+	} else if msg != "" {
+		return none, refuse(http.StatusForbidden, "the server refuses the playbook of version %d: %s", n, msg)
 	} else if bad := whenLeftover(plan); bad != "" && !isTemplateVersion(v) {
 		return none, refuse(http.StatusForbidden, "the server refuses the playbook of version %d: %s", n, bad)
 	}

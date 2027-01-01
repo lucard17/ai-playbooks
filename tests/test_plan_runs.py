@@ -125,6 +125,12 @@ class Sending(Mirror):
         (event,) = self.plugin.sent_events()
         self.assertEqual((event["ev"], event["step"], event["why"]), ("wait", "1", "require: host-b is up"))
 
+    def test_a_mirrored_variant_mark_keeps_its_attempt_and_round(self):
+        self.share()
+        self.mark(ev="start", value="fresh", attempt=2, round=3, why="second try")
+        (event,) = self.plugin.sent_events()
+        self.assertEqual((event["attempt"], event["round"], event["value"]), (2, 3, "fresh"))
+
     def test_one_run_id_per_journal(self):
         self.share()
         for _ in range(3):
@@ -204,6 +210,14 @@ class Wire(Mirror):
         w = plan_runs.wire(0, {"ev": "done", "proof": "a\x00b\x1bc\rd\ne\tf\x7fg\x1fh", "by": "x\x00"})
         self.assertEqual((w["proof"], w["by"]), ("abcd\ne\tfgh", "x"))
         self.assertEqual(plan_runs.wire(0, {"ev": "go", "step": "1\x00"})["step"], "1")
+
+    def test_attempt_and_round_are_numbers_on_the_wire(self):
+        w = plan_runs.wire(0, {"ev": "start", "step": "0100-install", "attempt": 2, "round": 3, "value": "fresh"})
+        self.assertEqual((w["attempt"], w["round"], w["value"]), (2, 3, "fresh"))
+        self.assertIsInstance(w["attempt"], int)
+        plain = plan_runs.wire(0, {"ev": "done", "step": "1"})
+        self.assertNotIn("attempt", plain)
+        self.assertNotIn("round", plain)
 
 
 class Budget(Mirror):

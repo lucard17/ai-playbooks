@@ -275,8 +275,15 @@ func (rr *runReader) detail(run Run, evs []RunEvent) RunDetail {
 	hide := secretHider(run.Values)
 	d.CurrentWhat = hide(d.CurrentWhat)
 	d.CurrentSay = hide(d.CurrentSay)
+	d.CurrentVariant = hide(d.CurrentVariant)
+	d.CurrentChoice = hide(d.CurrentChoice)
 	for i := range d.Steps {
 		d.Steps[i].What, d.Steps[i].Why, d.Steps[i].Require = hide(d.Steps[i].What), hide(d.Steps[i].Why), hide(d.Steps[i].Require)
+		d.Steps[i].Variant = hide(d.Steps[i].Variant)
+		d.Steps[i].Choice = hide(d.Steps[i].Choice)
+		for j := range d.Steps[i].Variants {
+			d.Steps[i].Variants[j] = hide(d.Steps[i].Variants[j])
+		}
 	}
 	byNum := make(map[string]*StepState, len(d.Steps))
 	for i := range d.Steps {

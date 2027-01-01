@@ -730,3 +730,132 @@ class ConfirmGo(PlanWorld):
         self.assertTrue(plan_run_marks.go_given(g, member))  # a start of a member does not take the group's go back
         g["events"].append({"ev": "take", "step": "2", "sha": "d"})
         self.assertFalse(plan_run_marks.go_given(g, member))  # a take does
+
+
+class VariantRunMarks(RunMarks):
+    def _variant_detail(self):
+        d = detail(marks=("wait", "wait"))
+        d["mode"] = "flexible"
+        d["steps"][0].update({"variants": ["fresh", "repair"], "attempt": 1, "variant": "repair"})
+        d["current_variant"] = "repair"
+        d["current_attempt"] = 1
+        return d
+
+    def test_a_choose_mark_and_a_variant_start_name_their_variant_and_attempt(self):
+        self.server.detail = self._variant_detail()
+        self.server.mark = ("ok", {"run": RUN, "seq": 3, "event": {"ev": "variant", "step": "1", "value": "fresh"},
+                                   "fold": {"marks": {"1": "wait", "2": "wait"}, "status": "running"}})
+        rc, out, err = pb("choose", RUN, "1", "fresh", "--why", "first")
+        self.assertEqual((rc, err), (0, ""))
+        body = self.server.marks()[0][2]
+        self.assertEqual((body["ev"], body["value"], body["why"]), ("variant", "fresh", "first"))
+        self.assertIn("chose variant fresh", out)
+        self.server.mark = ("ok", {"run": RUN, "seq": 4, "event": {"ev": "start", "step": "1", "value": "repair"},
+                                   "attempt": 2, "fold": {"marks": {"1": "run", "2": "wait"}, "status": "running"}})
+        rc, out, err = pb("start", RUN, "1", "--variant", "repair", "--why", "go")
+        self.assertEqual((rc, err), (0, ""))
+        body = self.server.marks()[1][2]
+        self.assertEqual((body["ev"], body["value"], body["why"]), ("start", "repair", "go"))
+        self.assertIn("attempt 2", out)
+        self.server.mark = ("ok", {"run": RUN, "seq": 5, "event": {"ev": "done", "step": "1"},
+                                   "fold": {"marks": {"1": "done", "2": "wait"}, "status": "running"}})
+        rc, out, err = pb("done", RUN, "1", "--attempt", "2", "--variant", "repair", "--proof", "ok")
+        self.assertEqual((rc, err), (0, ""))
+        body = self.server.marks()[2][2]
+        self.assertEqual((body["ev"], body["attempt"], body["value"], body["proof"]), ("done", 2, "repair", "ok"))
+
+    def test_a_running_variant_step_refuses_a_choice_before_the_plugin_is_asked(self):
+        d = self._variant_detail()
+        d["steps"][0]["mark"] = "run"
+        self.server.detail = d
+        rc, _, err = pb("choose", RUN, "1", "fresh", "--why", "x")
+        self.assertEqual(rc, 1)
+        self.assertIn("the step is started: close it first", err)
+        self.assertEqual(self.server.marks(), [])
+
+    def test_show_names_the_mode_the_variants_and_the_chosen_variant(self):
+        self.server.detail = self._variant_detail()
+        rc, out, err = pb("show", RUN)
+        self.assertEqual(rc, 0, err)
+        self.assertIn("Mode: flexible — 2 variants in 1 steps", out)
+        self.assertIn("variants: fresh, repair", out)
+        self.assertIn("chosen: repair", out)
+        self.assertIn("attempt 1", out)
+
+    def test_show_names_a_pending_choice_without_an_attempt(self):
+        d = self._variant_detail()
+        d.pop("current_variant", None)
+        d.pop("current_attempt", None)
+        d["current_choice"] = "fresh"
+        d["steps"][0].pop("variant", None)
+        d["steps"][0].pop("attempt", None)
+        d["steps"][0]["choice"] = "fresh"
+        self.server.detail = d
+        rc, out, err = pb("show", RUN)
+        self.assertEqual(rc, 0, err)
+        self.assertIn("choice: fresh (not started)", out)
+        self.assertNotIn("chosen:", out)
+        self.assertNotIn("attempt", out)
+
+    def test_a_choose_in_rollback_names_the_rollback_and_choose_needs_a_why(self):
+        d = self._variant_detail()
+        d["steps"][0]["mark"] = "rollback"
+        self.server.detail = d
+        rc, _, err = pb("choose", RUN, "1", "fresh", "--why", "x")
+        self.assertEqual(rc, 1)
+        self.assertIn("rolling back", err)
+        self.assertIn("--rolled-back", err)
+        rc, _, err = pb("choose", RUN, "1", "fresh")
+        self.assertEqual(rc, 2)
+        self.assertIn("why is required", err)
+        rc, _, err = pb("choose", RUN, "1", "fresh", "--why", "x", "--attempt", "1")
+        self.assertEqual(rc, 2)
+        rc, _, err = pb("choose", RUN, "1", "fresh", "--why", "x", "--variant", "other")
+        self.assertEqual(rc, 2)
+        self.assertIn("--variant", err)
+
+    def test_a_plain_step_refuses_attempt_and_variant_flags(self):
+        self.server.detail = detail(marks=("wait", "wait"))
+        rc, _, err = pb("done", RUN, "1", "--attempt", "1", "--proof", "ok")
+        self.assertEqual(rc, 1)
+        self.assertIn("has no variants", err)
+        rc, _, err = pb("start", RUN, "1", "--variant", "fresh", "--why", "x")
+        self.assertEqual(rc, 1)
+        self.assertIn("has no variants", err)
+        rc, _, err = pb("start", RUN, "1", "--attempt", "1")
+        self.assertEqual(rc, 2)
+        self.assertIn("--attempt", err)
+
+    def test_a_flag_without_a_value_at_the_end_is_a_usage_error(self):
+        for args in (("start", RUN, "1", "--variant"),
+                     ("start", RUN, "1", "--attempt"),
+                     ("start", RUN, "1", "--why"),
+                     ("choose", RUN, "1", "fresh", "--why"),
+                     ("choose", RUN, "1", "fresh", "--attempt"),
+                     ("choose", RUN, "1", "fresh", "--variant")):
+            rc, _, err = pb(*args)
+            self.assertEqual(rc, 2, (args, err))
+            self.assertIn(args[-1], err)
+            self.assertEqual(self.server.marks(), [])
+
+    def test_a_value_equal_to_a_flag_name_is_a_value(self):
+        self.server.detail = self._variant_detail()
+        self.server.mark = ("ok", {"run": RUN, "seq": 3, "event": {"ev": "variant", "step": "1", "value": "fresh"},
+                                   "fold": {"marks": {"1": "wait", "2": "wait"}, "status": "running"}})
+        rc, _, err = pb("choose", RUN, "1", "fresh", "--why=--attempt")
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(self.server.marks()[0][2]["why"], "--attempt")
+        rc, _, err = pb("start", RUN, "1", "--attempt")
+        self.assertEqual(rc, 2, err)
+        self.assertIn("--attempt needs a value", err)
+
+    def test_two_flags_in_a_row_need_a_value(self):
+        self.server.detail = self._variant_detail()
+        for args, flag in ((("choose", RUN, "1", "fresh", "--why", "--proof"), "--why"),
+                           (("start", RUN, "1", "--why", "--attempt"), "--why"),
+                           (("done", RUN, "1", "--proof", "--why"), "--proof")):
+            rc, _, err = pb(*args)
+            self.assertEqual(rc, 2, (args, err))
+            self.assertIn("%s needs a value" % flag, err)
+            self.assertIn("use %s=<value> when the value starts with --" % flag, err)
+        self.assertEqual(self.server.marks(), [])

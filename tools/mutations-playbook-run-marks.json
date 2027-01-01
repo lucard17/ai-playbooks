@@ -181,8 +181,8 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "    need = {\"start\": 2, \"done\": 2, \"fail\": 2, \"take\": 2, \"stop\": 2, \"wait\": 2, \"skip\": 2, \"decide\": 3}[cmd]",
-  "new": "    need = {\"start\": 2, \"done\": 2, \"fail\": 2, \"take\": 2, \"stop\": 2, \"skip\": 2, \"decide\": 3}[cmd]",
+  "old": "    need = {\"start\": 2, \"done\": 2, \"fail\": 2, \"take\": 2, \"stop\": 2, \"wait\": 2, \"skip\": 2, \"decide\": 3, \"choose\": 3,\n            \"variant\": 3}[cmd]",
+  "new": "    need = {\"start\": 2, \"done\": 2, \"fail\": 2, \"take\": 2, \"stop\": 2, \"skip\": 2, \"decide\": 3, \"choose\": 3,\n            \"variant\": 3}[cmd]",
   "why": "wait of a plugin run is not a command that takes a step"
  },
  {
@@ -256,5 +256,65 @@
   "old": "    if isinstance(ev, int) and ev > 0:",
   "new": "    if False:",
   "why": "a run under way does not point to fresh explanations"
+ },
+ {
+  "file": "src/aipb/plan_run_marks.py",
+  "old": "    if attempt:\n        rec[\"attempt\"] = attempt",
+  "new": "    if False:\n        rec[\"attempt\"] = attempt",
+  "why": "a plugin mark of a variant step carries no attempt"
+ },
+ {
+  "file": "src/aipb/plan_run_marks.py",
+  "old": "    if ev == \"variant\":\n        mark = s.get(\"mark\") or \"wait\"",
+  "new": "    if False:\n        mark = s.get(\"mark\") or \"wait\"",
+  "why": "a choose mark of a plugin run is not checked as a variant choice"
+ },
+ {
+  "file": "src/aipb/plan_run_marks.py",
+  "old": "    if d.get(\"current_variant\") and d.get(\"current_attempt\"):\n        print(\"  chosen: %s · attempt %d\" % (d[\"current_variant\"], d[\"current_attempt\"]))",
+  "new": "    if False:\n        print(\"  chosen: %s · attempt %d\" % (d[\"current_variant\"], d[\"current_attempt\"]))",
+  "why": "show of a plugin run leaves the chosen variant and attempt out"
+ },
+ {
+  "file": "src/aipb/plan_run_marks.py",
+  "old": "        n = sum(len(s.get(\"variants\") or []) for s in d[\"steps\"] if isinstance(s, dict))",
+  "new": "        n = 0",
+  "why": "show of a plugin run counts no variants"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "    if rec.get(\"attempt\") not in (None, \"\"):\n        out[\"attempt\"] = int(rec[\"attempt\"])",
+  "new": "    if False:\n        out[\"attempt\"] = int(rec[\"attempt\"])",
+  "why": "the mark body sent to the plugin carries no attempt"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if cmd == \"start\" and attempt_s:\n        return _fail(\"--attempt is for done, fail, wait or rolled-back, not start\", 2)",
+  "new": "    if False:\n        return _fail(\"--attempt is for done, fail, wait or rolled-back, not start\", 2)",
+  "why": "a plugin start accepts --attempt silently"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "        if variant:\n            return _fail(\"--attempt and --variant are not flags of choose: aipb playbook choose <run-id> <step> <variant> --why \\\"<reason>\\\"\", 2)",
+  "new": "        if False:\n            return _fail(\"--attempt and --variant are not flags of choose: aipb playbook choose <run-id> <step> <variant> --why \\\"<reason>\\\"\", 2)",
+  "why": "a plugin choose accepts --variant silently"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "        name, eq, value = tok.partition(\"=\")\n        if name in _VALUE_FLAGS:\n            if eq:\n                if not value:\n                    raise _Usage(_missing_msg(name))\n                i += 1\n            else:\n                _next_value(rest, i, name)\n                i += 2\n        else:\n            i += 1",
+  "new": "        name, eq, value = tok.partition(\"=\")\n        if name in _VALUE_FLAGS:\n            if eq:\n                if not value:\n                    raise _Usage(_missing_msg(name))\n                i += 1\n            else:\n                i += 2\n        else:\n            i += 1",
+  "why": "a missing value of one flag is not noticed while looking for another"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "def _opt(rest: List[str], flag: str) -> Tuple[str, List[str]]:\n    i, prefix = 0, flag + \"=\"\n    while i < len(rest):\n        tok = rest[i]\n        if tok == flag:\n            return _next_value(rest, i, flag), rest[:i] + rest[i + 2:]\n        if tok.startswith(prefix):\n            value = tok[len(prefix):]\n            if not value:\n                raise _Usage(_missing_msg(flag))\n            return value, rest[:i] + rest[i + 1:]\n        name, eq, value = tok.partition(\"=\")\n        if name in _VALUE_FLAGS:\n            if eq:\n                if not value:\n                    raise _Usage(_missing_msg(name))\n                i += 1\n            else:\n                _next_value(rest, i, name)\n                i += 2\n        else:\n            i += 1\n    return \"\", rest",
+  "new": "def _opt(rest: List[str], flag: str) -> Tuple[str, List[str]]:\n    i = 0\n    while i < len(rest):\n        if rest[i] == flag:\n            if i + 1 < len(rest):\n                return rest[i + 1], rest[:i] + rest[i + 2:]\n            return \"\", rest[:i]\n        i += 2 if rest[i] in _VALUE_FLAGS else 1\n    return \"\", rest",
+  "why": "a value equal to a flag name is taken for that flag"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "def _is_flag(tok: str) -> bool:\n    return tok.partition(\"=\")[0] in _KNOWN_FLAGS",
+  "new": "def _is_flag(tok: str) -> bool:\n    return tok in _KNOWN_FLAGS",
+  "why": "a known flag with a value after a value flag is taken as a value"
  }
 ]

@@ -65,12 +65,19 @@
 
     // The plan the plugin parsed from the text itself (`plan` of a version) as rows for the page; null when it is not usable. Only
     // strings and numbers are taken, so a field of another shape cannot reach the page as an object.
-    function stepRows(p) {
+    function stepRows(p, order) {
         if (!p || typeof p !== "object" || !Array.isArray(p.steps)) return null;
-        return {title: str(p.title), goal: str(p.goal), steps: p.steps.filter((s) => s && typeof s === "object").map((s) => ({
+        return {title: str(p.title), goal: str(p.goal), mode: str(p.mode), steps: p.steps.filter((s) => s && typeof s === "object").map((s) => {
+            const keys = s.variants && typeof s.variants === "object" && !Array.isArray(s.variants) ? Object.keys(s.variants).filter((k) => typeof k === "string") : [];
+            const listed = order && typeof order === "object" && Array.isArray(order[str(s.num)]) ? order[str(s.num)].map(str).filter((k) => keys.includes(k)) : [];
+            const names = listed.concat(keys.filter((k) => !listed.includes(k)));
+            return {
             num: str(s.num), who: str(s.who), what: str(s.what), after: Array.isArray(s.after) ? s.after.map(str).join(", ") : "",
             done: str(s.done), within: str(s.within), confirm: str(s.confirm),
-            ifNot: s.if_not && typeof s.if_not === "object" ? [str(s.if_not.kind), str(s.if_not.n && s.if_not.n !== 0 ? s.if_not.n : ""), str(s.if_not.text)].filter(Boolean).join(" ") : ""}))};
+            variants: names.map((k) => ({
+                name: str(k), do: str(s.variants[k] && s.variants[k].do), ensure: str(s.variants[k] && s.variants[k].ensure)})),
+            ifNot: s.if_not && typeof s.if_not === "object" ? [str(s.if_not.kind), str(s.if_not.n && s.if_not.n !== 0 ? s.if_not.n : ""), str(s.if_not.text)].filter(Boolean).join(" ") : ""};
+        })};
     }
 
     function humanSize(n) {
@@ -222,11 +229,13 @@
     function StepsView(h, rows, errors) {
         if (!rows) return h("div", {}, Note(h, "The steps could not be read from the playbook text; the text below is complete."),
             (errors || []).map((e, i) => h("div", {key: i, style: S.warn}, str(e))));
-        return h("div", {}, h("div", {style: S.muted}, "Steps as read by the plugin from the playbook text"),
+        return h("div", {}, h("div", {style: S.muted}, "Steps as read by the plugin from the playbook text" + (rows.mode === "flexible" ? " · Mode: flexible" : "")),
             rows.steps.length === 0 ? Note(h, "The playbook has no steps.") : rows.steps.map((s, i) => h("div", {key: i, style: S.box},
                 h("div", {}, h("strong", {}, "Step " + s.num), " — ", stepLabel(s.num, s.what).text || s.what),
                 h("div", {style: S.muted}, "who: " + s.who + (s.after ? " · after: " + s.after : "") + (s.within ? " · within: " + s.within : "") + (s.confirm ? " · confirm: " + s.confirm : "")),
                 s.done ? h("div", {}, "done when: " + s.done) : null,
+                s.variants && s.variants.length ? h("div", {}, "variants: " + s.variants.map((v) => v.name).join(", "),
+                    s.variants.map((v, j) => h("div", {key: j, style: S.muted}, "  " + v.name + ": do: " + v.do + " · done when: " + v.ensure))) : null,
                 s.ifNot ? h("div", {}, "if not: " + s.ifNot) : null)));
     }
 
@@ -523,9 +532,13 @@
         const lab = stepLabel(str(d.current_step), str(d.current_what)), say = str(d.current_say).trim(), short = say || lab.text;
         const blocks = [];
         if (lab.id || short) {
+            const variant = str(d.current_variant), attempt = Number(d.current_attempt) > 0 ? Number(d.current_attempt) : 0;
+            const choice = str(d.current_choice);
             blocks.push(h("section", {key: "hand", "aria-label": "Step in hand"},
                 h("h2", {style: S.h2}, "Step in hand"),
-                h("div", {style: S.callout}, h("span", {style: S.stepId}, lab.id), short ? " " + short : "")));
+                h("div", {style: S.callout}, joinDot([h("span", {style: S.stepId}, lab.id), short || "",
+                    variant && attempt ? "variant " + variant : "", attempt ? "attempt " + attempt : "",
+                    choice && !variant ? "choice " + choice + " (not started)" : ""]))));
         }
         const state = str(d.state), words = state === "requested" ? WAIT_WORDS.go : state === "stood" ? WAIT_WORDS.card : str(d.reagree_card) ? WAIT_WORDS.reagree : "";
         let actor = null;
@@ -1245,8 +1258,11 @@
             h("div", {key: "m", style: S.muted}, joinDot([RunId(h, x.id, o), `started by ${o.account(d.started_by)}`,
                 Time(h, d.started_at, now, "started "), x.duration >= 0 ? (x.finished ? "took " : "going for ") + clock(x.duration) : "", Time(h, d.last_at, now, "last activity ")])),
             h("div", {key: "vd", style: S.bar}, h("span", {style: S.muted}, `version ${x.version}`),
+                str(d.mode) === "flexible" ? h("span", {style: S.muted}, "mode flexible") : null,
                 d.digest ? h("span", {style: S.muted, title: str(d.digest)}, "digest ", h("code", {}, shortHash(d.digest))) : null, copyBtn(d.digest, "digest"),
                 Link(h, href(encodeURIComponent(x.playbook)), "the playbook", () => nav(encodeURIComponent(x.playbook)))),
+            str(d.current_variant) && Number(d.current_attempt) > 0 ? h("div", {key: "cv", style: S.muted}, "chosen variant: " + str(d.current_variant) +
+                " · attempt " + Number(d.current_attempt)) : str(d.current_choice) ? h("div", {key: "cv", style: S.muted}, "choice: " + str(d.current_choice) + " (not started)") : null,
             d.standing_id ? h("div", {key: "sa", style: S.muted}, "under the ",
                 Link(h, href("permission/" + encodeURIComponent(d.standing_id)), "standing agreement #" + str(d.standing_id), () => nav("permission/" + encodeURIComponent(d.standing_id)))) : null,
             d.grant_id ? h("div", {key: "gr", style: S.muted}, "under the ",
@@ -1441,7 +1457,7 @@
             h("div", {key: "s"}, h("h2", {style: S.h2}, "Start"), o.start),
             v ? [
                 h("h2", {key: "sh", style: S.h2}, "Steps"),
-                StepsView(h, stepRows(v.plan), v.plan_errors),
+                StepsView(h, stepRows(v.plan, v.variant_order), v.plan_errors),
                 o.readme ? h("div", {key: "rd"}, h("h2", {style: S.h2}, "README"), o.readme) : null,
                 fold("text", "Playbook text", h("pre", {style: S.pre}, v.text)),
                 fold("files", "Files", (o.files || []).length ? o.files : Note(h, "This version has no other files.")),

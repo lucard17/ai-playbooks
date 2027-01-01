@@ -46,18 +46,19 @@ On this machine (a playbook never shared, or a plugin that cannot be reached; a 
                                              for it (no card); any other is cancelled on a person's card
   aipb playbook pause <run-id> <step> --why "<…>" --for <30m|1h>   hold the reminders (nudges and stand) of a step of a running run
                                              for 1m to 4h; only the actor of the step, through its bot; a mark of the step lifts the pause
-  aipb playbook start <name> <n>                  start step n — only inside the agreed playbook, only its actor, only
-                                             after the steps it waits for
-  aipb playbook done <name> <n> --proof "<…>"     the step is done — a proof is required (a link, a number, an output)
-  aipb playbook fail <name> <n> --why "<…>" [--rolled-back]   the step failed: follows its "If not"
+  aipb playbook start <name> <n> [--variant <name> --why "<…>"]   start step n — only inside the agreed playbook, only its
+                                             actor, only after the steps it waits for; a step with variants names one
+  aipb playbook choose <name> <n> <variant> --why "<…>"   a preliminary variant choice of a step in hand, not started
+  aipb playbook done <name> <n> [--attempt <n> --variant <name>] --proof "<…>"   the step is done — a proof is required (a link, a number, an output)
+  aipb playbook fail <name> <n> [--attempt <n> --variant <name>] --why "<…>" [--rolled-back]   the step failed: follows its "If not"
   aipb playbook take <name> <n> --why "<…>"       take a started step of several performers over from its holder
   aipb playbook stop <name> <n> --why "<…>"       stop the playbook at this step and ask the person
-  aipb playbook wait <name> <n> --why "<…>"       the step's require does not hold yet: it waits; repeat start when it does
+  aipb playbook wait <name> <n> [--attempt <n> --variant <name>] --why "<…>"   the step's require does not hold yet: it waits; repeat start when it does
   aipb playbook skip <name> <n> --why "<…>"       the step is not needed: it is skipped, the next step goes on
   aipb playbook watch                             one pass: steps running longer than their Within → the curator
   aipb playbook adopt <name>                      a shared playbook's local run becomes the plugin's when the plugin's fold of its lines
                                              equals the local one (else: the first step that differs); its marks then go through the plugin
-  aipb playbook start|done|fail|take|stop|wait|skip|decide <run-id> <step> …   mark a run the plugin made (`new --run` of a shared concept; id `run-…`):
+  aipb playbook start|done|fail|take|stop|wait|skip|decide|choose <run-id> <step> …   mark a run the plugin made (`new --run` of a shared concept; id `run-…`):
                                              no local playbook is needed, the plugin judges the mark; `aipb playbook show <run-id>` reads it
   aipb playbook thread <name>                     the playbook's chat thread (created at the agreement when the bridge is)
   aipb playbook thread <name> <root> [--move]     use an existing thread (the 26-character id of its root post) as the playbook's thread;
@@ -428,7 +429,7 @@ def show(name: str, full: bool = False) -> int:
         print("link: " + link)
     print("Goal: " + plan["goal"])
     if plan.get("mode") == "flexible":
-        print("Mode: flexible")
+        print(mode_line(plan))
     if plan.get("channel"):
         print("Channel: " + (bridge.channel_name(plan["channel"]) or plan["channel"]))
     print(_agreement_line(st))
@@ -461,12 +462,51 @@ def show(name: str, full: bool = False) -> int:
             extra = ("held by %s" % h.get("as")) + (" · " + extra if extra else "")
         # a block step: what will count as done matters more before the agreement than how
         what = s["what"] if plan.get("format") != "blocks" else (
-            "%s — ensure: %s" % (n, " ".join(s["done"].split())[:90]) if s.get("kind") not in ("if", "while") else s["what"])
+            ("%s — variants: %s" % (n, ", ".join(s["variants"])) if s.get("variants") else
+             "%s — ensure: %s" % (n, " ".join(s["done"].split())[:90])) if s.get("kind") not in ("if", "while") else s["what"])
         print((" %s %2d  %-14s %s%s" if isinstance(n, int) else " %s " + "%%-%ds" % width + "  %-14s %s%s") % (
             plan_store.MARKS[st["marks"][n]], n, s["who"], what,
                                         ("  — " + extra) if extra else ""))
     print(_summary(plan, st))
+    cur = current_step_num(plan, st)
+    for s in plan["steps"]:
+        n = s["num"]
+        if not s.get("variants"):
+            continue
+        if n == cur:
+            ra = plan_store.round_attempt(plan, plan_store.journal(name), sha, str(n), name=name)
+            if ra["open"]:
+                print("  step %s variants: %s — chosen: %s · attempt %d" % (
+                    n, ", ".join(s["variants"]), ra["variant"], ra["attempt"]))
+            elif ra["choice"]:
+                print("  step %s variants: %s — choice: %s (not started)" % (
+                    n, ", ".join(s["variants"]), ra["choice"]))
+            else:
+                print("  step %s variants: %s" % (n, ", ".join(s["variants"])))
     return 0
+
+
+def mode_line(plan: dict) -> str:
+    """`Mode: flexible — N variants in M steps`: the mode line of `check`, `show` and `render` (design.md, D9)."""
+    from . import plan_blocks
+    n, m = plan_blocks.variant_stats(plan)
+    return "Mode: flexible — %d variants in %d steps" % (n, m)
+
+
+def current_step_num(plan: dict, st: dict) -> str:
+    """The step in hand of a run: the one that runs, else the first that waits and is ready (a recovery too)."""
+    for s in plan["steps"]:
+        if st["marks"].get(s["num"]) in ("run", "rollback"):
+            return s["num"]
+    if st.get("status") in ("done", "stopped", "draft", "changed"):
+        return ""
+    for s in plan["steps"]:
+        if st["marks"].get(s["num"]) == "wait" and plan_store.step_ready(plan, st, s):
+            return s["num"]
+    for s in plan["steps"]:
+        if s.get("kind") == "recovery" and st["marks"].get(s["num"]) == "wait" and plan_store.step_ready(plan, st, s):
+            return s["num"]
+    return ""
 
 
 def ready(plan: dict, st: dict) -> List[dict]:
@@ -650,12 +690,12 @@ def _refusals(tuple_result: bool = False):
 
 
 @_refusals()
-def start(cfg: dict, name: str, n: str) -> int:
+def start(cfg: dict, name: str, n: str, variant: str = "", why: str = "") -> int:
     with plan_store.locked(name):
-        return _start(cfg, name, n)
+        return _start(cfg, name, n, variant, why)
 
 
-def _start(cfg: dict, name: str, n: str) -> int:
+def _start(cfg: dict, name: str, n: str, variant: str = "", why: str = "") -> int:
     try:
         plan, sha, st, s = _guard(cfg, name, n, "start")
     except ValueError as e:
@@ -670,18 +710,41 @@ def _start(cfg: dict, name: str, n: str) -> int:
     if where != "open":  # the rule the plugin applies too (design.md, Decision 24)
         return _fail("step %s is not started %s its window (not-before %s, not-after %s)" % (
             s["num"], "before" if where == "before" else "after", s.get("not_before") or "-", s.get("not_after") or "-"))
+    vs = s.get("variants") or {}
+    ra, att_new, chosen = None, 0, ""
+    if not vs and variant:
+        return _fail("step %s has no variants: --variant is for a step with variants" % s["num"])
+    if vs:
+        ra = plan_store.round_attempt(plan, plan_store.journal(name), sha, str(s["num"]), name=name)
+        chosen = variant or ra["choice"]
+        if not chosen:
+            return _fail("the step has variants: name one — variant %s" % ", ".join(vs))
+        if chosen not in vs:
+            return _fail("the step has no variant %r — its variants: %s" % (chosen, ", ".join(vs)))
+        if not why.strip():
+            return _fail("why is required for start", 2)
+        att_new = ra["attempt"] + 1
     if s.get("confirm") == "yes" and not (go_given(name, s["num"], sha) or group_go(plan, name, s, sha)):
         if not ask_go(cfg, name, plan, s, sha):
             return _fail("step %s needs the person's go at its start — the person: the chat button (aipb playbook ask %s %s), or /playbook agree %s %s if the chat is unavailable"
                          % (s["num"], name, s["num"], name, s["num"]))
     _set_mode(cfg, plan, s)
-    _record(name, "start", s, sha, plan)
+    if vs:
+        _record(name, "start", s, sha, plan, value=chosen, round=ra["round"], attempt=att_new, why=why.strip())
+    else:
+        _record(name, "start", s, sha, plan)
     if s.get("require"):
         print(plan_run_marks.require_hint(name, s["num"], s["require"]))
-    if s.get("do"):
-        print("do:\n  " + s["do"].replace("\n", "\n  "))
-    print("aipb playbook: step %s «%s» started. Do exactly this step, without asking; done when: %s. Then: aipb playbook done "
-          "%s %s --proof \"…\"" % (plan_cards.name(s), plan_cards.spoken(s), s["done"], name, s["num"]))
+    do_text = s.get("do", "") if not vs else vs[chosen]["do"]
+    done_text = s.get("done", "") if not vs else vs[chosen]["ensure"]
+    if do_text:
+        print("do:\n  " + do_text.replace("\n", "\n  "))
+    if vs:
+        print("variant %s · attempt %d" % (chosen, att_new))
+    print("aipb playbook: step %s «%s» started%s. Do exactly this step, without asking; done when: %s. Then: aipb playbook done "
+          "%s %s %s--proof \"…\"" % (plan_cards.name(s), plan_cards.spoken(s),
+                                      (" (attempt %d)" % att_new) if vs else "", done_text, name, s["num"],
+                                      ("--attempt %d --variant %s " % (att_new, chosen)) if vs else ""))
     link = plan_links.about(cfg, name)
     if link:
         print("link: " + link)
@@ -799,8 +862,80 @@ def _first_mark_error(st: dict, s: dict, name: str, sha: str, plan: dict = None)
     return None
 
 
+def _variant_mark(plan: dict, st: dict, name: str, sha: str, s: dict, ev: str, attempt: int, variant: str):
+    """(extra record fields, error) of a mark done/fail/wait/rolled-back of a variant step: the mark names its attempt and the
+    variant of that attempt. done/fail/wait are accepted only for the step's current open attempt; rolled-back closes the
+    attempt that failed into rollback."""
+    vs = s.get("variants") or {}
+    if not vs:
+        if attempt or variant:
+            return {}, "step %s has no variants: --attempt and --variant are for a step with variants" % s["num"]
+        return {}, ""
+    if not attempt or not variant:
+        return {}, "the step has variants: a %s names its attempt and its variant (--attempt <n> --variant <name>)" % ev
+    ra = plan_store.round_attempt(plan, plan_store.journal(name), sha, str(s["num"]), name=name)
+    if ev == "rolled-back":
+        cur_att, cur_var = ra.get("rollback_attempt", 0), ra.get("rollback_variant", "")
+        base = cur_att or ra["attempt"]
+        if not cur_att or attempt != cur_att:
+            return {}, "the step is in attempt %d: a mark of attempt %d is refused" % (base, attempt)
+        if variant != cur_var:
+            return {}, "the step's variant is %s: a %s of %s is refused" % (cur_var, ev, variant)
+        return {"attempt": attempt, "value": variant}, ""
+    if not ra["open"] or attempt != ra["attempt"]:
+        return {}, "the step is in attempt %d: a mark of attempt %d is refused" % (ra["attempt"], attempt)
+    if variant != ra["variant"]:
+        return {}, "the step's variant is %s: a %s of %s is refused" % (ra["variant"], ev, variant)
+    return {"attempt": attempt, "value": variant}, ""
+
+
 @_refusals()
-def done(cfg: dict, name: str, n: str, proof: str) -> int:
+def choose(cfg: dict, name: str, n: str, variant: str, why: str) -> int:
+    """A preliminary variant choice of the step in hand: refused on a started step; a second choice replaces the earlier one."""
+    if not variant.strip():
+        return _fail("usage: aipb playbook choose <playbook> <step> <variant> --why \"<reason>\"", 2)
+    with plan_store.locked(name):
+        try:
+            _text, plan, sha, st = load(name)
+        except ValueError as e:
+            return _fail(str(e))
+        if not st["current"]:
+            return _fail(_agreement_line(st))
+        s = _step(plan, n)
+        if not s:
+            return _fail("no step %s in playbook %s" % (n, name))
+        err = _actor_check(cfg, s)
+        if err:
+            return _fail(err)
+        vs = s.get("variants") or {}
+        if not vs:
+            return _fail("step %s has no variants" % s["num"])
+        mark = st["marks"].get(s["num"])
+        if mark == "run":
+            return _fail("the step is started: close it first — fail or wait — then choose in the next attempt")
+        if mark == "rollback":
+            return _fail("the step is rolling back: close the rollback with fail --rolled-back, then choose in the next attempt")
+        if mark != "wait":
+            return _fail("step %s is %s (%s)" % (s["num"], mark, plan_store.MARKS.get(mark, mark)))
+        if variant not in vs:
+            return _fail("the step has no variant %r — its variants: %s" % (variant, ", ".join(vs)))
+        if not why.strip():
+            return _fail("why is required for choose", 2)
+        missing = _waits_for(st, s)
+        if missing:
+            return _fail("step %s waits for step %s — not done yet" % (s["num"], ", ".join(str(a) for a in missing)))
+        lw = plan_store.loop_wait(plan, st, s)
+        if lw:
+            return _fail(lw)
+        ra = plan_store.round_attempt(plan, plan_store.journal(name), sha, str(s["num"]), name=name)
+        _record(name, "variant", s, sha, plan, value=variant, why=why.strip(), round=ra["round"])
+    print("aipb playbook: step %s «%s»: variant %s chosen for the next attempt (round %d)" % (
+        plan_cards.name(s), plan_cards.spoken(s), variant, ra["round"]))
+    return 0
+
+
+@_refusals()
+def done(cfg: dict, name: str, n: str, proof: str, attempt: int = 0, variant: str = "") -> int:
     if not proof.strip():
         return _fail('a proof is required: --proof "<a link, a number, an output>"', 2)
     with plan_store.locked(name):  # the check and the write are one step, also when the write adopts the run
@@ -812,26 +947,33 @@ def done(cfg: dict, name: str, n: str, proof: str) -> int:
             err = _first_mark_error(st, s, name, sha, plan)
             if err:
                 return _fail(err)
-        _record(name, "done", s, sha, plan, proof=proof.strip())
+        extra, err = _variant_mark(plan, st, name, sha, s, "done", attempt, variant)
+        if err:
+            return _fail(err)
+        _record(name, "done", s, sha, plan, proof=proof.strip(), **extra)
     print("aipb playbook: step %s «%s» done." % (plan_cards.name(s), plan_cards.spoken(s)))
     _after_mark(cfg, name)
     return 0
 
 
 @_refusals()
-def fail(cfg: dict, name: str, n: str, why: str, rolled_back: bool) -> int:
+def fail(cfg: dict, name: str, n: str, why: str, rolled_back: bool, attempt: int = 0, variant: str = "") -> int:
     if not why.strip():
         return _fail('say why: --why "…"', 2)
     with plan_store.locked(name):
+        ev = "rolled-back" if rolled_back else "fail"
         try:
-            plan, sha, st, s = _guard(cfg, name, n, "rolled-back" if rolled_back else "fail")
+            plan, sha, st, s = _guard(cfg, name, n, ev)
         except ValueError as e:
             return _fail(str(e))
         if st["marks"][s["num"]] == "wait":
             err = _first_mark_error(st, s, name, sha, plan)
             if err:
                 return _fail(err)
-        _record(name, "rolled-back" if rolled_back else "fail", s, sha, plan, why=why.strip())
+        extra, err = _variant_mark(plan, st, name, sha, s, ev, attempt, variant)
+        if err:
+            return _fail(err)
+        _record(name, ev, s, sha, plan, why=why.strip(), **extra)
     if rolled_back:
         print("aipb playbook: step %s «%s» rolled back — the playbook stops here, the person is told." % (
             plan_cards.name(s), plan_cards.spoken(s)))
@@ -846,8 +988,9 @@ def fail(cfg: dict, name: str, n: str, why: str, rolled_back: bool) -> int:
             print("aipb playbook: step %s «%s» failed — recovery %s is handed to its actor; the playbook stops after it." % (
                 plan_cards.name(s), plan_cards.spoken(s), s["if_not"]["run"]))
         elif mark == "rollback":
-            print("aipb playbook: step %s «%s» failed — roll it back now, then: aipb playbook fail %s %s --why \"…\" --rolled-back"
-                  % (plan_cards.name(s), plan_cards.spoken(s), name, s["num"]))
+            flags = (" --attempt %d --variant %s" % (attempt, variant)) if s.get("variants") else ""
+            print("aipb playbook: step %s «%s» failed — roll it back now, then: aipb playbook fail %s %s%s --why \"…\" --rolled-back"
+                  % (plan_cards.name(s), plan_cards.spoken(s), name, s["num"], flags))
         else:
             print("aipb playbook: step %s «%s» stopped (%s) — the person is told." % (plan_cards.name(s), plan_cards.spoken(s), kind))
     _after_mark(cfg, name)
@@ -901,7 +1044,7 @@ def stop(cfg: dict, name: str, n: str, why: str) -> int:
 
 
 @_refusals()
-def wait(cfg: dict, name: str, n: str, why: str) -> int:
+def wait(cfg: dict, name: str, n: str, why: str, attempt: int = 0, variant: str = "") -> int:
     """The step's require does not hold yet: back to wait with the reason; start is repeated when it holds."""
     if not why.strip():
         return _fail('say why: --why "…"', 2)
@@ -916,7 +1059,10 @@ def wait(cfg: dict, name: str, n: str, why: str) -> int:
         lw = plan_store.loop_wait(plan, st, s)
         if lw:
             return _fail(lw)
-        _record(name, "wait", s, sha, plan, why=why.strip())
+        extra, err = _variant_mark(plan, st, name, sha, s, "wait", attempt, variant)
+        if err:
+            return _fail(err)
+        _record(name, "wait", s, sha, plan, why=why.strip(), **extra)
     print("aipb playbook: step %s «%s» waits for its condition: %s — repeat aipb playbook start %s %s when it holds." % (
         plan_cards.name(s), plan_cards.spoken(s), (s.get("require") or "").replace("\n", "; "), name, s["num"]))
     return 0
@@ -1046,13 +1192,16 @@ def render(concept: str, values: str, name: str = "", fmt: str = "text", case: s
     digest = plan_source.digest(src, shas)
     rows = []
     for s in (plan or {}).get("steps") or []:
-        rows.append((str(s["num"]), s["who"], s["done"] if s.get("kind") not in ("if", "while") else s["what"], s.get("kind")))
+        ensure = s["done"] if s.get("kind") not in ("if", "while") else s["what"]
+        if s.get("variants"):
+            ensure = "variants: " + ", ".join(s["variants"])
+        rows.append((str(s["num"]), s["who"], ensure, s.get("kind")))
     readme = _readme(src)
     if fmt == "md":
         print("### Agreed playbook `%s` — %s" % (name, "❌ does not pass check" if problems else "✅ passes check"))
         print()
         if plan and plan.get("mode") == "flexible":
-            print("Mode: flexible")
+            print(mode_line(plan))
             print()
         if problems:
             print("Problems:")
@@ -1086,7 +1235,7 @@ def render(concept: str, values: str, name: str = "", fmt: str = "text", case: s
         for k in plan_source.keys(src):
             print("%-8s %s  sha256 %s" % (k, src[k], shas.get(k) or "MISSING"))
         if plan and plan.get("mode") == "flexible":
-            print("Mode: flexible")
+            print(mode_line(plan))
         print("digest   %s" % digest)
         width = max([len(r[0]) for r in rows] + [2])
         for sid, who, ens, kind in rows:
@@ -1307,31 +1456,98 @@ def _run_mark(cfg: dict, cmd: str, rest: List[str]) -> int:
         return _fail("usage: aipb playbook show <run-id> [--full] [--explanations]", 2)
     proof, rest = _opt(rest, "--proof")
     why, rest = _opt(rest, "--why")
+    variant, rest = _opt(rest, "--variant")
+    attempt_s, rest = _opt(rest, "--attempt")
     rolled = "--rolled-back" in rest
     rest = [a for a in rest if a != "--rolled-back"]
-    need = {"start": 2, "done": 2, "fail": 2, "take": 2, "stop": 2, "wait": 2, "skip": 2, "decide": 3}[cmd]
+    attempt = _attempt_num(attempt_s)
+    if attempt is None:
+        return _fail("--attempt needs a whole number: --attempt <n>", 2)
+    need = {"start": 2, "done": 2, "fail": 2, "take": 2, "stop": 2, "wait": 2, "skip": 2, "decide": 3, "choose": 3,
+            "variant": 3}[cmd]
     if len(rest) != need:
-        return _fail("usage: aipb playbook %s <run-id> <step>%s" % (cmd, " yes|no" if cmd == "decide" else ""), 2)
+        return _fail("usage: aipb playbook %s <run-id> <step>%s" % (
+            cmd, " yes|no" if cmd == "decide" else (" <variant>" if cmd in ("choose", "variant") else "")), 2)
     if cmd in ("done", "decide") and not proof.strip():  # proof required for a plugin run too (the plugin asks it of a decide as well)
         return _fail('a proof is required: --proof "<%s>"' % ("the output the answer rests on" if cmd == "decide" else "a link, a number, an output"), 2)
     if cmd in ("fail", "take", "stop", "wait", "skip") and not why.strip():
         return _fail('say why: --why "…"', 2)
     if cmd == "decide" and rest[2] not in ("yes", "no"):
         return _fail("the answer is yes or no", 2)
+    if cmd == "start" and attempt_s:
+        return _fail("--attempt is for done, fail, wait or rolled-back, not start", 2)
+    if cmd in ("choose", "variant"):
+        if variant:
+            return _fail("--attempt and --variant are not flags of choose: aipb playbook choose <run-id> <step> <variant> --why \"<reason>\"", 2)
+        if attempt_s:
+            return _fail("--attempt is for done, fail, wait or rolled-back, not choose", 2)
+        if not why.strip():
+            return _fail("why is required for choose", 2)
+        return plan_run_marks.mark(cfg, "variant", run, rest[1], why=why, value=rest[2])
+    value = rest[2] if cmd == "decide" else (variant if cmd in ("start", "done", "fail", "wait") else "")
     return plan_run_marks.mark(cfg, "rolled-back" if rolled and cmd == "fail" else cmd, run, rest[1], proof=proof, why=why,
-                               value=rest[2] if cmd == "decide" else "")
+                               value=value, attempt=attempt if cmd != "start" else 0)
+
+
+def _attempt_num(text: str):
+    """An --attempt value: 0 when absent, the whole number when it reads as one, None when it does not."""
+    if not text:
+        return 0
+    if not re.fullmatch(r"[0-9]{1,9}", text):
+        return None
+    return int(text)
+
+
+_VALUE_FLAGS = ("--attempt", "--case", "--concept", "--folder", "--for", "--format", "--from", "--local", "--name",
+                "--off", "--on", "--proof", "--role", "--run", "--seen", "--since", "--tag", "--term", "--thread",
+                "--values", "--values-json", "--variant", "--why")
+_KNOWN_FLAGS = frozenset(_VALUE_FLAGS + ("--all", "--card", "--dry-run", "--explanations", "--force", "--full",
+                                         "--help", "--json", "--move", "--rolled-back"))
+
+
+def _missing_msg(flag: str) -> str:
+    if flag in ("--run", "--case"):
+        return "%s needs a run folder: %s <dir> (use %s=<dir> when the value starts with --)" % (flag, flag, flag)
+    return "%s needs a value (use %s=<value> when the value starts with --)" % (flag, flag)
+
+
+def _is_flag(tok: str) -> bool:
+    return tok.partition("=")[0] in _KNOWN_FLAGS
+
+
+def _next_value(rest: List[str], i: int, flag: str) -> str:
+    """The value of `flag` at `rest[i]`: absent or a known flag after it is a missing value, never a value."""
+    if i + 1 >= len(rest) or _is_flag(rest[i + 1]):
+        raise _Usage(_missing_msg(flag))
+    return rest[i + 1]
 
 
 def _opt(rest: List[str], flag: str) -> Tuple[str, List[str]]:
-    if flag in rest:
-        i = rest.index(flag)
-        if i + 1 < len(rest):
-            return rest[i + 1], rest[:i] + rest[i + 2:]
-        return "", rest[:i]
+    i, prefix = 0, flag + "="
+    while i < len(rest):
+        tok = rest[i]
+        if tok == flag:
+            return _next_value(rest, i, flag), rest[:i] + rest[i + 2:]
+        if tok.startswith(prefix):
+            value = tok[len(prefix):]
+            if not value:
+                raise _Usage(_missing_msg(flag))
+            return value, rest[:i] + rest[i + 1:]
+        name, eq, value = tok.partition("=")
+        if name in _VALUE_FLAGS:
+            if eq:
+                if not value:
+                    raise _Usage(_missing_msg(name))
+                i += 1
+            else:
+                _next_value(rest, i, name)
+                i += 2
+        else:
+            i += 1
     return "", rest
 
 
-TEMPLATE_VERBS = ("start", "done", "fail", "decide", "take", "stop", "wait", "skip", "pause")
+TEMPLATE_VERBS = ("start", "done", "fail", "decide", "take", "stop", "wait", "skip", "pause", "choose")
 
 
 def is_template(name: str) -> bool:
@@ -1356,28 +1572,21 @@ TEMPLATE_LINE = "playbook %s is a template: its runs live in the plugin (`aipb p
 
 def _opt_local(rest: List[str]) -> Tuple[str, List[str]]:
     """`--local "<why>"`: a run made on this machine although the plugin could take it. The reason is required."""
-    if "--local" not in rest:
+    if "--local" not in rest and not any(a.startswith("--local=") for a in rest):
         return "", rest
     why, rest = _opt(rest, "--local")
-    if len(why.strip()) < 10 or why.startswith("--"):
+    if len(why.strip()) < 10:
         raise _Usage('--local needs a reason of at least 10 characters: --local "<why the plugin is not used>"')
     return why.strip(), rest
 
 
 def _start_flags(rest: List[str]) -> Tuple[dict, List[str]]:
-    """--on <n>, --since <dur>, --seen <dur> of a run the plugin starts on its own: {name: value} for those given (a flag
-    without a value is kept with "" so the check refuses it)."""
+    """--on <n>, --since <dur>, --seen <dur> of a run the plugin starts on its own: {name: value} for those given."""
     got: dict = {}
     for name in ("on", "since", "seen"):
         flag = "--" + name
-        if flag in rest:
-            i = rest.index(flag)
-            if i + 1 < len(rest) and not rest[i + 1].startswith("--"):
-                got[name] = rest[i + 1]
-                rest = rest[:i] + rest[i + 2:]
-            else:
-                got[name] = ""
-                rest = rest[:i] + rest[i + 1:]
+        if flag in rest or any(a.startswith(flag + "=") for a in rest):
+            got[name], rest = _opt(rest, flag)
     return got, rest
 
 
@@ -1387,15 +1596,20 @@ class _Usage(Exception):
 
 def _opt_run(rest: List[str]) -> Tuple[str, List[str]]:
     """The run folder: `--run <dir>`; `--case <dir>` is its old spelling, still accepted (not shown in the help). Both together, or
-    the flag without a folder (the next word is another flag), is a usage error."""
+    the flag without a folder, is a usage error."""
     got = []
     for flag in ("--run", "--case"):
-        if flag in rest:
-            i = rest.index(flag)
-            if i + 1 >= len(rest) or rest[i + 1].startswith("--"):
-                raise _Usage("--run needs a run folder: --run <dir>")
-            got.append(rest[i + 1])
-            rest = rest[:i] + rest[i + 2:]
+        if flag in rest or any(a.startswith(flag + "=") for a in rest):
+            i = next(i for i, a in enumerate(rest) if a == flag or a.startswith(flag + "="))
+            if rest[i].startswith(flag + "="):
+                value = rest[i][len(flag) + 1:]
+                if not value:
+                    raise _Usage(_missing_msg(flag))
+                got.append(value)
+                rest = rest[:i] + rest[i + 1:]
+            else:
+                got.append(_next_value(rest, i, flag))
+                rest = rest[:i] + rest[i + 2:]
     if len(got) > 1:
         raise _Usage("give the run folder once: --run <dir>")
     return (got[0] if got else ""), rest
@@ -1468,7 +1682,7 @@ def _main(argv: list, cfg: dict) -> int:
             if plan_store.valid(rest[0]):
                 parsed = plan_store.read(rest[0])[1]
                 if parsed and parsed.get("mode") == "flexible":
-                    print("Mode: flexible")
+                    print(mode_line(parsed))
             print("aipb playbook: %s can be agreed — the person: aipb playbook ask %s (chat unavailable: /playbook agree %s)"
                   % (rest[0], rest[0], rest[0]))
         return 1 if out else 0
@@ -1506,7 +1720,7 @@ def _main(argv: list, cfg: dict) -> int:
     if cmd == "concepts" and not rest:
         from . import plan_autorun
         return plan_autorun.listing(cfg)
-    if cmd in ("start", "done", "fail", "decide", "take", "stop", "wait", "skip", "show") and rest and plan_run_marks.is_run(rest[0]):
+    if cmd in ("start", "done", "fail", "decide", "take", "stop", "wait", "skip", "show", "choose", "variant") and rest and plan_run_marks.is_run(rest[0]):
         return _run_mark(cfg, cmd, rest)  # a run the plugin made: no local playbook, the plugin decides
     if cmd == "pause":
         why, rest = _opt(rest, "--why")
@@ -1554,17 +1768,37 @@ def _main(argv: list, cfg: dict) -> int:
             ok, text = decide(cfg, rest[0], rest[1], rest[2], proof)
             print("aipb playbook: " + text, file=sys.stdout if ok else sys.stderr)
             return 0 if ok else 1
-    if cmd == "start" and len(rest) == 2:
-        return start(cfg, rest[0], rest[1])
-    if cmd == "done":
-        proof, rest = _opt(rest, "--proof")
-        if len(rest) == 2:
-            return done(cfg, rest[0], rest[1], proof)
-    if cmd == "fail":
-        rolled = "--rolled-back" in rest
-        why, rest = _opt([a for a in rest if a != "--rolled-back"], "--why")
-        if len(rest) == 2:
-            return fail(cfg, rest[0], rest[1], why, rolled)
+    if cmd in ("start", "done", "fail", "wait") or cmd == "choose":
+        variant, rest = _opt(rest, "--variant")
+        attempt_s, rest = _opt(rest, "--attempt")
+        attempt = _attempt_num(attempt_s)
+        if attempt is None:
+            return _fail("--attempt needs a whole number: --attempt <n>", 2)
+        if cmd == "start":
+            if attempt_s:
+                return _fail("--attempt is for done, fail, wait or rolled-back, not start", 2)
+            why, rest = _opt(rest, "--why")
+            if len(rest) == 2:
+                return start(cfg, rest[0], rest[1], variant, why)
+        if cmd == "choose":
+            if attempt_s or variant:
+                return _fail("--attempt and --variant are not flags of choose: aipb playbook choose <playbook> <step> <variant> --why \"<reason>\"", 2)
+            why, rest = _opt(rest, "--why")
+            if len(rest) == 3:
+                return choose(cfg, rest[0], rest[1], rest[2], why)
+        if cmd == "done":
+            proof, rest = _opt(rest, "--proof")
+            if len(rest) == 2:
+                return done(cfg, rest[0], rest[1], proof, attempt, variant)
+        if cmd == "fail":
+            rolled = "--rolled-back" in rest
+            why, rest = _opt([a for a in rest if a != "--rolled-back"], "--why")
+            if len(rest) == 2:
+                return fail(cfg, rest[0], rest[1], why, rolled, attempt, variant)
+        if cmd == "wait":
+            why, rest = _opt(rest, "--why")
+            if len(rest) == 2:
+                return wait(cfg, rest[0], rest[1], why, attempt, variant)
     if cmd == "take":
         why, rest = _opt(rest, "--why")
         if len(rest) == 2:
@@ -1573,10 +1807,6 @@ def _main(argv: list, cfg: dict) -> int:
         why, rest = _opt(rest, "--why")
         if len(rest) == 2:
             return stop(cfg, rest[0], rest[1], why)
-    if cmd == "wait":
-        why, rest = _opt(rest, "--why")
-        if len(rest) == 2:
-            return wait(cfg, rest[0], rest[1], why)
     if cmd == "skip":
         why, rest = _opt(rest, "--why")
         if len(rest) == 2:

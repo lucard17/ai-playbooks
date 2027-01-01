@@ -80,6 +80,10 @@ def wire(seq: int, rec: dict) -> dict:
         v = "" if v is None else v if isinstance(v, str) else str(v)
         v = CONTROL.sub("", v)  # the plugin refuses a control character other than a line feed or a tab
         out[k] = v[:LONG] if k in ("proof", "why") else v[:SHORT]
+    for k in ("attempt", "round"):
+        n = rec.get(k)
+        if isinstance(n, int) and not isinstance(n, bool) and n > 0:
+            out[k] = n
     return out
 
 
@@ -298,6 +302,8 @@ def _mark_body(rec: dict, late: bool = False) -> dict:
     for k in ("value", "proof", "why", "record"):
         if rec.get(k) not in (None, ""):
             out[k] = CONTROL.sub("", str(rec[k]))[:LONG if k in ("proof", "why") else SHORT]
+    if rec.get("attempt") not in (None, ""):
+        out["attempt"] = int(rec["attempt"])
     if late:
         out["late"] = True
     return out
@@ -515,6 +521,9 @@ def route_mark(name: str, rec: dict) -> dict:
         out["by"] = ev["by"]
     if ev.get("as"):
         out["as"] = ev["as"]
+    for k in ("attempt", "round", "value", "why"):
+        if ev.get(k) not in (None, "", 0):
+            out[k] = ev[k]
     return out
 
 
