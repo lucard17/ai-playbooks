@@ -462,13 +462,14 @@ def proc(rc=0, record="", by="", stderr="", stdout=None):
     return subprocess.CompletedProcess(["aimost", "confirm"], rc, stdout, stderr)
 
 
-class ConfirmGo(PlanWorld):
-    """`aipb playbook start <run-id> <step>` of a Confirm step asks the person's go as an edge card in the run's thread
-    (after the whole text of the step) and sends the go mark with its press record before the start mark."""
+class ConfirmGoBase(PlanWorld):
+    """The fake plugin, the mock chat bridge and the confirm replies shared by the Confirm go tests."""
+
+    SERVER = Server
 
     def setUp(self):
         super().setUp()
-        self.server = Server()
+        self.server = self.SERVER()
         self.post_calls = []
         self.confirm_calls = []
         self.log = []
@@ -509,6 +510,11 @@ class ConfirmGo(PlanWorld):
                     elses=({"kind": "fix", "n": 2, "text": "", "run": ""},))
         base.update(kw)
         return detail(**base)
+
+
+class ConfirmGo(ConfirmGoBase):
+    """`aipb playbook start <run-id> <step>` of a Confirm step asks the person's go as an edge card in the run's thread
+    (after the whole text of the step) and sends the go mark with its press record before the start mark."""
 
     def test_start_asks_the_go_card_posts_the_step_and_marks_go_then_start(self):
         self.server.detail = self.one()
@@ -737,6 +743,190 @@ class ConfirmGo(PlanWorld):
         self.assertTrue(plan_run_marks.go_given(dr, member))
         dr["events"].append({"ev": "revision", "step": "1", "rev": 2, "fp": "f2"})
         self.assertFalse(plan_run_marks.go_given(dr, member))
+
+
+class DraftServer(Server):
+    """The plugin's draft routes for the CLI test: a revision moves the current revision, a go binds to the current
+    revision, and a start with changed text is checked against the candidate revision (never against an old go)."""
+
+    def __init__(self):
+        super().__init__()
+        self.rev = 0
+        self.fp = ""
+        self.current = {}
+        self.events = []
+        self.mark_state = "wait"
+        self.by = ""
+
+    @staticmethod
+    def canon(text):
+        return json.dumps({k: v for k, v in text.items() if k != "line"}, sort_keys=True)
+
+    def add_revision(self, step, text):
+        self.rev += 1
+        self.fp = "fp-%d" % self.rev
+        self.current = dict(text)
+        self.events.append({"ev": "revision", "step": step, "rev": self.rev, "fp": self.fp, "text": text, "sha": DIGEST})
+
+    def _sync(self):
+        d = detail(marks=(self.mark_state,), who=("builder",), by=(self.by,), thread="root1", digest=DIGEST, events=[])
+        d.update({"mode": "draft", "frame": {"author": "builder", "performers": ["builder"]}, "events": list(self.events)})
+        if self.current:
+            st = dict(self.current)
+            st.update({"mark": self.mark_state, "by": self.by})
+            d["steps"] = [st]
+        self.detail = d
+
+    def __call__(self, cfg, method, route, body=None, timeout=20, grace=10):
+        self.calls.append((method, route, json.loads(body) if body else None))
+        if method == "GET" and route == "/api/v1/runs/%s" % RUN:
+            self._sync()
+            return bridge.ApiResult("ok", json.dumps(self.detail))
+        if method == "POST" and route == "/api/v1/runs/%s/revision" % RUN:
+            data = json.loads(body)
+            text = data.get("text")
+            step = str(data.get("step"))
+            if not isinstance(text, dict):
+                return bridge.ApiResult("client", json.dumps({"error": "a revision carries its step text"}))
+            changed = not self.current or self.canon(text) != self.canon(self.current)
+            if changed:
+                self.rev += 1
+                self.fp = "fp-%d" % self.rev
+                self.current = dict(text)
+                self.events.append({"ev": "revision", "step": step, "rev": self.rev, "fp": self.fp, "text": text, "sha": DIGEST})
+            self._sync()
+            return bridge.ApiResult("ok", json.dumps({"run": RUN, "step": step, "rev": self.rev, "fp": self.fp, "recorded": changed}))
+        if method == "POST" and route == "/api/v1/runs/%s/marks" % RUN:
+            ev = json.loads(body)
+            step = str(ev.get("step"))
+            if ev.get("ev") == "go":
+                self.events.append({"ev": "go", "step": step, "sha": DIGEST, "rev": self.rev, "fp": self.fp,
+                                    "record": ev.get("record", ""), "sid": ev.get("sid", "")})
+                self._sync()
+                return bridge.ApiResult("ok", json.dumps({"run": RUN, "seq": len(self.events), "event": {"ev": "go", "step": step},
+                                                          "dup": False, "fold": {"marks": {step: self.mark_state}, "status": "running"}}))
+            if ev.get("ev") == "start":
+                text = ev.get("text")
+                changed = isinstance(text, dict) and self.canon(text) != self.canon(self.current)
+                cr = self.rev + 1 if changed else self.rev
+                cfp = "fp-%d" % cr if changed else self.fp
+                given = False
+                for e in self.events:
+                    if e.get("step") != step or e.get("sha") != DIGEST or e.get("ev") == "revision":
+                        continue
+                    if e.get("rev") != cr or (e.get("fp") or "") != cfp:
+                        continue
+                    if e.get("ev") == "go":
+                        given = True
+                    elif e.get("ev") in ("take", "start"):
+                        given = False
+                if not given:
+                    return bridge.ApiResult("client", json.dumps({"error": "step %s needs the person's go at its start" % step}))
+                if changed:
+                    self.rev = cr
+                    self.fp = cfp
+                    self.current = dict(text)
+                    self.events.append({"ev": "revision", "step": step, "rev": self.rev, "fp": self.fp, "text": text, "sha": DIGEST})
+                self.events.append({"ev": "start", "step": step, "sha": DIGEST, "rev": self.rev, "fp": self.fp, "sid": ev.get("sid", "")})
+                self.mark_state = "run"
+                self.by = "builder"
+                self._sync()
+                return bridge.ApiResult("ok", json.dumps({"run": RUN, "seq": len(self.events),
+                                                          "event": {"ev": "start", "step": step, "rev": self.rev, "fp": self.fp},
+                                                          "dup": False, "fold": {"marks": {step: "run"}, "status": "running"}}))
+            return bridge.ApiResult("client", json.dumps({"error": "unexpected mark"}))
+        if method == "GET":
+            m = re.fullmatch(r"/api/v1/playbooks/([^/]+)/versions/(\d+)", route)
+            if m:
+                return bridge.ApiResult("ok", json.dumps({"n": int(m.group(2)), "approvers": self.approvers, "playbook": m.group(1)}))
+            m = re.fullmatch(r"/api/v1/playbooks/([^/]+)/agreement", route)
+            if m:
+                return bridge.ApiResult("ok", json.dumps({"playbook": m.group(1), "approvers": self.agreement_approvers}))
+        return bridge.ApiResult("client", json.dumps({"error": "not found"}))
+
+
+def draft_confirm_concept(step_text):
+    return """# Playbook: probe
+Goal: check the host
+Mode: draft
+Author: builder
+Performers: builder
+Allow probe: bin/dedic-ssh 19511041 hostname -s
+Must: host answers 200
+Attempts: 5
+
+## Proposal
+**Why.** a
+**What changes.** b
+**What does not change.** c
+**Risks.** d
+**Rollback.** e
+
+```playbook
+%s
+```
+""" % step_text
+
+
+DRAFT_CONFIRM_STEP = """step 0100-check confirm
+  who:     builder
+  say:     Check the host
+  do      `bin/dedic-ssh 19511041 hostname -s`
+  ensure  `bin/dedic-ssh 19511041 hostname -s` returns host-a
+  else    stop"""
+
+
+class DraftConfirmGo(ConfirmGoBase):
+    SERVER = DraftServer
+
+    def prepare_draft(self, old_go=False):
+        from aipb import plan_format, plan_store
+        old_text = draft_confirm_concept(DRAFT_CONFIRM_STEP)
+        new_text = draft_confirm_concept(DRAFT_CONFIRM_STEP.replace("returns host-a", "returns host-a 1"))
+        old_plan, errs = plan_format.parse(old_text)
+        self.assertEqual(errs, [])
+        old_step = old_plan["steps"][0]
+        plan_store.write("probe", new_text)
+        self.server.add_revision("0100-check", old_step)
+        if old_go:
+            self.server.events.append({"ev": "go", "step": "0100-check", "sha": DIGEST,
+                                       "rev": 1, "fp": self.server.fp})
+
+    def test_a_fresh_go_of_the_changed_confirm_revision_starts_through_the_cli(self):
+        self.prepare_draft()
+        self.replies((proc(record="rec1", by="alice"), "alice"))
+        rc, out, err = pb("start", RUN, "0100-check")
+        self.assertEqual((rc, err), (0, ""))
+        self.assertIn("started", out)
+        self.assertIn("revision 2", out)
+        self.assertEqual(len(self.confirm_calls), 1)
+        revisions = [c for c in self.server.calls if c[1].endswith("/revision")]
+        self.assertEqual(len(revisions), 1)
+        self.assertTrue(revisions[0][2]["text"]["done"].endswith("returns host-a 1"))
+        self.assertEqual([m[2]["ev"] for m in self.server.marks()], ["go", "start"])
+        self.assertEqual(self.server.marks()[0][2]["record"], "rec1")
+        gos = [e for e in self.server.events if e["ev"] == "go"]
+        starts = [e for e in self.server.events if e["ev"] == "start"]
+        self.assertEqual((gos[-1]["rev"], starts[-1]["rev"]), (2, 2))
+        self.assertIn("text", self.server.marks()[1][2])
+
+    def test_an_old_go_does_not_start_the_changed_confirm_revision_and_asks_again(self):
+        self.prepare_draft(old_go=True)
+        self.replies((proc(rc=2), None), (proc(record="rec2", by="alice"), "alice"))
+        rc, out, err = pb("start", RUN, "0100-check")
+        self.assertEqual(rc, 1)
+        self.assertIn("not given in time", err)
+        self.assertEqual(len(self.confirm_calls), 1)  # the rev 1 go did not count: a new card was asked
+        self.assertEqual(self.server.marks(), [])
+        self.assertFalse(any(e["ev"] == "start" for e in self.server.events))
+        rc, out, err = pb("start", RUN, "0100-check")
+        self.assertEqual((rc, err), (0, ""))
+        self.assertIn("started", out)
+        self.assertEqual(len(self.confirm_calls), 2)  # still the changed revision: the card is asked again
+        self.assertEqual([m[2]["ev"] for m in self.server.marks()], ["go", "start"])
+        gos = [e for e in self.server.events if e["ev"] == "go"]
+        starts = [e for e in self.server.events if e["ev"] == "start"]
+        self.assertEqual((gos[-1]["rev"], starts[-1]["rev"]), (2, 2))
 
 
 class VariantRunMarks(RunMarks):

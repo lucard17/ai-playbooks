@@ -252,6 +252,19 @@ def ask_go(cfg: dict, run: str, d: dict, s: dict) -> Tuple[Optional[dict], str]:
         return {"record": record, "by": presser}, ""
 
 
+def _post_revision(cfg: dict, run: str, local_step: dict) -> Tuple[Optional[dict], str]:
+    """(the plugin's answer to the revision of the author's step, "") or (None, why)."""
+    body = {"step": str(local_step.get("num")), "text": local_step, "sid": os.environ.get("CLAUDE_CODE_SESSION_ID", "")}
+    res = bridge.api(cfg, "POST", REVISION % run, json.dumps(body), timeout=plan_runs.TIMEOUT * 5, grace=plan_runs.GRACE)
+    if not res.ok:
+        return None, ("the plugin refuses: " + plan_runs._reason(res)) if res.kind == "client" else (
+            "the plugin did not answer (%s): nothing was recorded" % res.reason())
+    answer = res.json()
+    if not isinstance(answer, dict) or not isinstance(answer.get("rev"), int):
+        return None, "the plugin's answer is not understood: %.200s" % res.out.strip()
+    return answer, ""
+
+
 def _local_draft_step(cfg: dict, d: dict, step: str):
     """(the parsed step, the step's playbook) of the caller's local draft file of the run's playbook, or (None, why)."""
     from . import plan_store
@@ -300,6 +313,14 @@ def mark(cfg: dict, ev: str, run: str, step: str, proof: str = "", why: str = ""
         return _fail("step %s has no variants: --attempt and --variant are for a step with variants" % s["num"])
     if ev in ("start", "done", "fail", "rolled-back", "wait") and value and not s.get("variants"):
         return _fail("step %s has no variants: --attempt and --variant are for a step with variants" % s["num"])
+    if author_start and ev == "start" and s.get("confirm") == "yes":
+        answer, err = _post_revision(cfg, run, local_step)
+        if answer is None:
+            return _fail(err)
+        if answer.get("recorded"):
+            d, err = fetch(cfg, run)
+            if d is None:
+                return _fail(err)
     if ev == "start" and s.get("confirm") == "yes" and not go_given(d, s):
         go, err = ask_go(cfg, run, d, s)
         if go is None:
@@ -368,14 +389,9 @@ def register_step(cfg: dict, run: str, step: str) -> int:
     local_step, err = _local_draft_step(cfg, d, step)
     if local_step is None:
         return _fail(err)
-    body = {"step": str(local_step.get("num")), "text": local_step, "sid": os.environ.get("CLAUDE_CODE_SESSION_ID", "")}
-    res = bridge.api(cfg, "POST", REVISION % run, json.dumps(body), timeout=plan_runs.TIMEOUT * 5, grace=plan_runs.GRACE)
-    if not res.ok:
-        return _fail("the plugin refuses: " + plan_runs._reason(res)) if res.kind == "client" else _fail(
-            "the plugin did not answer (%s): nothing was recorded" % res.reason())
-    answer = res.json()
-    if not isinstance(answer, dict) or not isinstance(answer.get("rev"), int):
-        return _fail("the plugin's answer is not understood: %.200s" % res.out.strip())
+    answer, err = _post_revision(cfg, run, local_step)
+    if answer is None:
+        return _fail(err)
     print("aipb playbook: step %s is at revision %d%s" % (answer.get("step") or step, answer["rev"],
                                                          "" if answer.get("recorded") else " (unchanged)"))
     return 0
