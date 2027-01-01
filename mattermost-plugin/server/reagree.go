@@ -563,6 +563,67 @@ func d6Carry(oldVi, newVi *verInfo, run Run) (dropped map[string]bool, reasons m
 	return dropped, reasons, true
 }
 
+// draftCarry is the dependency carry of a draft frame edit between the run's version and a newer one: the revisions are
+// unchanged (they live in the journal), and a mark is carried only when the values its text reads and the files its text
+// names are unchanged between the old and the new frame (D12, D6); a changed value or file drops the step and its
+// transitive `after` dependents. ok is false when a comparison cannot be made (the caller drops every mark).
+func draftCarry(oldVi, newVi *verInfo, run Run, steps []Step) (dropped map[string]bool, reasons map[string]string, ok bool) {
+	if oldVi == nil || newVi == nil {
+		return nil, nil, false
+	}
+	oldDefs, newDefs := d6Defs(oldVi, run), d6Defs(newVi, run)
+	oldFiles, newFiles := d6Files(oldVi.v), d6Files(newVi.v)
+	by := map[string]Step{}
+	for _, s := range steps {
+		by[StepNum(s)] = s
+	}
+	changed := map[string]string{}
+	for n, s := range by {
+		if !d6ValuesSame(s, s, oldDefs, newDefs) {
+			changed[n] = "reagree.why_value"
+		} else if d6NamedFiles(s, oldFiles) != d6NamedFiles(s, newFiles) {
+			changed[n] = "reagree.why_file"
+		}
+	}
+	memo := map[string]string{}
+	var reason func(n string, stack map[string]bool) string
+	reason = func(n string, stack map[string]bool) string {
+		if r, ok := memo[n]; ok {
+			return r
+		}
+		if r, ok := changed[n]; ok {
+			memo[n] = r
+			return r
+		}
+		if stack[n] {
+			return ""
+		}
+		stack[n] = true
+		res := ""
+		if s, ok := by[n]; ok {
+			after, _ := s["after"].([]any)
+			for _, a := range after {
+				d := anyStr(a)
+				if _, has := by[d]; !has || reason(d, stack) != "" {
+					res = "reagree.why_ancestor"
+					break
+				}
+			}
+		}
+		delete(stack, n)
+		memo[n] = res
+		return res
+	}
+	dropped, reasons = map[string]bool{}, map[string]string{}
+	for n := range by {
+		if r := reason(n, map[string]bool{}); r != "" {
+			dropped[n] = true
+			reasons[n] = r
+		}
+	}
+	return dropped, reasons, true
+}
+
 // reagreeDropped is the steps whose marks of an earlier digest a re-agreement of a flexible playbook drops (D6): nil when the
 // run was not re-agreed over a flexible playbook, or when there is nothing to compare.
 func (p *Plugin) reagreeDropped(run Run) map[string]bool {
@@ -574,9 +635,10 @@ func (p *Plugin) reagreeDropped(run Run) map[string]bool {
 		return got
 	}
 	viNew, err := p.versionInfoOf(run.Playbook, run.Version)
-	if err != nil || viNew.plan == nil || planMode(viNew.plan) != "flexible" {
+	if err != nil || viNew.plan == nil || (planMode(viNew.plan) != "flexible" && planMode(viNew.plan) != "draft") {
 		return nil
 	}
+	draft := planMode(viNew.plan) == "draft"
 	evs, err := p.store.RunEvents(run.ID)
 	if err != nil {
 		return nil
@@ -611,12 +673,26 @@ func (p *Plugin) reagreeDropped(run Run) map[string]bool {
 	if oldVi == nil {
 		return nil
 	}
-	dropped, _, ok := d6Carry(oldVi, viNew, run)
-	if !ok {
-		dropped = map[string]bool{}
-		if plan, _, perr := p.runPlanOf(run); perr == nil {
-			for _, s := range plan.Steps {
+	var dropped map[string]bool
+	if draft {
+		steps := draftStepsOf(draftRevisions(evs))
+		var ok bool
+		dropped, _, ok = draftCarry(oldVi, viNew, run, steps)
+		if !ok {
+			dropped = map[string]bool{}
+			for _, s := range steps {
 				dropped[StepNum(s)] = true
+			}
+		}
+	} else {
+		var ok bool
+		dropped, _, ok = d6Carry(oldVi, viNew, run)
+		if !ok {
+			dropped = map[string]bool{}
+			if plan, _, perr := p.runPlanOf(run); perr == nil {
+				for _, s := range plan.Steps {
+					dropped[StepNum(s)] = true
+				}
 			}
 		}
 	}
@@ -690,7 +766,8 @@ func (p *Plugin) reagreeFit(run Run, version int) (kept, changed []string, plan 
 		return nil, nil, nil, msg, nil, nil
 	}
 	if oldPlan != nil && oldPlan.Mode == "draft" && newPlan.Mode == "draft" {
-		// a draft frame edit re-agrees the frame: the run's steps are its revisions and keep their marks (D12, D15)
+		// a draft frame edit follows D6 over the revision texts: a step reading a changed value or naming a changed
+		// file, and its transitive after dependents, lose their marks; independent marks stay
 		evs, err := p.store.RunEvents(run.ID)
 		if err != nil {
 			return nil, nil, nil, "", nil, err
@@ -705,16 +782,34 @@ func (p *Plugin) reagreeFit(run Run, version int) (kept, changed []string, plan 
 		if d.Current != "" {
 			touched[d.Current] = true
 		}
-		for _, s := range oldPlan.Steps {
-			if num := StepNum(s); touched[num] {
-				kept = append(kept, num)
-				delete(touched, num)
+		viOld, verr := p.versionInfoOf(run.Playbook, run.Version)
+		if verr != nil {
+			return nil, nil, nil, "", nil, verr
+		}
+		drops, rs, ok := draftCarry(viOld, vi, run, oldPlan.Steps)
+		if !ok {
+			drops, rs = map[string]bool{}, map[string]string{}
+			for _, s := range oldPlan.Steps {
+				drops[StepNum(s)] = true
 			}
+		}
+		reasons = rs
+		for _, s := range oldPlan.Steps {
+			num := StepNum(s)
+			if !touched[num] {
+				continue
+			}
+			if drops[num] {
+				changed = append(changed, num)
+			} else {
+				kept = append(kept, num)
+			}
+			delete(touched, num)
 		}
 		if len(touched) > 0 {
 			return nil, nil, nil, "a step marked in the run is not among the steps of its version", nil, nil
 		}
-		return kept, nil, oldPlan, "", nil, nil
+		return kept, changed, oldPlan, "", reasons, nil
 	}
 	evs, err := p.store.RunEvents(run.ID)
 	if err != nil {

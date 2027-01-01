@@ -451,7 +451,11 @@ func (e *clockEnv) readyNotice(run Run, nums []string) *Notice {
 	if len(lines) == 0 {
 		return nil
 	}
-	return &Notice{Way: "say", Msg: e.tr("clock.ready", run.ID, run.Playbook, strings.Join(lines, "\n- "), startHintFor(e.lang, run, anyVariants))}
+	msg := e.tr("clock.ready", run.ID, run.Playbook, strings.Join(lines, "\n- "), startHintFor(e.lang, run, anyVariants))
+	if e.plan != nil && e.plan.Mode == "draft" && e.plan.Frame != nil && len(e.plan.Frame.Require) > 0 {
+		msg += "\n" + trIn(e.lang, "draft.card_require", strings.Join(e.plan.Frame.Require, "; "))
+	}
+	return &Notice{Way: "say", Msg: msg}
 }
 
 var pluginRunID = regexp.MustCompile(`^run-[0-9a-f]{12}$`) // the id `newRunID` makes; the tool reads only this shape as a run of the plugin

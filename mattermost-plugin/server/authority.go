@@ -404,7 +404,7 @@ type markCtx struct {
 	reagreeTo   int
 	// where is the step's window at this moment: `before`, `after` or `open` (design.md, Decision 24); a start outside it is refused
 	where string
-	// dropped is the steps whose marks of an earlier digest a re-agreement of a flexible playbook drops (design.md, D6).
+	// dropped is the steps whose marks of an earlier digest a re-agreement of a flexible or draft playbook drops (design.md, D6).
 	dropped map[string]bool
 	// draft mode fields (D13, D14): the frame, the revision steps, the current revision and fingerprint of the step,
 	// and the records written before this one in the same transition (a new revision before its start).
@@ -432,9 +432,11 @@ func lastMark(evs []RunEvent, num string) (RunEvent, bool) {
 	return RunEvent{}, false
 }
 
-// goGiven: the person's go for the step (or, for a loop of Confirm steps, for its group) given after its last start or take — one go,
-// one start (plan.go_given and plan.group_go of the tool).
-func goGiven(steps []Step, evs []RunEvent, digest string, s Step) bool {
+// goGiven: the person's go for the step (or, for a loop of Confirm steps, for its group) given after its last start or take —
+// one go, one start (plan.go_given and plan.group_go of the tool). In a draft playbook a go counts only for the step's current
+// revision (its rev and fp), like every other mark.
+func goGiven(steps []Step, evs []RunEvent, digest string, s Step, mode ...string) bool {
+	draft := len(mode) > 0 && mode[0] == "draft"
 	members := map[string]bool{StepNum(s): true}
 	group, _ := s["group"].(string)
 	if group != "" {
@@ -444,10 +446,20 @@ func goGiven(steps []Step, evs []RunEvent, digest string, s Step) bool {
 			}
 		}
 	}
+	var revs map[string]draftRev
+	if draft {
+		revs = draftRevisions(evs)
+	}
 	given := false
 	for _, e := range evs {
 		if !members[e.Step] || e.SHA != digest {
 			continue
+		}
+		if draft {
+			cur, ok := revs[e.Step]
+			if !ok || e.Rev != cur.Rev || e.Fp != cur.Fp {
+				continue
+			}
 		}
 		switch {
 		case e.Ev == "go":
@@ -756,7 +768,7 @@ func (c *markCtx) guard(f Fold, evs []RunEvent) *markRefusal {
 				return bad("state", "the step has no variant %q — its variants: %s", v, variantNamesText(s))
 			}
 		}
-		if confirm == "yes" && !goGiven(c.steps, evs, c.digest, s) {
+		if confirm == "yes" && !goGiven(c.steps, evs, c.digest, s, c.mode) {
 			return bad("go", "step %s needs the person's go at its start", num)
 		}
 	case "done":
@@ -853,7 +865,7 @@ func (c *markCtx) guard(f Fold, evs []RunEvent) *markRefusal {
 		if isCond {
 			return condState()
 		}
-		if strings.TrimSpace(asString(s["require"])) == "" {
+		if strings.TrimSpace(asString(s["require"])) == "" && (c.frame == nil || len(c.frame.Require) == 0) {
 			return bad("state", "step %s has nothing to wait for: it has no require", num)
 		}
 		if r := allowed("wait", "run"); r != nil {
@@ -876,7 +888,7 @@ func (c *markCtx) guard(f Fold, evs []RunEvent) *markRefusal {
 		if h := f.Holder[num]; h.As == c.actor.as {
 			return bad("state", "step %s is already yours", num)
 		}
-		if confirm == "yes" && mark == "run" && !goGiven(c.steps, evs, c.digest, s) {
+		if confirm == "yes" && mark == "run" && !goGiven(c.steps, evs, c.digest, s, c.mode) {
 			return bad("go", "step %s is a Confirm step: the person's go is needed again for the new holder", num)
 		}
 	case "decide":
@@ -908,7 +920,7 @@ func (c *markCtx) guard(f Fold, evs []RunEvent) *markRefusal {
 		if r := allowed("wait"); r != nil {
 			return r
 		}
-		if goGiven(c.steps, evs, c.digest, s) {
+		if goGiven(c.steps, evs, c.digest, s, c.mode) {
 			return bad("state", "the go of step %s is given already", num)
 		}
 		return waits()
@@ -1260,7 +1272,11 @@ func (p *Plugin) runMark(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	evs, _ := p.store.RunEvents(id)
-	writeJSON(w, http.StatusOK, markAnswer(id, got, p.foldOf(run, evs), false))
+	ans := markAnswer(id, got, p.foldOf(run, evs), false)
+	if planObj.Mode == "draft" && planObj.Frame != nil && got.Ev == "start" && len(planObj.Frame.Require) > 0 {
+		ans["require"] = append([]string(nil), planObj.Frame.Require...)
+	}
+	writeJSON(w, http.StatusOK, ans)
 }
 
 func asString(v any) string { s, _ := v.(string); return s }

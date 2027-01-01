@@ -377,9 +377,51 @@ func anyDraft(items []GrantItem) bool {
 	return false
 }
 
-// grantDraftLines are the draft frames the card shows for the playbooks of the set (D15).
-func grantDraftLines(lang string, items []GrantItem) []string {
-	var out []string
+// grantStepBudget is ai-most's limit of the lines of a confirmation card's steps (tests/ai_most_confirm_rules.py, STEPS_MAX).
+const grantStepBudget = 7
+
+// fitCardLine cuts s to at most max runes (the ai-most limit of a step line), an ellipsis marking what was left out.
+func fitCardLine(s string, max int) string {
+	rr := []rune(s)
+	if len(rr) <= max {
+		return s
+	}
+	if max <= 1 {
+		return "…"
+	}
+	return strings.TrimRight(string(rr[:max-1]), " ") + "…"
+}
+
+// prefixCardLine puts the playbook's name before a card line and keeps the whole line within max runes.
+func prefixCardLine(prefix, line string, max int) string {
+	room := max - utf8.RuneCountInString(prefix)
+	if room < 1 {
+		return fitCardLine(prefix, max)
+	}
+	return prefix + fitCardLine(line, room)
+}
+
+// truncateCardLines keeps at most n lines of a draft frame, the dropped words carried in the last line with an ellipsis when they
+// fit, and a line never over the card's limit.
+func truncateCardLines(lines []string, n int) []string {
+	if n <= 0 || len(lines) <= n {
+		return lines
+	}
+	out := make([]string, n)
+	copy(out, lines[:n-1])
+	out[n-1] = fitCardLine(strings.Join(lines[n-1:], "; "), maxCardStep)
+	return out
+}
+
+// grantDraftLines are the draft frames the card shows for the playbooks of the set (D15), fitted into maxLines lines in all:
+// at most four lines per frame as draftCardLines packs them, every line within 200 characters including the playbook's name
+// before its first line; when the budget is shared by several frames (or the flexible notes take part of it), the longest
+// frames are cut first, each frame keeping at least one line while the budget allows, and the rest ending with an ellipsis.
+func grantDraftLines(lang string, items []GrantItem, maxLines int) []string {
+	if maxLines <= 0 {
+		return nil
+	}
+	var frames [][]string
 	seen := map[string]bool{}
 	for _, it := range items {
 		if !it.draft || it.frame == nil {
@@ -391,12 +433,67 @@ func grantDraftLines(lang string, items []GrantItem) []string {
 		}
 		seen[key] = true
 		lines := draftCardLines(lang, &Plan{Mode: "draft", Frame: it.frame})
-		if len(lines) > 0 {
-			lines[0] = it.Playbook + ": " + lines[0]
+		if len(lines) == 0 {
+			continue
 		}
-		out = append(out, lines...)
+		lines[0] = prefixCardLine(it.Playbook+": ", lines[0], maxCardStep)
+		frames = append(frames, lines)
 	}
-	return out
+	if len(frames) == 0 {
+		return nil
+	}
+	total := 0
+	for _, f := range frames {
+		total += len(f)
+	}
+	if total <= maxLines {
+		var out []string
+		for _, f := range frames {
+			out = append(out, f...)
+		}
+		return out
+	}
+	if maxLines >= len(frames) {
+		takes := make([]int, len(frames))
+		for i, f := range frames {
+			takes[i] = len(f)
+		}
+		for total > maxLines {
+			best := -1
+			for i := range frames {
+				if takes[i] > 1 && (best < 0 || takes[i] > takes[best]) {
+					best = i
+				}
+			}
+			if best < 0 {
+				break
+			}
+			takes[best]--
+			total--
+		}
+		var out []string
+		for i, f := range frames {
+			out = append(out, truncateCardLines(f, takes[i])...)
+		}
+		return out
+	}
+	var lines []string
+	cur := ""
+	for _, f := range frames {
+		seg := f[0]
+		if cur != "" && utf8.RuneCountInString(cur)+2+utf8.RuneCountInString(seg) <= maxCardStep {
+			cur += "; " + seg
+			continue
+		}
+		if cur != "" {
+			lines = append(lines, cur)
+		}
+		cur = seg
+	}
+	if cur != "" {
+		lines = append(lines, cur)
+	}
+	return truncateCardLines(lines, maxLines)
 }
 
 func anyFlexible(items []GrantItem) bool {
@@ -467,7 +564,11 @@ func grantConfirmSpec(lang, role, kind, value, term string, termSecs int64, setD
 	if anyFlexible(items) {
 		steps = append(steps, trIn(lang, "grant.step_flexible1"), trIn(lang, "grant.step_flexible2"))
 	}
-	steps = append(steps, grantDraftLines(lang, items)...)
+	room := grantStepBudget - len(steps)
+	for i := range steps {
+		steps[i] = fitCardLine(steps[i], maxCardStep)
+	}
+	steps = append(steps, grantDraftLines(lang, items, room)...)
 	keeps := trIn(lang, "grant.keeps")
 	switch {
 	case len(noGo) > 0 && len(noGo) == len(items):
@@ -503,7 +604,7 @@ func grantAskSpec(lang, role, kind, value, term string, setDigest string, items 
 		labels[i], explain[i] = o.Label, m
 	}
 	askText := grantGives(lang, role, kind, value, items, noGo)
-	if lines := grantDraftLines(lang, items); len(lines) > 0 {
+	if lines := grantDraftLines(lang, items, 4); len(lines) > 0 {
 		askText += " " + strings.Join(lines, " ")
 	}
 	part := map[string]any{

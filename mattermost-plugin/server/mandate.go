@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"path"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -330,7 +331,39 @@ func (p *Plugin) mandateFor(rr *runReader, run Run, role, raw, cmd string) (mand
 		do = normalizeCommand(asString(cur["do"]))
 	}
 	ok, what := false, ""
-	if len(varNames) > 0 {
+	if planObj.Mode == "draft" {
+		if isMark {
+			ok, what = true, "step's mark"
+		} else {
+			fields := strings.Fields(cmd)
+			if cur == nil {
+				return no("the run has no step in hand", "")
+			}
+			opMatched := false
+			for _, op := range draftOpsOfText(asString(cur["do"])) {
+				if slices.Equal(strings.Fields(op), fields) {
+					opMatched = true
+					break
+				}
+			}
+			reason := ""
+			if !opMatched {
+				reason = "the command is not an operation of the revision's do"
+			} else {
+				hits := draftMatchAllow(planObj.Frame, fields, draftValuesSet(p.draftValues(run)))
+				if len(hits) == 0 {
+					reason = "the operation is not in the frame"
+				} else if len(hits) > 1 {
+					reason = fmt.Sprintf("the operation is ambiguous: it matches Allow %s and Allow %s", hits[0], hits[1])
+				}
+			}
+			if reason != "" {
+				why := "the command is not of step " + d.Current + " of run " + run.ID + ": " + reason
+				return mandateAnswer{Why: mandateCut(why, mandateWhyMax), Run: run.ID, Step: d.Current, Kind: "command"}, nil
+			}
+			ok, what = true, "step's command"
+		}
+	} else if len(varNames) > 0 {
 		if isMark {
 			ok, what = true, "step's mark"
 		} else if !variantOpen {

@@ -874,6 +874,9 @@ func (p *Plugin) announce(run Run, by string, only []string, restrict bool) {
 		}
 		msg += "\n" + trIn(lang, "draft.start_hint", author, run.ID)
 	}
+	if planObj.Mode == "draft" && planObj.Frame != nil && len(planObj.Frame.Require) > 0 {
+		msg += "\n" + trIn(lang, "draft.card_require", strings.Join(planObj.Frame.Require, "; "))
+	}
 	p.say(run, msg)
 }
 

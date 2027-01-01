@@ -97,6 +97,8 @@ var chatText = map[string]struct{ en, ru string }{
 		"Режим: гибкий — пояснения (say, note) и выбор варианта шага могут измениться без нового согласия; объект, операции и критерии согласованы как написано."},
 	"publish.same_contract": {"Version %d of %s was published with the same contract: only the explanations changed.",
 		"Версия %d playbook %s опубликована с тем же контрактом: изменились только пояснения."},
+	"publish.same_frame": {"Version %d of %s was published with the same frame: the frame is agreed and only step revisions inside it changed.",
+		"Версия %d playbook %s опубликована с той же рамкой: рамка согласована, изменились только правки шагов внутри неё."},
 	"draft.card_intro":    {"Mode: draft — the frame is agreed; step revisions inside the frame need no further press.", "Режим: черновик — согласована рамка; правки шагов внутри рамки не требуют нового нажатия."},
 	"draft.start_hint":    {"Author %s: write the step and start it with its text: `aipb playbook start %s <step>`.", "Автор %s: напишите шаг и запустите его с его текстом: `aipb playbook start %s <step>`."},
 	"draft.card_frame":    {"Author: %s; Performers: %s", "Автор: %s; исполнители: %s"},

@@ -19,6 +19,8 @@ import (
 // plan_draft.py carries the same rules and messages).
 
 var (
+	reDraftLoneInt    = regexp.MustCompile(`^[0-9]+$`)
+	reDraftURL        = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*://\S+$`)
 	reDraftAuthor     = regexp.MustCompile(`^Author:(.*)$`)
 	reDraftPerformers = regexp.MustCompile(`^Performers:(.*)$`)
 	reDraftOrder      = regexp.MustCompile(`^Order:(.*)$`)
@@ -47,7 +49,7 @@ type DraftFrame struct {
 	OrderSet     bool
 	Once         []string
 	OnceSet      bool
-	Require      string
+	Require      []string
 	RequireSet   bool
 	Must         []string
 	MustSet      bool
@@ -89,7 +91,7 @@ func (f *DraftFrame) Canon() map[string]any {
 		out["once"] = anySlice(f.Once)
 	}
 	if f.RequireSet {
-		out["require"] = f.Require
+		out["require"] = anySlice(f.Require)
 	}
 	if f.MustSet || len(f.Must) > 0 {
 		out["must"] = anySlice(f.Must)
@@ -166,6 +168,11 @@ func draftFrameParse(lines []string) (*DraftFrame, []string, string) {
 			f.MustSet = true
 			continue
 		}
+		if name == "Require" {
+			f.Require = append(f.Require, value)
+			f.RequireSet = true
+			continue
+		}
 		counts[name]++
 		if counts[name] > 1 {
 			errs = append(errs, name+": given twice")
@@ -195,8 +202,6 @@ func draftFrameParse(lines []string) (*DraftFrame, []string, string) {
 			} else {
 				f.Once, f.OnceSet = out, true
 			}
-		case "Require":
-			f.Require, f.RequireSet = value, true
 		case "Attempts":
 			f.AttemptsSet = true
 			if value != "" && reDraftDigits.MatchString(value) {
@@ -261,8 +266,20 @@ func draftFrameProblems(plan *Plan) string {
 		if len(ws) == 0 {
 			return "Allow " + name + ": the pattern is empty — write the operation words"
 		}
-		if ws[0] == "*" {
-			return "Allow " + name + ": the program is literal — a * is not allowed as the first word"
+		for i, w := range ws {
+			if strings.Contains(w, "*") && w != "*" {
+				return fmt.Sprintf("Allow %s: word %d %s — a * is a word of its own, not part of a word", name, i+1, pyRepr(w))
+			}
+			if w != "*" {
+				continue
+			}
+			if i < 3 {
+				what := []string{"program", "target", "subcommand"}[i]
+				return fmt.Sprintf("Allow %s: word %d is literal (%s) — a * is only at word 4 or later, not at an option's value", name, i+1, what)
+			}
+			if strings.HasPrefix(ws[i-1], "-") {
+				return fmt.Sprintf("Allow %s: word %d is the value of option %s — literal, not a *", name, i+1, ws[i-1])
+			}
 		}
 	}
 	checkList := func(head string, names []string, set bool) string {
@@ -290,11 +307,11 @@ func draftFrameProblems(plan *Plan) string {
 	if p := checkList("Once", f.Once, f.OnceSet); p != "" {
 		return p
 	}
-	if f.RequireSet {
-		if strings.TrimSpace(f.Require) == "" {
+	for _, req := range f.Require {
+		if strings.TrimSpace(req) == "" {
 			return "Require: is empty — give the condition or leave the line out"
 		}
-		for _, r := range f.Require {
+		for _, r := range req {
 			if (r < 0x20 && r != '\t' && r != '\n') || r == 0x7f {
 				return "Require: holds a control character — plain text only"
 			}
@@ -333,16 +350,17 @@ func draftFrameProblems(plan *Plan) string {
 	return ""
 }
 
-// draftOpsOfText is plan_draft.ops_of_text: the backticked commands of one field's text whose first word is a program.
+// draftOpsOfText is plan_draft.ops_of_text: every backticked span except a lone URL or a lone integer is an operation,
+// its whitespace-collapsed words the command (everything else fails closed against the Allow patterns).
 func draftOpsOfText(t string) []string {
 	var out []string
 	for _, m := range reDraftBacktick.FindAllStringSubmatch(t, -1) {
 		inner := asciiTrim(m[1])
-		if inner == "" {
+		if inner == "" || reDraftLoneInt.MatchString(inner) || reDraftURL.MatchString(inner) {
 			continue
 		}
 		words := strings.Fields(inner)
-		if len(words) == 0 || !reDraftProgram.MatchString(words[0]) {
+		if len(words) == 0 {
 			continue
 		}
 		out = append(out, strings.Join(words, " "))
@@ -428,19 +446,26 @@ func draftRevisionProblems(plan *Plan, step Step, values map[string]string, done
 	if who == "" {
 		out = append(out, "step "+num+": no who — a draft step names one of the frame's Performers")
 	}
+	perfsList := append([]string(nil), f.Performers...)
+	sort.Strings(perfsList)
 	for _, x := range performerNames(who) {
 		if x != "" && !perfs[x] {
-			out = append(out, fmt.Sprintf("step %s: who %s is not one of the frame's Performers", num, x))
+			out = append(out, fmt.Sprintf("step %s: who %s is not one of the frame's Performers: %s", num, x, strings.Join(perfsList, ", ")))
 		}
 	}
-	if vs, ok := step["variants"].(map[string]any); ok && len(vs) > 0 {
-		out = append(out, "step "+num+": variant is not allowed in a draft playbook — write one step per variant")
+	if raw, exists := step["variants"]; exists && raw != nil {
+		vs, ok := raw.(map[string]any)
+		if !ok || len(vs) > 0 {
+			out = append(out, "step "+num+": variant is not allowed in a draft playbook — write one step per variant")
+		}
 	}
 	kind := asString(step["kind"])
 	if kind == "" {
 		kind = "step"
 	}
-	if kind != "if" && kind != "while" && !draftCheckable(asString(step["done"])) {
+	if kind != "step" {
+		out = append(out, fmt.Sprintf("step %s: a draft revision is a step — kind %s is not allowed", num, pyRepr(kind)))
+	} else if !draftCheckable(asString(step["done"])) {
 		out = append(out, "step "+num+": 'ensure' cannot be checked — give a number, a link, a command or a state")
 	}
 	dvals := draftValuesSet(values)
@@ -494,16 +519,6 @@ func draftRevisionProblems(plan *Plan, step Step, values map[string]string, done
 		}
 	}
 	return out
-}
-
-// draftAttemptsProblem is the Attempts refusal for a start of a fixed revision.
-func draftAttemptsProblem(f *DraftFrame, starts int) string {
-	if f != nil {
-		if att, ok := f.Attempts.(int); ok && starts >= att {
-			return fmt.Sprintf("the draft has used all %d attempts (Attempts: %d) — a person agrees a new frame", att, att)
-		}
-	}
-	return ""
 }
 
 // ── revisions ─────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -756,8 +771,8 @@ func draftFrameText(f *DraftFrame) string {
 	if len(f.Once) > 0 {
 		parts = append(parts, "once "+strings.Join(f.Once, ", "))
 	}
-	if f.RequireSet && f.Require != "" {
-		parts = append(parts, "require "+f.Require)
+	if len(f.Require) > 0 {
+		parts = append(parts, "require "+strings.Join(f.Require, "; "))
 	}
 	if len(f.Must) > 0 {
 		parts = append(parts, "must "+strings.Join(f.Must, "; "))
@@ -771,13 +786,18 @@ func draftFrameText(f *DraftFrame) string {
 	return strings.Join(parts, "; ")
 }
 
-// draftCardSafe makes a value of the frame safe for a card line: no backticked command, flag, chain or semicolon (the
-// card's rules); an option keeps its look with a non-breaking hyphen (U+2011) so it does not read as a flag.
+// draftCardSafe makes a value of the frame safe for a card line as plan_cards.say/_clear does in the tool: one line, no
+// backticked command, flag, chain or semicolon (the card's rules), a field that starts like a command prefixed, cut to 200
+// characters; an option keeps its look with a non-breaking hyphen (U+2011) so it does not read as a flag.
 func draftCardSafe(s string) string {
-	s = strings.ReplaceAll(s, "&&", "and")
-	s = strings.ReplaceAll(s, "`", "'")
-	s = strings.ReplaceAll(s, ";", ",")
-	s = strings.ReplaceAll(s, "|", "/")
+	s = strings.Join(strings.Fields(s), " ")
+	s = strings.NewReplacer("&&", "and then", "`", "'", ";", ",", "|", "/", "$(", "$ (").Replace(s)
+	s, _ = plainFlags(s)
+	if cardLeads.MatchString(s) {
+		s = "Task: " + s
+	}
+	s = cutWords(s, maxCardStep)
+	s = strings.ReplaceAll(s, "\u2010", "\u2011")
 	fields := strings.Split(s, " ")
 	for i, w := range fields {
 		if strings.HasPrefix(w, "-") {
@@ -786,8 +806,6 @@ func draftCardSafe(s string) string {
 				n++
 			}
 			fields[i] = strings.Repeat("\u2011", n) + w[n:]
-		} else if strings.Contains(w, "\u2010") {
-			fields[i] = strings.ReplaceAll(w, "\u2010", "\u2011")
 		}
 	}
 	return strings.Join(fields, " ")
@@ -823,8 +841,8 @@ func draftCardLines(lang string, plan *Plan) []string {
 	if len(f.Once) > 0 {
 		items = append(items, trIn(lang, "draft.card_once", draftCardSafe(strings.Join(f.Once, ", "))))
 	}
-	if f.RequireSet && f.Require != "" {
-		items = append(items, trIn(lang, "draft.card_require", draftCardSafe(f.Require)))
+	if len(f.Require) > 0 {
+		items = append(items, trIn(lang, "draft.card_require", draftCardSafe(strings.Join(f.Require, "; "))))
 	}
 	if len(f.Must) > 0 {
 		items = append(items, trIn(lang, "draft.card_must", draftCardSafe(strings.Join(f.Must, "; "))))
@@ -878,12 +896,83 @@ func hasControlText(s string) bool {
 	return false
 }
 
+// draftTextProblem validates a step text a client sends: a map of the parsed step shape, strings without control
+// characters, numbers, booleans and lists; no value is dropped silently.
+func draftTextProblem(v any, depth int) string {
+	if depth > 8 {
+		return "the step text is nested too deeply"
+	}
+	switch x := v.(type) {
+	case nil, bool, int, float64:
+		return ""
+	case string:
+		if hasControl(x) {
+			return "the step text holds a control character"
+		}
+		if len(x) > maxRunLong {
+			return "a field of the step text is too long"
+		}
+		return ""
+	case map[string]any:
+		for k, e := range x {
+			if k == "" || len(k) > maxRunField || hasControl(k) {
+				return "the step text holds a bad field name"
+			}
+			if p := draftTextProblem(e, depth+1); p != "" {
+				return p
+			}
+		}
+		return ""
+	case []any:
+		for _, e := range x {
+			if p := draftTextProblem(e, depth+1); p != "" {
+				return p
+			}
+		}
+		return ""
+	default:
+		return "the step text holds a value that is not text, a number or a list"
+	}
+}
+
+// draftSimBounds checks a candidate revision against the frame: who, Allow, Order over the done steps AFTER the
+// candidate revision replaces its step's stale marks, and Attempts over the whole run (D14). It returns the problems and
+// the revision map with the candidate revision applied.
+func draftSimBounds(planFrame *Plan, candidate Step, values map[string]string, evs []RunEvent, changed bool, stepID string,
+	newRev int, newFp string, digest string, dropped map[string]bool) ([]string, map[string]draftRev, Fold) {
+	revs := draftRevisions(evs)
+	simEvs := evs
+	if changed {
+		raw, _ := json.Marshal(map[string]any(candidate))
+		rec := RunEvent{Ev: "revision", Step: stepID, Rev: newRev, Fp: newFp, Text: raw, SHA: digest, TS: 0, Via: "api", Origin: OriginPlugin}
+		simEvs = append(append([]RunEvent(nil), evs...), rec)
+		revs = draftRevisions(simEvs)
+	}
+	steps := draftStepsOf(revs)
+	f := FoldRunWith(steps, foldRecords(simEvs, digest), digest, dropped, "draft")
+	var done []Step
+	keys := make([]string, 0, len(revs))
+	for k := range revs {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		if f.Marks[k] == "done" {
+			done = append(done, revs[k].Text)
+		}
+	}
+	probs := draftRevisionProblems(planFrame, candidate, values, done, draftStartCount(evs, ""), true)
+	return probs, revs, f
+}
+
 // draftPrepare resolves the step of a draft mark inside the run's lock, checks the revision bounds and prepares the
-// revision record written in the same transition as the author's start (D13, D14).
+// revision record written in the same transition as the author's start (D13, D14). Every start — the author's with
+// unchanged or changed text, and a fixed revision — passes the same full set of bounds.
 func (p *Plugin) draftPrepare(c *markCtx, run Run, evs []RunEvent) *markRefusal {
 	revs := draftRevisions(evs)
-	steps := draftStepsOf(revs)
-	f := FoldRunWith(steps, foldRecords(evs, c.digest), c.digest, c.dropped, "draft")
+	stepsCur := draftStepsOf(revs)
+	fCur := FoldRunWith(stepsCur, foldRecords(evs, c.digest), c.digest, c.dropped, "draft")
+	planFrame := &Plan{Mode: "draft", Frame: c.frame}
 	var step Step
 	var rev int
 	var fp string
@@ -896,6 +985,9 @@ func (p *Plugin) draftPrepare(c *markCtx, run Run, evs []RunEvent) *markRefusal 
 			if !p.draftAuthorOK(c.uid, c.owner, c.frame) {
 				return refuseMark(http.StatusForbidden, "not-actor", c.req.Step, "the author of the draft is %s", c.frame.Author)
 			}
+			if msg := draftTextProblem(c.req.Text, 0); msg != "" {
+				return refuseMark(http.StatusBadRequest, "revision", c.req.Step, "%s", msg)
+			}
 			step = normalizeStepMap(c.req.Text)
 			if n := StepNum(step); n != "" && n != c.req.Step {
 				return refuseMark(http.StatusBadRequest, "revision", c.req.Step, "the step text is of step %s, not %s", n, c.req.Step)
@@ -903,26 +995,30 @@ func (p *Plugin) draftPrepare(c *markCtx, run Run, evs []RunEvent) *markRefusal 
 			step["num"] = c.req.Step
 			cur, hasCur := revs[c.req.Step]
 			changed := !hasCur || draftCanonJSON(cur.Text) != draftCanonJSON(step)
-			if changed && hasCur && isIn(f.Marks[c.req.Step], "run", "rollback") {
+			if hasCur && isIn(fCur.Marks[c.req.Step], "run", "rollback") {
 				return refuseMark(http.StatusConflict, "state", c.req.Step, "the step is in its attempt %d; close it with fail or wait", draftStartCount(evs, c.req.Step))
 			}
+			newRev := 1
+			if hasCur {
+				newRev = cur.Rev + 1
+			}
+			newFp := cur.Fp
 			if changed {
-				var done []Step
-				for sid, rv := range revs {
-					if f.Marks[sid] == "done" {
-						done = append(done, rv.Text)
-					}
+				newFp = Fingerprint(step, "draft")
+			} else {
+				newRev = cur.Rev
+				newFp = cur.Fp
+			}
+			probs, revsSim, _ := draftSimBounds(planFrame, step, c.values, evs, changed, c.req.Step, newRev, newFp, c.digest, c.dropped)
+			if len(probs) > 0 {
+				reason := "revision"
+				if changed && len(probs) == 1 && strings.Contains(probs[0], "attempts") {
+					reason = "attempts"
 				}
-				probs := draftRevisionProblems(c.planObj, step, c.values, done, draftStartCount(evs, ""), true)
-				if len(probs) > 0 {
-					return refuseMark(http.StatusConflict, "revision", c.req.Step, "%s", probs[0])
-				}
-				newRev := 1
-				if hasCur {
-					newRev = cur.Rev + 1
-				}
-				fp = Fingerprint(step, "draft")
-				rev = newRev
+				return refuseMark(http.StatusConflict, reason, c.req.Step, "%s", probs[0])
+			}
+			rev, fp = newRev, newFp
+			if changed {
 				raw, _ := json.Marshal(map[string]any(step))
 				by := c.by
 				if by == "" {
@@ -930,9 +1026,11 @@ func (p *Plugin) draftPrepare(c *markCtx, run Run, evs []RunEvent) *markRefusal 
 				}
 				c.extra = []RunEvent{{Ev: "revision", Step: c.req.Step, Rev: newRev, Fp: fp, Text: raw, SHA: c.digest, By: by, SID: c.req.SID,
 					TS: c.now, T: time.Unix(int64(c.now), 0).Format("2006-01-02T15:04:05-0700"), Via: "api", SentBy: c.sentBy, Origin: OriginPlugin}}
+				c.steps = draftStepsOf(revsSim)
 			} else {
-				rev, fp = cur.Rev, cur.Fp
+				c.steps = stepsCur
 			}
+			c.step = step
 		} else {
 			cur, ok := revs[c.req.Step]
 			if !ok {
@@ -941,10 +1039,16 @@ func (p *Plugin) draftPrepare(c *markCtx, run Run, evs []RunEvent) *markRefusal 
 			if c.req.Rev != 0 && c.req.Rev != cur.Rev {
 				return refuseMark(http.StatusConflict, "stale-revision", c.req.Step, "the step is at revision %d; rev %d is not current", cur.Rev, c.req.Rev)
 			}
-			if msg := draftAttemptsProblem(c.frame, draftStartCount(evs, "")); msg != "" {
-				return refuseMark(http.StatusConflict, "attempts", c.req.Step, "%s", msg)
+			if isIn(fCur.Marks[c.req.Step], "run", "rollback") {
+				return refuseMark(http.StatusConflict, "state", c.req.Step, "the step is in its attempt %d; close it with fail or wait", draftStartCount(evs, c.req.Step))
+			}
+			probs, _, _ := draftSimBounds(planFrame, cur.Text, c.values, evs, false, c.req.Step, cur.Rev, cur.Fp, c.digest, c.dropped)
+			if len(probs) > 0 {
+				return refuseMark(http.StatusConflict, "state", c.req.Step, "%s", probs[0])
 			}
 			step, rev, fp = cur.Text, cur.Rev, cur.Fp
+			c.step = step
+			c.steps = stepsCur
 		}
 	} else {
 		cur, ok := revs[c.req.Step]
@@ -952,14 +1056,9 @@ func (p *Plugin) draftPrepare(c *markCtx, run Run, evs []RunEvent) *markRefusal 
 			return refuseMark(http.StatusNotFound, "no-step", c.req.Step, "no step %s in the draft playbook %s", c.req.Step, run.Playbook)
 		}
 		step, rev, fp = cur.Text, cur.Rev, cur.Fp
+		c.step = step
+		c.steps = stepsCur
 	}
-	newRevs := map[string]draftRev{}
-	for k, v := range revs {
-		newRevs[k] = v
-	}
-	newRevs[c.req.Step] = draftRev{Rev: rev, Text: step, Fp: fp}
-	c.step = step
-	c.steps = draftStepsOf(newRevs)
 	c.revision, c.fp = rev, fp
 	return nil
 }
@@ -971,7 +1070,8 @@ type draftRevisionRequest struct {
 }
 
 // runRevision is `POST /api/v1/runs/{run}/revision`: the author registers or changes a step revision of a draft run
-// without starting it (D13, D14); nothing else is written.
+// without starting it (D13, D14); nothing else is written. The revision is checked against the frame with the same
+// bounds as a start, against the done steps as they stand after the candidate revision replaces stale marks.
 func (p *Plugin) runRevision(w http.ResponseWriter, r *http.Request) {
 	uid := userID(r)
 	if p.API == nil || !p.knownAccount(uid) {
@@ -989,8 +1089,16 @@ func (p *Plugin) runRevision(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req.Step = strings.TrimSpace(req.Step)
-	if req.Step == "" || req.Text == nil {
-		fail(w, http.StatusBadRequest, "a revision names its step and its text")
+	if req.Step == "" || len(req.Step) > maxRunField || hasControl(req.Step) {
+		fail(w, http.StatusBadRequest, "a revision names its step")
+		return
+	}
+	if req.Text == nil {
+		fail(w, http.StatusBadRequest, "a revision carries its step text")
+		return
+	}
+	if msg := draftTextProblem(req.Text, 0); msg != "" {
+		fail(w, http.StatusBadRequest, msg)
 		return
 	}
 	if hasControl(req.SID) || len(req.SID) > maxRunField {
@@ -1057,25 +1165,25 @@ func (p *Plugin) runRevision(w http.ResponseWriter, r *http.Request) {
 		if hasCur && isIn(f.Marks[req.Step], "run", "rollback") {
 			return Transition{}, refuseMark(http.StatusConflict, "state", req.Step, "the step is in its attempt %d; close it with fail or wait", draftStartCount(evs, req.Step))
 		}
-		var done []Step
-		for sid, rv := range revs {
-			if f.Marks[sid] == "done" {
-				done = append(done, rv.Text)
-			}
-		}
-		probs := draftRevisionProblems(planObj, step, values, done, draftStartCount(evs, ""), true)
-		if len(probs) > 0 {
-			return Transition{}, refuseMark(http.StatusConflict, "revision", req.Step, "%s", probs[0])
-		}
-		if hasCur && draftCanonJSON(cur.Text) == draftCanonJSON(step) {
-			resultRev, resultFp, recorded = cur.Rev, cur.Fp, false
-			return Transition{}, nil
-		}
+		changed := !hasCur || draftCanonJSON(cur.Text) != draftCanonJSON(step)
 		newRev := 1
 		if hasCur {
 			newRev = cur.Rev + 1
 		}
-		fp := Fingerprint(step, "draft")
+		fp := cur.Fp
+		if changed {
+			fp = Fingerprint(step, "draft")
+		} else {
+			newRev, fp = cur.Rev, cur.Fp
+		}
+		probs, _, _ := draftSimBounds(planObj, step, values, evs, changed, req.Step, newRev, fp, digest, dropped)
+		if len(probs) > 0 {
+			return Transition{}, refuseMark(http.StatusConflict, "revision", req.Step, "%s", probs[0])
+		}
+		if !changed {
+			resultRev, resultFp, recorded = cur.Rev, cur.Fp, false
+			return Transition{}, nil
+		}
 		resultRev, resultFp, recorded = newRev, fp, true
 		raw, _ := json.Marshal(map[string]any(step))
 		ev := RunEvent{Ev: "revision", Step: req.Step, Rev: newRev, Fp: fp, Text: raw, SHA: digest, By: by, SID: req.SID,

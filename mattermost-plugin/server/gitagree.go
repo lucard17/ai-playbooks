@@ -158,9 +158,9 @@ func (p *Plugin) agreePress(card, record string) bool {
 		if err != nil {
 			return nil
 		}
-		if len(vs) != n { // an allowed edit: an earlier version of the same contract is one of the current digest
+		if len(vs) != n { // an allowed edit: an earlier version of the same contract (flexible) or frame (draft) is one of the current digest
 			dl, derr := p.VersionDigest(vs[len(vs)-1])
-			if derr != nil || dl != digest || plan.Mode != "flexible" {
+			if derr != nil || dl != digest || (plan.Mode != "flexible" && plan.Mode != "draft") {
 				return nil
 			}
 		}

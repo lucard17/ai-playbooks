@@ -111,7 +111,7 @@ func planMode(p *Plan) string {
 func nonStrict(mode string) bool { return mode == "flexible" || mode == "draft" }
 
 // Fingerprint is plan_store.step_fp: the sha256 of the step's content, what a mark carries across an edit of the rest of the
-// plan. The server computes it; a request never carries one. In a flexible playbook the `note` and the line number are left out
+// plan. The server computes it; a request never carries one. In a flexible or draft playbook the `note` and the line number are left out
 // too (D4); strict keeps today's fingerprint.
 func Fingerprint(s Step, mode ...string) string {
 	// the line `say` is for the person: fixing a typo in it must not reset the marks of a step

@@ -59,6 +59,45 @@ test("stepRows takes only strings and numbers from the plan the plugin parsed", 
     for (const bad of ["", "not json", [], null, undefined, {steps: 5}, {title: "no steps"}]) assert.strictEqual(lib.stepRows(bad), null, String(bad));
 });
 
+test("a draft frame is shown on the playbook page and on the run page", () => {
+    const frame = {author: "builder", performers: ["builder", "ai-most"],
+        allow: {scan: ["bin/dedic-ssh", "19511041", "hostname", "-a"], probe: ["bin/dedic-ssh", "19511041", "hostname", "-s"]},
+        order: ["scan", "probe"], once: ["probe"], require: ["the host answers", "the disk is not full"],
+        must: ["host answers 200"], attempts: 5};
+    assert.strictEqual(lib.frameRows(null), null);
+    assert.strictEqual(lib.frameRows("junk"), null);
+    assert.strictEqual(lib.frameRows({author: {x: 1}}), null);
+    assert.strictEqual(lib.FrameView(h, null), null);
+    const rows = lib.stepRows({title: "draft probe", goal: "check", mode: "draft", frame,
+        steps: [{num: "0100-check", who: "builder", what: "Check"}]}, {});
+    assert.ok(rows && rows.frame);
+    assert.strictEqual(rows.frame.allow, "probe: bin/dedic-ssh 19511041 hostname -s; scan: bin/dedic-ssh 19511041 hostname -a");
+    assert.deepStrictEqual(rows.frame.require, ["the host answers", "the disk is not full"]);
+    const page = texts(lib.StepsView(h, rows, [])).join("|");
+    for (const want of ["Frame (Mode: draft)", "Author:", "builder", "Performers:", "builder, ai-most", "Allowed:",
+        "probe: bin/dedic-ssh 19511041 hostname -s", "Order:", "scan, probe", "One-time:", "probe", "Require:",
+        "the host answers", "the disk is not full", "Must:", "host answers 200", "Attempts:", "5"]) {
+        assert.ok(page.includes(want), want + " in " + page);
+    }
+    const rpage = texts(lib.RunPageView(h, Object.assign({}, DETAIL, {frame}), {account: (id) => id, openPlaybook() {}})).join("|");
+    for (const want of ["Frame (Mode: draft)", "Author:", "builder", "Allowed:", "probe: bin/dedic-ssh 19511041 hostname -s",
+        "Require:", "the disk is not full"]) {
+        assert.ok(rpage.includes(want), want + " in " + rpage);
+    }
+    assert.ok(!texts(lib.StepsView(h, lib.stepRows({steps: []}, []), [])).join("|").includes("Frame (Mode: draft)"));
+    assert.ok(!texts(lib.RunPageView(h, DETAIL, {account: (id) => id, openPlaybook() {}})).join("|").includes("Frame (Mode: draft)"));
+    // a frame of server text is shown as children, never as markup or props
+    const evilTree = lib.FrameView(h, {author: PAYLOAD, performers: [PAYLOAD, 3], allow: {[PAYLOAD]: [PAYLOAD, null]},
+        require: [PAYLOAD], must: [PAYLOAD], attempts: PAYLOAD}, "Frame (Mode: draft)");
+    walk(evilTree, (n) => {
+        if (n && typeof n === "object") {
+            assert.ok(!/script|img/.test(n.type), "element type " + n.type);
+            for (const [k, v] of Object.entries(n.props)) if (typeof v === "string") assert.ok(!v.includes(PAYLOAD), "prop " + k);
+        }
+    });
+    assert.ok(texts(evilTree).some((t) => t.includes(PAYLOAD)));
+});
+
 test("fileView: text in full, binary and large as size and sha", () => {
     const enc = (s) => new TextEncoder().encode(s);
     assert.deepStrictEqual(lib.fileView(enc("echo ok\n"), "ab").text, "echo ok\n");

@@ -342,12 +342,20 @@ func contractShas(conceptText string, includes map[string]string, planKey string
 		if !ok {
 			return nil, nil, true, false
 		}
-		drops := map[string]map[int]bool{}
-		put := func(m map[string]map[int]bool, key string, line int) {
+		total := map[string]map[int]int{}
+		hit := map[string]map[int]int{}
+		count := func(m map[string]map[int]int, key string, line int) {
 			if m[key] == nil {
-				m[key] = map[int]bool{}
+				m[key] = map[int]int{}
 			}
-			m[key][line] = true
+			m[key][line]++
+		}
+		for _, o := range origins {
+			key := planKey
+			if o.key != "" {
+				key = "include:" + o.key
+			}
+			count(total, key, o.line)
 		}
 		for _, idx := range body {
 			if idx < 0 || idx >= len(origins) {
@@ -358,7 +366,16 @@ func contractShas(conceptText string, includes map[string]string, planKey string
 			if o.key != "" {
 				key = "include:" + o.key
 			}
-			put(drops, key, o.line)
+			count(hit, key, o.line)
+		}
+		drops := map[string]map[int]bool{}
+		for key, lines := range total {
+			drops[key] = map[int]bool{}
+			for line, n := range lines {
+				if hit[key][line] >= n {
+					drops[key][line] = true
+				}
+			}
 		}
 		m := maskLines(conceptText, nil, drops[planKey])
 		masked[planKey], shas[planKey] = m, draftSHA(m)
@@ -507,7 +524,7 @@ func digestAndFlexibleOfVersion(v Version, blob func(sha string) ([]byte, error)
 	}
 	d, flexible, ok := digestOf(v.Files, text, includes)
 	if flexible && !ok {
-		return "", true, fmt.Errorf("the flexible playbook cannot be masked: no contract sha")
+		return "", true, fmt.Errorf("the playbook cannot be masked: no contract sha")
 	}
 	return d, flexible, nil
 }

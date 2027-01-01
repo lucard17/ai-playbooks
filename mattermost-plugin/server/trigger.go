@@ -143,7 +143,7 @@ func (vi *verInfo) current(latest int, ags []Agreement, st []Standing, now int64
 }
 
 // versionCurrent says whether version vi of a playbook is the version in force against the latest version number and its
-// digest: the same number, or for a flexible playbook a pinned earlier version of the same contract digest (D5). Strict
+// digest: the same number, or for a flexible or draft playbook a pinned earlier version of the same digest (D5). Strict
 // keeps the same-number rule as today.
 func versionCurrent(vi *verInfo, latest int, latestDigest string) bool {
 	if vi == nil {
@@ -157,7 +157,7 @@ func versionCurrent(vi *verInfo, latest int, latestDigest string) bool {
 
 // runCurrent says whether version `latest` of the run's playbook is current for the run at now: a current standing agreement
 // of the concept's digest, or for an autorun run a current grant of its role covering the playbook's digest (D64). With
-// latestDigest passed, a non-block version is current when versionCurrent says so (an allowed edit of a flexible playbook).
+// latestDigest passed, a non-block version is current when versionCurrent says so (an allowed edit of a flexible or draft playbook).
 func runCurrent(vi *verInfo, latest int, r Run, ags []Agreement, st []Standing, gs []Grant, now int64, latestDigest ...string) bool {
 	if vi == nil {
 		return false

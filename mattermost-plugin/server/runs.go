@@ -325,7 +325,7 @@ func FoldRun(steps []Step, recs []RunEvent, currentSHA string, mode ...string) F
 	return FoldRunWith(steps, recs, currentSHA, nil, mode...)
 }
 
-// FoldRunWith is FoldRun with the steps whose marks of an earlier digest a re-agreement of a flexible playbook dropped
+// FoldRunWith is FoldRun with the steps whose marks of an earlier digest a re-agreement of a flexible or draft playbook dropped
 // (design.md, D6): a record of another digest is not kept for such a step. dropped nil — none (strict, or never re-agreed).
 // In mode draft the records are first filtered by the step revisions (D13, D14): a mark counts only under its step's
 // current revision and after a revision change that dropped the step.
@@ -496,7 +496,7 @@ func FoldRunWith(steps []Step, recs []RunEvent, currentSHA string, keepDropped m
 			if varSteps[n] && ev == "start" {
 				allStarts[n]++
 			}
-			if (len(mode) == 0 || mode[0] != "draft") && !recKept(r, agreed.SHA, fps[n], keepDropped, n) {
+			if !recKept(r, agreed.SHA, fps[n], keepDropped, n) {
 				if varSteps[n] && ev == "start" && !f.AttemptOpen[n] {
 					f.Attempts[n] = allStarts[n]
 				}

@@ -273,8 +273,6 @@ func (rr *runReader) detail(run Run, evs []RunEvent) RunDetail {
 		case !errors.Is(err, errUnreadablePlan): // the store failed: the steps are the plan's without the values, and no fold made of them is kept
 			rr.failed = true
 		}
-	} else if rp.mode == "draft" {
-		frame = nil
 	}
 	d := deriveWith(run, steps, evs, rp.digest, agreed, rr.p.reagreeDropped(run), rp.mode)
 	d.Frame = frame
