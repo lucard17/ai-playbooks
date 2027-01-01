@@ -2036,3 +2036,512 @@ class E2E(PlanWorld):
         rc, out, err = pb("grants", "--role", "alice-builder")
         self.assertEqual(rc, 0, err)
         self.assertIn("#1 alice-builder names:app-install,host-intake,vm-intake active given by @alice term 1d until 1796000000", out)
+
+
+DRAFT_PROPOSAL = """
+## Proposal
+**Why.** a
+**What changes.** b
+**What does not change.** c
+**Risks.** d
+**Rollback.** e
+"""
+
+
+def draft_text(steps, frame="", author="builder", performers="builder, ai-most",
+               allow="Allow probe: bin/dedic-ssh 19511041 hostname -s",
+               must="Must: the output names host-a 200", attempts="Attempts: 5", extra=""):
+    return """# Playbook: draft probe
+Goal: check the host
+Mode: draft
+Author: %s
+Performers: %s
+%s
+%s
+%s
+%s
+%s
+```playbook
+%s
+```
+""" % (author, performers, allow, must, attempts, extra, DRAFT_PROPOSAL, steps)
+
+
+DRAFT_STEP = """step 0100-check
+  who:     builder
+  say:     Check the host
+  do      `bin/dedic-ssh 19511041 hostname -s`
+  ensure  `bin/dedic-ssh 19511041 hostname -s` returns host-a
+  else    stop"""
+
+DRAFT_STEP2 = """step 0200-more
+  who:     builder
+  after:   0100-check
+  say:     Check the host again
+  do      `bin/dedic-ssh 19511041 hostname -s`
+  ensure  `bin/dedic-ssh 19511041 hostname -s` returns host-a
+  else    stop"""
+
+
+class Draft(PlanWorld):
+    def setUp(self):
+        super().setUp()
+        self.aimost(known={n: {"inbox": True, "wakes_closed": True} for n in ("builder", "ai-most", "devops")})
+
+    def write_draft(self, text=None, name="probe"):
+        plan_store.write(name, text or draft_text(DRAFT_STEP + "\n\n" + DRAFT_STEP2))
+
+    def agree_draft(self, name="probe", text=None):
+        self.write_draft(text, name)
+        out = self.agree_prompt({"session_id": "human", "prompt": "/playbook agree %s" % name, "cwd": self.project})
+        self.assertIn("agreed %s" % name, out)
+        return plan_store.digest(name, text or draft_text(DRAFT_STEP + "\n\n" + DRAFT_STEP2))
+
+    def revs(self, name="probe"):
+        return plan_store.draft_revisions(plan_store.journal(name))
+
+    def journal(self, name="probe"):
+        return plan_store.journal(name)
+
+    def test_check_and_show_print_the_mode_and_the_frame(self):
+        text = draft_text(DRAFT_STEP)
+        self.write_draft(text)
+        rc, out, err = pb("check", "probe")
+        self.assertEqual(rc, 0, err)
+        self.assertIn("Mode: draft", out)
+        for line in ("Author: builder", "Performers: builder, ai-most", "Allow probe: bin/dedic-ssh 19511041 hostname -s",
+                     "Must: the output names host-a 200", "Attempts: 5"):
+            self.assertIn(line, out)
+        rc, out, _ = pb("show", "probe")
+        self.assertEqual(rc, 0)
+        self.assertIn("Mode: draft", out)
+        self.assertIn("Author: builder", out)
+        # the contract identifier of a draft is its frame digest
+        rc, out, err = pb("contract", "probe")
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(out.strip(), plan_store.digest("probe", text))
+        rc, out, _ = pb("contract", "probe", "--json")
+        self.assertEqual(json.loads(out)["mode"], "draft")
+        # a frame header outside a draft playbook and a draft on a table plan are refused
+        out = problems(text.replace("Mode: draft\n", ""))
+        self.assertTrue(any("frame header" in p and "Mode: draft" in p for p in out), out)
+        out = problems(TABLE.replace("Goal: the app moves\n", "Goal: the app moves\nMode: draft\n"))
+        self.assertTrue(any("Mode:" in p and "blocks" in p for p in out), out)
+        # required headers and bad values are checked
+        bad = draft_text(DRAFT_STEP, author="", performers="", allow="", must="", attempts="Attempts: 0")
+        out = problems(bad)
+        for needle in ("no Author", "no Performers", "no Allow", "no Must", "Attempts: 0"):
+            self.assertTrue(any(needle in p for p in out), (needle, out))
+        out = problems(draft_text(DRAFT_STEP, attempts="Attempts: 100"))
+        self.assertTrue(any("Attempts: 100" in p for p in out), out)
+        out = problems(draft_text(DRAFT_STEP, extra="Order: ghost\n"))
+        self.assertTrue(any("Order: ghost" in p for p in out), out)
+        out = problems(draft_text(DRAFT_STEP, extra="Once: ghost\n"))
+        self.assertTrue(any("Once: ghost" in p for p in out), out)
+
+    def test_a_revision_inside_the_frame_is_recorded_with_the_start(self):
+        text = draft_text(DRAFT_STEP + "\n\n" + DRAFT_STEP2)
+        d0 = self.agree_draft("probe", text)
+        self.as_("builder")
+        rc, out, err = pb("start", "probe", "0100-check")
+        self.assertEqual(rc, 0, err)
+        self.assertIn("revision 1", out)
+        revs = self.revs()
+        self.assertEqual(revs["0100-check"]["rev"], 1)
+        self.assertEqual(revs["0100-check"]["text"]["who"], "builder")
+        self.assertTrue(revs["0100-check"]["text"]["do"].find("bin/dedic-ssh") >= 0)
+        evs = self.journal()
+        rev_ev = [r for r in evs if r.get("ev") == "revision"]
+        self.assertEqual(len(rev_ev), 1)
+        self.assertEqual(rev_ev[0]["by"], "builder")
+        self.assertTrue(rev_ev[0]["fp"])
+        start = [r for r in evs if r.get("ev") == "start"][0]
+        self.assertEqual((start["rev"], start["fp"]), (1, rev_ev[0]["fp"]))
+        self.assertEqual(plan_store.digest("probe", text), d0)
+        self.assertEqual(plan_cards.cards("probe"), {})
+        self.assertEqual(self.spawned, [])
+        # a second step added later is recorded the same way, after the first is done
+        pb("done", "probe", "0100-check", "--proof", "ok 1")
+        rc, out, err = pb("start", "probe", "0200-more")
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(self.revs()["0200-more"]["rev"], 1)
+        self.assertIn("Mode: draft", pb("show", "probe")[1])
+
+    def test_an_operation_outside_the_allowance_is_refused(self):
+        for bad in ("bin/dedic-bootstrap 19511041", "ssh 19511041 hostname -s", "qm 100",
+                    "bin/dedic-ssh 19511041 hostname -s -v", "bin/dedic-ssh 19511999 hostname -s",
+                    "bin/dedic-ssh 19511041 hostname -q", "bin/dedic-ssh 19511041 hostname"):
+            step = DRAFT_STEP.replace("`bin/dedic-ssh 19511041 hostname -s`\n  ensure",
+                                      "`%s`\n  ensure" % bad, 1)
+            self.agree_draft("probe", draft_text(step))
+            self.as_("builder")
+            rc, out, err = pb("start", "probe", "0100-check")
+            self.assertEqual(rc, 1, (bad, out, err))
+            self.assertIn("not an allowed operation of the frame", err, bad)
+            self.assertIn(bad.split()[0], err, bad)
+            self.assertEqual(self.revs(), {}, bad)
+            self.assertFalse(any(r.get("ev") == "start" for r in self.journal()), bad)
+            import shutil
+            shutil.rmtree(plan_store.path("probe"), ignore_errors=True)
+
+    def test_a_pattern_keeps_the_program_target_and_profile_literal(self):
+        # `*` as the program is refused by check
+        out = problems(draft_text(DRAFT_STEP, allow="Allow bad: * 19511041 hostname -s"))
+        self.assertTrue(any("program is literal" in p and "*" in p for p in out), out)
+        # a `*` word takes only a declared value or a literal of the same pattern; the rest are literal
+        p, errs = plan_format.parse(draft_text(DRAFT_STEP, allow="Allow host: bin/dedic-ssh * hostname -s"))
+        self.assertEqual(errs, [])
+        from aipb import plan_draft
+        fr = p["frame"]
+        self.assertEqual(plan_draft.match_allow(fr, ["bin/dedic-ssh", "19511041", "hostname", "-s"], {"19511041"}), ["host"])
+        self.assertEqual(plan_draft.match_allow(fr, ["bin/dedic-ssh", "99999999", "hostname", "-s"], {"19511041"}), [])
+        self.assertEqual(plan_draft.match_allow(fr, ["bin/dedic-ssh", "19511041", "hostname", "-q"], {"19511041"}), [])
+        self.assertEqual(plan_draft.match_allow(fr, ["bin/dedic-ssh", "19511041", "shell", "-s"], {"19511041"}), [])
+        self.assertEqual(plan_draft.match_allow(fr, ["ssh", "19511041", "hostname", "-s"], {"19511041"}), [])
+        probs = plan_draft.revision_problems(
+            p, {"num": "0100-check", "who": "builder", "kind": "step",
+                "do": "`bin/dedic-ssh 99999999 hostname -s`", "done": "`bin/dedic-ssh 19511041 hostname -s` returns host-a",
+                "if_not": {"kind": "stop", "n": 0, "text": "", "run": ""}},
+            {"VMID": "19511041"}, [], [], 0)
+        self.assertTrue(any("not an allowed operation" in x for x in probs), probs)
+        probs = plan_draft.revision_problems(
+            p, {"num": "0100-check", "who": "builder", "kind": "step",
+                "do": "`bin/dedic-ssh 19511041 hostname -s`", "done": "`bin/dedic-ssh 19511041 hostname -s` returns host-a",
+                "if_not": {"kind": "stop", "n": 0, "text": "", "run": ""}},
+            {"VMID": "19511041"}, [], [], 0)
+        self.assertEqual(probs, [])
+
+    def test_an_ambiguous_allow_match_is_refused(self):
+        allow = "Allow probe: bin/dedic-ssh 19511041 hostname -s\nAllow probe2: bin/dedic-ssh 19511041 hostname -s"
+        self.agree_draft("probe", draft_text(DRAFT_STEP, allow=allow))
+        self.as_("builder")
+        rc, _out, err = pb("start", "probe", "0100-check")
+        self.assertEqual(rc, 1)
+        self.assertIn("ambiguous", err)
+        self.assertIn("probe", err)
+        self.assertIn("probe2", err)
+        self.assertEqual(self.revs(), {})
+
+    def test_a_frame_edit_changes_the_digest(self):
+        text = draft_text(DRAFT_STEP)
+        self.agree_draft("probe", text)
+        d1 = plan_store.digest("probe", text)
+        # an edit of the step's own text keeps the frame digest
+        step_edit = text.replace("returns host-a", "returns host-a 1")
+        self.assertEqual(plan_store.digest("probe", step_edit), d1)
+        self.assertEqual(self.revs(), {})
+        # a frame edit changes it and ends the agreement
+        frame_edit = text.replace("Must: the output names host-a 200", "Must: the output names host-a 200 and host-b")
+        d2 = plan_store.digest("probe", frame_edit)
+        self.assertNotEqual(d2, d1)
+        plan_store.write("probe", frame_edit)
+        self.as_("builder")
+        rc, _out, err = pb("start", "probe", "0100-check")
+        self.assertEqual(rc, 1)
+        self.assertIn("changed after the agreement", err)
+        self.assertIn("renew", err)
+        # an Allow or Order edit changes it too
+        self.assertNotEqual(plan_store.digest("probe", text.replace(
+            "Allow probe: bin/dedic-ssh 19511041 hostname -s", "Allow probe: bin/dedic-ssh 19511041 hostname -a")), d1)
+        self.assertNotEqual(plan_store.digest("probe", text.replace(
+            "Attempts: 5", "Attempts: 6")), d1)
+
+    def test_a_new_step_id_does_not_reset_the_attempt_limit(self):
+        steps = DRAFT_STEP + "\n\n" + DRAFT_STEP2 + """
+
+step 0300-third
+  who:     builder
+  after:   0200-more
+  say:     Check the host a third time
+  do      `bin/dedic-ssh 19511041 hostname -s`
+  ensure  `bin/dedic-ssh 19511041 hostname -s` returns host-a
+  else    stop"""
+        text = draft_text(steps, attempts="Attempts: 2")
+        self.agree_draft("probe", text)
+        self.as_("builder")
+        self.assertEqual(pb("start", "probe", "0100-check")[0], 0)
+        pb("done", "probe", "0100-check", "--proof", "ok")
+        self.assertEqual(pb("start", "probe", "0200-more")[0], 0)
+        pb("done", "probe", "0200-more", "--proof", "ok")
+        self.assertEqual(plan_store.draft_starts(self.journal()), 2)
+        rc, _out, err = pb("start", "probe", "0300-third")
+        self.assertEqual(rc, 1)
+        self.assertIn("Attempts: 2", err)
+        self.assertIn("used all 2 attempts", err)
+        self.assertNotIn("0300-third", self.revs())
+        # renewing the frame does not reset the count either
+        text2 = text.replace("goal: check the host", "goal: check the host now").replace("Goal: check the host", "Goal: check the host now")
+        plan_store.write("probe", text2)
+        out = self.agree_prompt({"session_id": "human", "prompt": "/playbook agree probe", "cwd": self.project})
+        self.assertIn("agreed probe", out)
+        rc, _out, err = pb("start", "probe", "0300-third")
+        self.assertEqual(rc, 1)
+        self.assertIn("Used all 2 attempts".replace("Used", "used"), err) if False else self.assertIn("used all 2 attempts", err)
+
+    def test_only_starts_count_attempts(self):
+        allow = ("Allow probe: bin/dedic-ssh 19511041 hostname -s\n"
+                 "Allow probe2: bin/dedic-ssh 19511041 hostname -a")
+        step = DRAFT_STEP.replace(
+            "`bin/dedic-ssh 19511041 hostname -s`\n  ensure",
+            "`bin/dedic-ssh 19511041 hostname -s` and `bin/dedic-ssh 19511041 hostname -a`\n  ensure", 1)
+        steps = step + "\n\n" + DRAFT_STEP2.replace("0100-check", "0100-check")
+        text = draft_text(steps, allow=allow, attempts="Attempts: 1")
+        self.agree_draft("probe", text)
+        self.as_("builder")
+        rc, out, err = pb("start", "probe", "0100-check")
+        self.assertEqual(rc, 0, err)
+        # two operations in one attempt are one attempt: a mark and another done do not add attempts
+        self.assertEqual(pb("done", "probe", "0100-check", "--proof", "ok")[0], 0)
+        self.assertEqual(plan_store.draft_starts(self.journal()), 1)
+        rc, _out, err = pb("start", "probe", "0200-more")
+        self.assertEqual(rc, 1)
+        self.assertIn("used all 1 attempts", err)
+        self.assertEqual(plan_store.draft_starts(self.journal()), 1)
+
+    def test_a_performer_starts_the_fixed_revision_with_no_text(self):
+        perf_step = DRAFT_STEP.replace("who:     builder", "who:     ai-most")
+        perf_step2 = DRAFT_STEP2.replace("who:     builder", "who:     ai-most")
+        text = draft_text(perf_step + "\n\n" + perf_step2)
+        self.agree_draft("probe", text)
+        self.as_("builder")
+        rc, out, err = pb("step", "probe", "0100-check")
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(self.revs()["0100-check"]["rev"], 1)
+        self.assertFalse(any(r.get("ev") == "start" for r in self.journal()))
+        # only the author registers a revision
+        self.as_("ai-most")
+        rc, _out, err = pb("step", "probe", "0100-check")
+        self.assertEqual(rc, 1)
+        self.assertIn("the author of the draft is builder", err)
+        # a performer starts the fixed revision: no text is carried
+        rc, out, err = pb("start", "probe", "0100-check", "--rev", "1")
+        self.assertEqual(rc, 0, err)
+        self.assertIn("revision 1", out)
+        start = [r for r in self.journal() if r.get("ev") == "start"][-1]
+        self.assertEqual(start["rev"], 1)
+        self.assertNotIn("text", start)
+        pb("done", "probe", "0100-check", "--proof", "ok")
+        # without --rev the latest revision is taken (one exists)
+        self.as_("builder")
+        self.assertEqual(pb("step", "probe", "0200-more")[0], 0)
+        self.as_("ai-most")
+        rc, out, err = pb("start", "probe", "0200-more")
+        self.assertEqual(rc, 0, err)
+        self.assertIn("revision 1", out)
+
+    def test_a_stale_revision_or_text_is_refused(self):
+        perf_step = DRAFT_STEP.replace("who:     builder", "who:     ai-most")
+        text = draft_text(perf_step)
+        self.agree_draft("probe", text)
+        self.as_("builder")
+        self.assertEqual(pb("step", "probe", "0100-check")[0], 0)
+        # a changed text is a new revision
+        text2 = text.replace("returns host-a", "returns host-a 1")
+        plan_store.write("probe", text2)
+        self.assertEqual(pb("step", "probe", "0100-check")[0], 0)
+        self.assertEqual(self.revs()["0100-check"]["rev"], 2)
+        # a performer naming an old revision is refused, naming the current one
+        self.as_("ai-most")
+        rc, _out, err = pb("start", "probe", "0100-check", "--rev", "1")
+        self.assertEqual(rc, 1)
+        self.assertIn("the step is at revision 2; rev 1 is not current", err)
+        # without --rev the latest revision is taken, not the file text as it changes
+        rc, out, err = pb("start", "probe", "0100-check")
+        self.assertEqual(rc, 0, err)
+        start = [r for r in self.journal() if r.get("ev") == "start"][-1]
+        self.assertEqual(start["rev"], 2)
+        self.assertEqual(start["fp"], self.revs()["0100-check"]["fp"])
+        # while the attempt is open no new revision is recorded
+        self.as_("builder")
+        plan_store.write("probe", text.replace("returns host-a", "returns host-a 2"))
+        # the run's step is the recorded revision, not the file text as it changes
+        _etext, eplan, _esha, _est = cli_load("probe")
+        es = next(x for x in eplan["steps"] if x["num"] == "0100-check")
+        self.assertIn("returns host-a 1", es["done"])
+        rc, _out, err = pb("step", "probe", "0100-check")
+        self.assertEqual(rc, 1)
+        self.assertIn("the step is in its attempt 1; close it with fail or wait", err)
+        self.assertEqual(self.revs()["0100-check"]["rev"], 2)
+        # the author's start with changed text on an open attempt is refused the same
+        self.assertIn("in its attempt", pb("start", "probe", "0100-check")[2])
+        self.assertEqual(self.revs()["0100-check"]["rev"], 2)
+
+    def test_the_dependent_tail_is_rechecked_on_a_new_revision(self):
+        steps = (DRAFT_STEP + "\n\n" + DRAFT_STEP2 + """
+
+step 0300-third
+  who:     builder
+  after:   0200-more
+  say:     Check the host a third time
+  do      `bin/dedic-ssh 19511041 hostname -s`
+  ensure  `bin/dedic-ssh 19511041 hostname -s` returns host-a
+  else    stop
+
+step 0400-independent
+  who:     builder
+  say:     Check the host on its own
+  do      `bin/dedic-ssh 19511041 hostname -s`
+  ensure  `bin/dedic-ssh 19511041 hostname -s` returns host-a
+  else    stop""")
+        text = draft_text(steps)
+        self.agree_draft("probe", text)
+        self.as_("builder")
+        for sid in ("0100-check", "0400-independent", "0200-more", "0300-third"):
+            self.assertEqual(pb("start", "probe", sid)[0], 0, sid)
+            self.assertEqual(pb("done", "probe", sid, "--proof", "ok")[0], 0, sid)
+        _, _, _, st = cli_load("probe")
+        self.assertTrue(all(st["marks"][sid] == "done" for sid in ("0100-check", "0200-more", "0300-third", "0400-independent")))
+        # a new revision of 0100 re-opens it and drops 0200 and 0300 (its transitive after closure); 0400 stays
+        text2 = text.replace("ensure  `bin/dedic-ssh 19511041 hostname -s` returns host-a\n  else    stop",
+                             "ensure  `bin/dedic-ssh 19511041 hostname -s` returns host-a 1\n  else    stop", 1)
+        fp1 = self.revs()["0100-check"]["fp"]
+        sha = plan_store.digest("probe", text2)
+        plan_store.write("probe", text2)
+        rc, out, err = pb("step", "probe", "0100-check")
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(self.revs()["0100-check"]["rev"], 2)
+        _, _, _, st = cli_load("probe")
+        self.assertEqual(st["marks"]["0100-check"], "wait")
+        self.assertEqual(st["marks"]["0200-more"], "wait")
+        self.assertEqual(st["marks"]["0300-third"], "wait")
+        self.assertEqual(st["marks"]["0400-independent"], "done")
+        # a late record carrying the old revision does not count under the new one
+        plan_store.append("probe", {"ev": "done", "step": "0100-check", "rev": 1, "fp": fp1, "by": "builder",
+                                    "sid": "stale-rev", "proof": "stale", "sha": sha})
+        _, _, _, st = cli_load("probe")
+        self.assertEqual(st["marks"]["0100-check"], "wait")
+        # the old revision and its marks stay in the journal (history)
+        revs = [r for r in self.journal() if r.get("ev") == "revision" and r.get("step") == "0100-check"]
+        self.assertEqual([r["rev"] for r in revs], [1, 2])
+        self.assertEqual(revs[0]["text"]["done"].count("returns"), 1)
+        self.assertTrue(any(r.get("ev") == "done" and r.get("step") == "0100-check" for r in self.journal()))
+
+    def test_order_holds_operations_back(self):
+        allow = ("Allow scan: bin/dedic-ssh 19511041 hostname -a\n"
+                 "Allow probe: bin/dedic-ssh 19511041 hostname -s")
+        probe = """step 0100-probe
+  who:     builder
+  say:     Probe the host
+  do      `bin/dedic-ssh 19511041 hostname -s`
+  ensure  `bin/dedic-ssh 19511041 hostname -s` returns host-a
+  else    stop"""
+        scan = """step 0200-scan
+  who:     builder
+  say:     Scan the host
+  do      `bin/dedic-ssh 19511041 hostname -a`
+  ensure  `bin/dedic-ssh 19511041 hostname -a` returns host-a
+  else    stop"""
+        self.agree_draft("probe", draft_text(probe + "\n\n" + scan, allow=allow, extra="Order: scan, probe\n"))
+        self.as_("builder")
+        rc, _out, err = pb("start", "probe", "0100-probe")
+        self.assertEqual(rc, 1)
+        self.assertIn("Order", err)
+        self.assertIn("scan", err)
+        rc, _out, err = pb("start", "probe", "0200-scan")
+        self.assertEqual(rc, 0, err)
+        pb("done", "probe", "0200-scan", "--proof", "ok")
+        rc, _out, err = pb("start", "probe", "0100-probe")
+        self.assertEqual(rc, 0, err)
+
+    def test_order_counts_only_completed_do_operations(self):
+        allow = ("Allow scan: bin/dedic-ssh 19511041 hostname -a\n"
+                 "Allow probe: bin/dedic-ssh 19511041 hostname -s\n"
+                 "Allow book: bin/dedic-ssh 19511041 hostname -q")
+        book = """step 0100-book
+  who:     builder
+  say:     Book the host
+  require `bin/dedic-ssh 19511041 hostname -a` answers
+  do      `bin/dedic-ssh 19511041 hostname -q`
+  ensure  `bin/dedic-ssh 19511041 hostname -q` returns host-a
+  else    stop"""
+        probe = """step 0200-probe
+  who:     builder
+  say:     Probe the host
+  do      `bin/dedic-ssh 19511041 hostname -s`
+  ensure  `bin/dedic-ssh 19511041 hostname -s` returns host-a
+  else    stop"""
+        self.agree_draft("probe", draft_text(book + "\n\n" + probe, allow=allow, extra="Order: scan, probe\n"))
+        self.as_("builder")
+        rc, _out, err = pb("start", "probe", "0100-book")
+        self.assertEqual(rc, 0, err)
+        pb("done", "probe", "0100-book", "--proof", "ok")
+        rc, _out, err = pb("start", "probe", "0200-probe")
+        self.assertEqual(rc, 1)
+        self.assertIn("Order", err)
+
+    def test_the_card_states_the_frame(self):
+        from aipb import plan_share
+        self.write_draft(draft_text(DRAFT_STEP + "\n\n" + DRAFT_STEP2))
+        _text, plan_, _errs = plan_store.read("probe")
+        state = {"latest": 1, "line": "agree playbook probe version 1 digest " + "a" * 64}
+        card, why = plan_share.spec("probe", state, plan_, "/plug/ai-playbooks/probe")
+        self.assertEqual(why, "")
+        joined = "\n".join(card["steps"])
+        for needle in (tr(config_mod.load(), "draft.card_intro"), "Author: builder", "Performers: builder, ai-most",
+                       "bin/dedic-ssh 19511041 hostname \u2011s", "the output names host-a 200", "Attempts: 5"):
+            self.assertIn(needle, joined)
+        # the local agreement card carries the same frame lines
+        self.agree_draft("probe", draft_text(DRAFT_STEP))
+        text, plan_, sha, st = plan.load("probe")
+        _posts, spec, bad = plan.card_agree(config_mod.load(), "probe", plan_, text, sha, st, ["alice"])
+        self.assertEqual(bad, [])
+        joined = "\n".join(spec["steps"])
+        self.assertIn(tr(config_mod.load(), "draft.card_intro"), joined)
+        self.assertIn("Author: builder", joined)
+        self.assertIn("Attempts: 5", joined)
+
+    def test_right_end_and_renewal_rebind_the_same_run(self):
+        text = draft_text(DRAFT_STEP + "\n\n" + DRAFT_STEP2, attempts="Attempts: 2")
+        self.agree_draft("probe", text)
+        self.as_("builder")
+        self.assertEqual(pb("start", "probe", "0100-check")[0], 0)
+        self.assertEqual(pb("done", "probe", "0100-check", "--proof", "ok")[0], 0)
+        # the right ends with a frame edit: marks are refused naming the renewal and the history stays
+        text2 = text.replace("Must: the output names host-a 200", "Must: the output names host-a 200 and host-b")
+        plan_store.write("probe", text2)
+        _, _, _, st = cli_load("probe")
+        self.assertFalse(st["current"])
+        self.assertEqual(st["marks"]["0100-check"], "done")
+        rc, _out, err = pb("start", "probe", "0200-more")
+        self.assertEqual(rc, 1)
+        self.assertIn("changed after the agreement", err)
+        self.assertIn("renew", err)
+        # a renewal (the new frame agreed) re-binds the same run: the done mark stays, the count does not reset
+        out = self.agree_prompt({"session_id": "human", "prompt": "/playbook agree probe", "cwd": self.project})
+        self.assertIn("agreed probe", out)
+        _, _, _, st = cli_load("probe")
+        self.assertTrue(st["current"])
+        self.assertEqual(st["marks"]["0100-check"], "done")
+        rc, out, err = pb("start", "probe", "0200-more")
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(plan_store.draft_starts(self.journal()), 2)
+        self.assertEqual(pb("done", "probe", "0200-more", "--proof", "ok")[0], 0)
+        _, _, _, st = cli_load("probe")
+        self.assertEqual(st["marks"]["0200-more"], "done")
+
+    def test_no_press_per_step(self):
+        text = draft_text(DRAFT_STEP)
+        self.agree_draft("probe", text)
+        self.as_("builder")
+        self.assertEqual(pb("start", "probe", "0100-check")[0], 0)
+        pb("done", "probe", "0100-check", "--proof", "ok")
+        for i in range(2):
+            text = text.replace("returns host-a", "returns host-a %d" % (i + 1))
+            plan_store.write("probe", text)
+            self.assertEqual(pb("step", "probe", "0100-check")[0], 0)
+        self.assertEqual(self.revs()["0100-check"]["rev"], 3)
+        # a performer starts the fixed revision: still no card of the person
+        perf = text.replace("who:     builder", "who:     ai-most")
+        plan_store.write("probe", perf)
+        self.assertEqual(pb("step", "probe", "0100-check")[0], 0)
+        self.as_("ai-most")
+        self.assertEqual(pb("start", "probe", "0100-check")[0], 0)
+        self.assertEqual(len([r for r in self.journal() if r.get("ev") == "revision"]), 4)
+        self.assertEqual(plan_cards.cards("probe"), {})
+        self.assertEqual(self.spawned, [])
+        self.assertEqual(len([r for r in self.journal() if r.get("ev") == "approve"]), 1)
+
+
+def cli_load(name):
+    from aipb import plan as cli
+    return cli.load(name)

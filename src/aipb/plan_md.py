@@ -455,6 +455,10 @@ def head(cfg: dict, name: str, plan: dict) -> List[str]:
     for key in ("go", "lock", "night"):
         if plan.get(key):
             rules.append("**%s:** %s" % (tr(cfg, "md.plan_" + key), _code(str(plan[key]))))
+    if plan.get("mode") == "draft":
+        from . import plan_draft
+        for fl in plan_draft.frame_lines(plan):
+            rules.append("**%s**" % escape(fl))
     if rules:
         out += [""] + ["- " + x for x in rules]
     return out

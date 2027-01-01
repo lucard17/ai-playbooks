@@ -1,8 +1,8 @@
 [
  {
   "file": "src/aipb/plan_run_marks.py",
-  "old": "    if state not in (\"running\", \"stood\"):",
-  "new": "    if False:",
+  "old": "    state = d.get(\"state\") or d.get(\"phase\") or \"\"\n    if state not in (\"running\", \"stood\"):  # a run that stood takes any mark and goes back to its state (the plugin, Decision 25)",
+  "new": "    state = d.get(\"state\") or d.get(\"phase\") or \"\"\n    if False:  # a run that stood takes any mark and goes back to its state (the plugin, Decision 25)",
   "why": "a run that is not running takes a mark"
  },
  {
@@ -109,8 +109,8 @@
  },
  {
   "file": "src/aipb/plan_run_marks.py",
-  "old": "    if state not in (\"running\", \"stood\"):",
-  "new": "    if state != \"running\":",
+  "old": "    state = d.get(\"state\") or d.get(\"phase\") or \"\"\n    if state not in (\"running\", \"stood\"):  # a run that stood takes any mark and goes back to its state (the plugin, Decision 25)",
+  "new": "    state = d.get(\"state\") or d.get(\"phase\") or \"\"\n    if state != \"running\":  # a run that stood takes any mark and goes back to its state (the plugin, Decision 25)",
   "why": "a run that stood cannot be marked through its id although the plugin takes the mark"
  },
  {

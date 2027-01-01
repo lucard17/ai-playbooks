@@ -19,6 +19,7 @@ from . import bridge, plan_cards, plan_format, plan_guard, plan_links, plan_runs
 
 RUN_ID = re.compile(r"run-[0-9a-f]{12}")  # the plugin's ids: `run-` and six random bytes in hex (server/request.go newRunID)
 ROUTE = "/api/v1/runs/%s"
+REVISION = "/api/v1/runs/%s/revision"
 PAUSE = "/api/v1/runs/%s/pause"
 PAUSE_FOR = re.compile(r"([0-9]+)([mh])")
 PAUSE_MIN, PAUSE_MAX = 60, 14400  # 1m to 4h
@@ -237,14 +238,50 @@ def ask_go(cfg: dict, run: str, d: dict, s: dict) -> Tuple[Optional[dict], str]:
         return {"record": record, "by": presser}, ""
 
 
-def mark(cfg: dict, ev: str, run: str, step: str, proof: str = "", why: str = "", value: str = "", attempt: int = 0) -> int:
+def _local_draft_step(cfg: dict, d: dict, step: str):
+    """(the parsed step, the step's playbook) of the caller's local draft file of the run's playbook, or (None, why)."""
+    from . import plan_store
+    playbook = d.get("playbook") or ""
+    if not playbook:
+        return None, "the run names no playbook to read the author's step text from"
+    _text, fplan, ferrs = plan_store.read(playbook)
+    if fplan is None:
+        return None, "the local draft playbook %s cannot be read: %s" % (playbook, "; ".join(ferrs) or "missing")
+    if fplan.get("mode") != "draft":
+        return None, "the local playbook %s is not a draft playbook" % playbook
+    st = next((x for x in fplan.get("steps") or [] if str(x.get("num")) == str(step)), None)
+    if st is None:
+        return None, "no step %s in the local draft playbook %s" % (step, playbook)
+    return st, ""
+
+
+def mark(cfg: dict, ev: str, run: str, step: str, proof: str = "", why: str = "", value: str = "", attempt: int = 0,
+         rev: int = 0) -> int:
     """One mark of a plugin run by the caller; exit 0 when the plugin took it, 1 when it (or the check before it) refused."""
     d, err = fetch(cfg, run)
     if d is None:
         return _fail(err)
-    s, me, err = _check(cfg, d, step, ev)
-    if s is None:
-        return _fail(err)
+    draft = d.get("mode") == "draft" or isinstance(d.get("frame"), dict)
+    local_step = None
+    author_start = False
+    if draft and ev == "start" and not rev:
+        frame = d.get("frame") or {}
+        names, _called, _bot = _identity(cfg)
+        if frame.get("author") and frame.get("author") in names:
+            author_start = True
+            local_step, err = _local_draft_step(cfg, d, step)
+            if local_step is None:
+                return _fail(err)
+    if author_start:
+        state = d.get("state") or d.get("phase") or ""
+        if state not in ("running", "stood"):
+            return _fail("run %s is %s, not running: no step of it takes a mark now" % (d.get("id"), state or "not begun"))
+        s = {"num": str(local_step.get("num")), "what": local_step.get("what", ""), "who": local_step.get("who", ""),
+             "mark": "wait", "require": local_step.get("require", "") or "", "confirm": local_step.get("confirm", "") or ""}
+    else:
+        s, me, err = _check(cfg, d, step, ev)
+        if s is None:
+            return _fail(err)
     if ev in ("start", "done", "fail", "rolled-back", "wait") and attempt and not s.get("variants"):
         return _fail("step %s has no variants: --attempt and --variant are for a step with variants" % s["num"])
     if ev in ("start", "done", "fail", "rolled-back", "wait") and value and not s.get("variants"):
@@ -265,6 +302,10 @@ def mark(cfg: dict, ev: str, run: str, step: str, proof: str = "", why: str = ""
            "proof": proof.strip(), "why": why.strip()}
     if attempt:
         rec["attempt"] = attempt
+    if rev:
+        rec["rev"] = rev
+    if author_start and local_step is not None:
+        rec["text"] = local_step
     res = bridge.api(cfg, "POST", plan_runs.MARKS % run, json.dumps(plan_runs._mark_body(rec)), timeout=plan_runs.TIMEOUT * 5, grace=plan_runs.GRACE)
     if not res.ok:
         return _fail("the plugin refuses: " + plan_runs._reason(res)) if res.kind == "client" else _fail("the plugin did not answer (%s): nothing was marked" % res.reason())
@@ -274,9 +315,12 @@ def mark(cfg: dict, ev: str, run: str, step: str, proof: str = "", why: str = ""
     say = {"start": "started", "done": "done", "fail": "failed", "rolled-back": "rolled back", "stop": "stopped the run at", "take": "taken over",
            "decide": "answered %s" % value, "wait": "waits for its condition", "skip": "skipped", "variant": "chose variant %s" % value}.get(ev, ev)
     att = answer.get("attempt")
+    ev_ans = answer.get("event") if isinstance(answer.get("event"), dict) else {}
+    rv = ev_ans.get("rev") if isinstance(ev_ans, dict) else None
     print("aipb playbook: step %s «%s» %s%s. %s" % (
         plan_cards.name(s), plan_cards.spoken(s), say, " (already marked)" if answer.get("dup") else "",
-        ("attempt %d. " % att if isinstance(att, int) and att > 0 else "") + _next(d, answer["fold"])))
+        ("attempt %d. " % att if isinstance(att, int) and att > 0 else "")
+        + ("revision %d. " % rv if isinstance(rv, int) and rv > 0 else "") + _next(d, answer["fold"])))
     if ev == "start":
         if s.get("require"):
             print(require_hint(run, s["num"], s["require"]))
@@ -292,6 +336,30 @@ def mark(cfg: dict, ev: str, run: str, step: str, proof: str = "", why: str = ""
     link = plan_links.run_link(plan_links.site(cfg), run)
     if link:
         print("link: " + link)
+    return 0
+
+
+def register_step(cfg: dict, run: str, step: str) -> int:
+    """`aipb playbook step <run-id> <step>`: the author registers or changes a step revision of a plugin draft run from
+    the local draft file, without starting it (D13, D14)."""
+    d, err = fetch(cfg, run)
+    if d is None:
+        return _fail(err)
+    if d.get("mode") != "draft" and not isinstance(d.get("frame"), dict):
+        return _fail("run %s is not a draft run: a step revision is for a draft playbook" % run)
+    local_step, err = _local_draft_step(cfg, d, step)
+    if local_step is None:
+        return _fail(err)
+    body = {"step": str(local_step.get("num")), "text": local_step, "sid": os.environ.get("CLAUDE_CODE_SESSION_ID", "")}
+    res = bridge.api(cfg, "POST", REVISION % run, json.dumps(body), timeout=plan_runs.TIMEOUT * 5, grace=plan_runs.GRACE)
+    if not res.ok:
+        return _fail("the plugin refuses: " + plan_runs._reason(res)) if res.kind == "client" else _fail(
+            "the plugin did not answer (%s): nothing was recorded" % res.reason())
+    answer = res.json()
+    if not isinstance(answer, dict) or not isinstance(answer.get("rev"), int):
+        return _fail("the plugin's answer is not understood: %.200s" % res.out.strip())
+    print("aipb playbook: step %s is at revision %d%s" % (answer.get("step") or step, answer["rev"],
+                                                         "" if answer.get("recorded") else " (unchanged)"))
     return 0
 
 

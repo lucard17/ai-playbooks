@@ -315,7 +315,7 @@ def step_fp(step: dict, mode: str = "strict") -> str:
     """The fingerprint of one step's content — what a mark carries across an edit of the rest of the plan. The line `say` is for
     the person: fixing a typo in it does not reset the marks of a step. In a flexible playbook the `note` and the step's line
     number are left out too (design.md, D4)."""
-    skip = ("say", "note", "line") if mode == "flexible" else ("say",)
+    skip = ("say", "note", "line") if mode in ("flexible", "draft") else ("say",)
     return plan_format.sha(json.dumps({k: v for k, v in step.items() if k not in skip}, sort_keys=True, ensure_ascii=False))
 
 
@@ -655,6 +655,89 @@ def variant_kept(r: dict, digest: str, fp: str, carry: Optional[dict] = None, dr
     return True
 
 
+def draft_revisions(recs: List[dict]) -> dict:
+    """{step: {"rev", "text", "fp"}} of the latest revision record of every step of a draft run (D13)."""
+    out = {}
+    for r in recs or []:
+        if not isinstance(r, dict) or r.get("ev") != "revision":
+            continue
+        st = str(r.get("step"))
+        rev = r.get("rev")
+        text = r.get("text")
+        if not isinstance(rev, int) or isinstance(rev, bool) or rev < 1 or not isinstance(text, dict):
+            continue
+        prev = out.get(st)
+        if prev is not None and prev["rev"] > rev:
+            continue
+        text = dict(text)
+        text["num"] = st
+        out[st] = {"rev": rev, "text": text, "fp": r.get("fp") or step_fp(text, "draft")}
+    return out
+
+
+def draft_steps(revs: dict) -> List[dict]:
+    """The steps of a draft run from its revisions, in the order of their ids (D13)."""
+    return [dict(revs[k]["text"]) for k in sorted(revs)]
+
+
+def draft_plan(plan: dict, recs: List[dict]) -> dict:
+    """The plan of a draft run: the frame of the playbook with the steps its journal's revisions hold (D13)."""
+    if (plan or {}).get("mode") != "draft":
+        return plan
+    out = dict(plan)
+    out["steps"] = draft_steps(draft_revisions(recs))
+    return out
+
+
+def draft_filter(recs: List[dict]) -> List[dict]:
+    """The records a draft run's fold reads (D13, D14): revision records are dropped; a mark counts only under its step's
+    current revision, and only after the last revision change that drops its step (its own new revision, or an ancestor's
+    change through the transitive `after` closure). The old records stay in the journal for the history."""
+    finals, live, cuts = {}, {}, {}
+    for i, r in enumerate(recs or []):
+        if not isinstance(r, dict) or r.get("ev") != "revision":
+            continue
+        st = str(r.get("step"))
+        rev, text = r.get("rev"), r.get("text")
+        if not isinstance(rev, int) or isinstance(rev, bool) or not isinstance(text, dict):
+            continue
+        t = dict(text)
+        t["num"] = st
+        live[st] = t
+        finals[st] = {"rev": rev, "fp": r.get("fp") or step_fp(t, "draft")}
+        changed, frontier = {st}, [st]
+        while frontier:
+            x = frontier.pop()
+            for s2, t2 in live.items():
+                if x in (t2.get("after") or []) and s2 not in changed:
+                    changed.add(s2)
+                    frontier.append(s2)
+        for d in changed:
+            cuts[d] = max(cuts.get(d, -1), i)
+    out = []
+    for i, r in enumerate(recs or []):
+        if not isinstance(r, dict):
+            continue
+        ev = r.get("ev")
+        if ev == "revision":
+            continue
+        if ev in MARK_EVS:
+            st = str(r.get("step"))
+            fin = finals.get(st)
+            if fin is None or i <= cuts.get(st, -1):
+                continue
+            if r.get("rev") != fin["rev"] or r.get("fp") != fin["fp"]:
+                continue
+        out.append(r)
+    return out
+
+
+def draft_starts(recs: List[dict], step: Optional[str] = None) -> int:
+    """How many `start` records a draft run has (D14: the whole run's attempts, every step and every digest of it)."""
+    return sum(1 for r in recs or [] if isinstance(r, dict) and r.get("ev") == "start"
+               and (step is None or str(r.get("step")) == str(step)))
+
+
 def round_attempt(plan: dict, recs: List[dict], digest: str, num: str, name: Optional[str] = None,
                   dropped: Optional[set] = None) -> dict:
     """The round, attempt, open attempt, its variant, the preliminary choice and a rollback's failed attempt of step `num`,
@@ -785,8 +868,10 @@ def fold(plan: dict, recs: List[dict], current_sha: str, parts: Optional[dict] =
     whose text the edit did not touch counts too — by the step's fingerprint (``sfp``), and in a flexible playbook only
     when the step, its transitive `after` closure, the values it reads and the files it names are unchanged (``flex_carry``).
     A plan with loops also holds "loops": {condition: {"iter", "phase"}}."""
-    steps = {s["num"]: s for s in plan["steps"]}
     mode = plan.get("mode") or "strict"
+    if mode == "draft":
+        recs = draft_filter(recs)
+    steps = {s["num"]: s for s in plan["steps"]}
     fps = {n: step_fp(s, mode) for n, s in steps.items()}
     var_steps = {n for n, s in steps.items() if s.get("variants")}
     attempts = {n: 0 for n in var_steps}
@@ -894,7 +979,7 @@ def fold(plan: dict, recs: List[dict], current_sha: str, parts: Optional[dict] =
                 continue
             if n in var_steps and ev == "start":
                 all_starts[n] += 1
-            other = not variant_kept(r, agreed.get("sha"), fps.get(n), carry=carry, num=n)
+            other = False if mode == "draft" else not variant_kept(r, agreed.get("sha"), fps.get(n), carry=carry, num=n)
             if other:
                 if n in var_steps and ev == "start" and not attempt_open[n]:
                     attempts[n] = all_starts[n]

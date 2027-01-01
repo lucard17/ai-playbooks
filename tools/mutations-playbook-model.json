@@ -7,7 +7,7 @@
  },
  {
   "file": "src/aipb/plan_store.py",
-  "old": "            other = not variant_kept(r, agreed.get(\"sha\"), fps.get(n), carry=carry, num=n)",
+  "old": "            other = False if mode == \"draft\" else not variant_kept(r, agreed.get(\"sha\"), fps.get(n), carry=carry, num=n)",
   "new": "            other = False",
   "why": "marks of other content count"
  },
@@ -565,13 +565,13 @@
  },
  {
   "file": "src/aipb/plan_store.py",
-  "old": "    skip = (\"say\", \"note\", \"line\") if mode == \"flexible\" else (\"say\",)",
+  "old": "    skip = (\"say\", \"note\", \"line\") if mode in (\"flexible\", \"draft\") else (\"say\",)",
   "new": "    skip = (\"say\",)",
   "why": "the flexible fingerprint keeps note and line"
  },
  {
   "file": "src/aipb/plan_blocks.py",
-  "old": "        if not flexible:\n            out.append(\"%sstep %s: note is only for a flexible playbook — add Mode: flexible to the playbook\" % (line, s[\"num\"]))\n            continue",
+  "old": "        if not ok_mode:\n            out.append(\"%sstep %s: note is only for a flexible playbook — add Mode: flexible to the playbook\" % (line, s[\"num\"]))\n            continue",
   "new": "        if False:\n            out.append(\"%sstep %s: note is only for a flexible playbook — add Mode: flexible to the playbook\" % (line, s[\"num\"]))\n            continue",
   "why": "a note is accepted in a strict playbook"
  },
@@ -778,5 +778,179 @@
   "old": "        st = fold(plan, sim, digest or \"x\", name=name, carry_override=carry_map)",
   "new": "        st = fold(plan, sim, digest or \"x\", name=name, carry_override=None)",
   "why": "the recovery simulation drops the carried old-digest records"
+ },
+ {
+  "file": "src/aipb/plan_draft.py",
+  "old": "    if \"author\" not in fr or not str(fr.get(\"author\") or \"\").strip():",
+  "new": "    if False:",
+  "why": "a draft frame without Author is accepted"
+ },
+ {
+  "file": "src/aipb/plan_draft.py",
+  "old": "        if ws[0] == \"*\":",
+  "new": "        if False:",
+  "why": "a * program is accepted in an Allow pattern"
+ },
+ {
+  "file": "src/aipb/plan_draft.py",
+  "old": "        if len(pwords) != len(op_words):",
+  "new": "        if False:",
+  "why": "a command with a different word count matches an Allow pattern"
+ },
+ {
+  "file": "src/aipb/plan_draft.py",
+  "old": "                if cw not in values and cw not in lits:",
+  "new": "                if False:",
+  "why": "a * word takes any word, not only a declared value"
+ },
+ {
+  "file": "src/aipb/plan_draft.py",
+  "old": "        if len(hits) > 1:",
+  "new": "        if False:",
+  "why": "an ambiguous Allow match is accepted"
+ },
+ {
+  "file": "src/aipb/plan_draft.py",
+  "old": "        if not words or not PROGRAM_WORD.match(words[0]):\n            continue",
+  "new": "        if True:\n            continue",
+  "why": "no backticked operation is read"
+ },
+ {
+  "file": "src/aipb/plan_draft.py",
+  "old": "    done_ops = [ops_of_text(t.get(\"do\") or \"\") for t in (done_steps or [])]",
+  "new": "    done_ops = [operations(t) for t in (done_steps or [])]",
+  "why": "a require/ensure/else operation proves the Order"
+ },
+ {
+  "file": "src/aipb/plan_draft.py",
+  "old": "            if starts >= att:",
+  "new": "            if False:",
+  "why": "the Attempts limit is not checked on a revision"
+ },
+ {
+  "file": "src/aipb/plan_draft.py",
+  "old": "        t = plan_cards.say(str(text), 200).replace(\"\\u2010\", \"\\u2011\")",
+  "new": "        t = plan_cards.say(str(text), 200)",
+  "why": "an option word is left as a command flag on the card"
+ },
+ {
+  "file": "src/aipb/plan_format.py",
+  "old": "            if mode_lines[0] in (\"flexible\", \"draft\"):",
+  "new": "            if mode_lines[0] in (\"flexible\",):",
+  "why": "Mode: draft is refused"
+ },
+ {
+  "file": "src/aipb/plan_format.py",
+  "old": "        if frame_first and mode != \"draft\":",
+  "new": "        if False:",
+  "why": "a frame header in a strict or flexible playbook is accepted"
+ },
+ {
+  "file": "src/aipb/plan_blocks.py",
+  "old": "        out.add(i)",
+  "new": "        pass",
+  "why": "the playbook block lines stay in the frame digest"
+ },
+ {
+  "file": "src/aipb/plan_blocks.py",
+  "old": "    out += plan_draft.check_frame(plan, words)",
+  "new": "    out += []",
+  "why": "the draft frame check is not run"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "    out[\"steps\"] = draft_steps(draft_revisions(recs))",
+  "new": "    out[\"steps\"] = []",
+  "why": "a draft run adopts no revision steps"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "    if mode == \"draft\":\n        recs = draft_filter(recs)",
+  "new": "    if False:\n        recs = draft_filter(recs)",
+  "why": "a draft fold does not filter marks by revision"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "            if fin is None or i <= cuts.get(st, -1):",
+  "new": "            if fin is None:",
+  "why": "a mark before a revision change still counts"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "            if r.get(\"rev\") != fin[\"rev\"] or r.get(\"fp\") != fin[\"fp\"]:",
+  "new": "            if False:",
+  "why": "a mark of an old revision still counts"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "    return sum(1 for r in recs or [] if isinstance(r, dict) and r.get(\"ev\") == \"start\"",
+  "new": "    return sum(1 for r in recs or [] if isinstance(r, dict) and r.get(\"ev\") == \"done\"",
+  "why": "done marks count as attempts"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "def _draft_author(frame: dict, name: str, role: str) -> bool:\n    a = (frame or {}).get(\"author\")\n    return bool(a and (name == a or role == a))",
+  "new": "def _draft_author(frame: dict, name: str, role: str) -> bool:\n    a = (frame or {}).get(\"author\")\n    return True",
+  "why": "any session counts as the draft's author"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if not rev and is_author:",
+  "new": "    if False:",
+  "why": "the author's start does not record a revision from the file"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if rev and rev != cur[\"rev\"]:",
+  "new": "    if False:",
+  "why": "a stale revision is started"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "        if not _draft_author(frame, name_c, role_c):\n            return _fail(\"the author of the draft is %s\" % (frame.get(\"author\") or \"unset\"))",
+  "new": "        if False:\n            return _fail(\"the author of the draft is %s\" % (frame.get(\"author\") or \"unset\"))",
+  "why": "a performer records a step revision"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "        if cur is None or _draft_canon(cur[\"text\"]) != _draft_canon(s_file):",
+  "new": "        if cur is None:",
+  "why": "a changed step is not a new revision"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if plan.get(\"mode\") == \"draft\":\n        plan = plan_store.draft_plan(plan, recs)",
+  "new": "    if False:\n        plan = plan_store.draft_plan(plan, recs)",
+  "why": "load does not read a draft run's revisions"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if mode == \"draft\":\n        cur = plan_store.draft_revisions(plan_store.journal(name)).get(str(s[\"num\"]))\n        if cur and \"rev\" not in kw:",
+  "new": "    if False:\n        cur = plan_store.draft_revisions(plan_store.journal(name)).get(str(s[\"num\"]))\n        if cur and \"rev\" not in kw:",
+  "why": "a draft mark carries no revision"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if (plan or {}).get(\"mode\") == \"draft\":\n        line += \" — the draft's right ended; renew it",
+  "new": "    if False:\n        line += \" — the draft's right ended; renew it",
+  "why": "a draft refusal does not name the renewal"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if plan.get(\"mode\") == \"draft\":\n        return \"Mode: draft\"",
+  "new": "    if False:\n        return \"Mode: draft\"",
+  "why": "the mode line of a draft is not printed"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "               if plan.get(\"mode\") == \"draft\" else []),",
+  "new": "               if False else []),",
+  "why": "the local draft card states no frame"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "    if plan_.get(\"mode\") == \"draft\":\n        from . import plan_draft\n        steps = steps + plan_draft.card_lines(plan_, lambda key, *a: say(cfg, key, *a) if a else say(cfg, key))",
+  "new": "    if False:\n        from . import plan_draft\n        steps = steps + plan_draft.card_lines(plan_, lambda key, *a: say(cfg, key, *a) if a else say(cfg, key))",
+  "why": "the shared draft card states no frame"
  }
 ]

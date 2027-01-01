@@ -699,6 +699,7 @@ def raw_shas(src: dict) -> Dict[str, Optional[str]]:
 DIGEST_HEAD = "digest v2\n"  # a v1 agreement (no head, absolute paths) never matches a v2 digest: it is agreed once more
 
 CONTRACT_HEAD = "flexible v1\n"  # the head of the contract sha of a flexible playbook (design.md, D2)
+DRAFT_HEAD = "draft v1\n"  # the head of the frame sha of a draft playbook (design.md, D12)
 _LINE_ENDS = ("\r\n", "\n", "\r", "\v", "\f", "\x1c", "\x1d", "\x1e", "\x85", "\u2028", "\u2029")
 
 
@@ -816,6 +817,26 @@ def contract_shas(concept_text: str, includes: Dict[str, str], plan_key: str = "
     if plan is None or errs:
         return None
     masked, shas = {}, {}
+    if plan.get("mode") == "draft":
+        from . import plan_blocks
+        body = plan_blocks.block_body_lines(spliced)
+        if body is None:
+            return None
+        drops: Dict[str, set] = {}
+        for idx in body:
+            if idx < 0 or idx >= len(origins):
+                return None
+            kind, key, line = origins[idx]
+            dest = plan_key if kind == "concept" else "include:" + key
+            drops.setdefault(dest, set()).add(line)
+        m = _mask_lines(concept_text, set(), drops.get(plan_key, set()))
+        masked[plan_key], shas[plan_key] = m, plan_format.sha(DRAFT_HEAD + m)
+        for k, t in includes.items():
+            clean = posixpath.normpath(k)
+            dest = "include:" + clean
+            mt = _mask_lines(t, set(), drops.get(dest, set()))
+            masked["include:" + k], shas["include:" + k] = mt, plan_format.sha(DRAFT_HEAD + mt)
+        return masked, shas
     if plan.get("mode") != "flexible":
         masked[plan_key] = concept_text
         shas[plan_key] = plan_format.sha(concept_text)

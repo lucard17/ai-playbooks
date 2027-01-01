@@ -187,8 +187,8 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "    with plan_store.locked(name):\n        return _start(cfg, name, n, variant, why)",
-  "new": "    return _start(cfg, name, n, variant, why)",
+  "old": "    with plan_store.locked(name):\n        return _start(cfg, name, n, variant, why, rev)",
+  "new": "    return _start(cfg, name, n, variant, why, rev)",
   "why": "start without the lock"
  },
  {
@@ -385,14 +385,14 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "        _record(name, \"start\", s, sha, plan, value=chosen, round=ra[\"round\"], attempt=att_new, why=why.strip())",
-  "new": "        _record(name, \"start\", s, sha, plan, value=chosen, round=ra[\"round\"], attempt=att_new)",
+  "old": "        _record(name, \"start\", s, sha, plan, value=chosen, round=ra[\"round\"], attempt=att_new, why=why.strip(), **extra)",
+  "new": "        _record(name, \"start\", s, sha, plan, value=chosen, round=ra[\"round\"], attempt=att_new, **extra)",
   "why": "a variant start records no reason"
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "                return start(cfg, rest[0], rest[1], variant, why)",
-  "new": "                return start(cfg, rest[0], rest[1], why=why)",
+  "old": "                return start(cfg, rest[0], rest[1], variant, why, rev)",
+  "new": "                return start(cfg, rest[0], rest[1], why=why, rev=rev)",
   "why": "the --variant flag of start is dropped"
  },
  {
@@ -433,8 +433,8 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "        if cmd == \"start\":\n            if attempt_s:\n                return _fail(\"--attempt is for done, fail, wait or rolled-back, not start\", 2)",
-  "new": "        if cmd == \"start\":\n            if False:\n                return _fail(\"--attempt is for done, fail, wait or rolled-back, not start\", 2)",
+  "old": "            if attempt_s:\n                return _fail(\"--attempt is for done, fail, wait or rolled-back, not start\", 2)",
+  "new": "            if False:\n                return _fail(\"--attempt is for done, fail, wait or rolled-back, not start\", 2)",
   "why": "a local start accepts --attempt silently"
  }
 ]

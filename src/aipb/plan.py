@@ -254,6 +254,8 @@ def load(name: str):
     if plan_share.is_shared(name):  # the agreement of a shared playbook is the server's (playbook-mattermost, stage 2)
         recs, shared = plan_share.overlay(config.load(), name, recs)
         parts = None  # one agreement of the whole version
+    if plan.get("mode") == "draft":
+        plan = plan_store.draft_plan(plan, recs)
     st = plan_store.fold(plan, recs, sha, parts, name=name)
     if shared is not None:
         st["shared"] = shared
@@ -337,6 +339,13 @@ def _step(plan: dict, n: str) -> Optional[dict]:
 
 def _waits_for(st: dict, s: dict) -> List:
     return [a for a in s["after"] if st["marks"].get(a) not in plan_store.DONE]
+
+
+def _agreement_refusal(plan: Optional[dict], st: dict, name: str = "") -> str:
+    line = _agreement_line(st)
+    if (plan or {}).get("mode") == "draft":
+        line += " — the draft's right ended; renew it with /playbook agree %s" % (name or "the playbook")
+    return line
 
 
 def _agreement_line(st: dict) -> str:
@@ -428,8 +437,12 @@ def show(name: str, full: bool = False) -> int:
     if link:
         print("link: " + link)
     print("Goal: " + plan["goal"])
-    if plan.get("mode") == "flexible":
+    if plan.get("mode") in ("flexible", "draft"):
         print(mode_line(plan))
+    if plan.get("mode") == "draft":
+        from . import plan_draft
+        for l in plan_draft.frame_lines(plan):
+            print(l)
     if plan.get("channel"):
         print("Channel: " + (bridge.channel_name(plan["channel"]) or plan["channel"]))
     print(_agreement_line(st))
@@ -487,7 +500,9 @@ def show(name: str, full: bool = False) -> int:
 
 
 def mode_line(plan: dict) -> str:
-    """`Mode: flexible — N variants in M steps`: the mode line of `check`, `show` and `render` (design.md, D9)."""
+    """`Mode: flexible — N variants in M steps` or `Mode: draft`: the mode line of `check`, `show` and `render` (D9, D12)."""
+    if plan.get("mode") == "draft":
+        return "Mode: draft"
     from . import plan_blocks
     n, m = plan_blocks.variant_stats(plan)
     return "Mode: flexible — %d variants in %d steps" % (n, m)
@@ -582,7 +597,7 @@ def _guard(cfg: dict, name: str, n: str, ev: str):
     the plugin's marks route applies too), else raises ValueError."""
     text, plan, sha, st = load(name)
     if not st["current"]:
-        raise ValueError(_agreement_line(st))
+        raise ValueError(_agreement_refusal(plan, st, name))
     s = _step(plan, n)
     if not s:
         raise ValueError("no step %s in playbook %s" % (n, name))
@@ -626,8 +641,13 @@ def _edge_sid(via: str, by: str, record: str) -> str:
 def _record(name: str, ev: str, s: dict, sha: str, plan: Optional[dict] = None, **kw) -> dict:
     who, _, sid = caller()
     extra = {"as": _matched({}, s)} if len(plan_format.performers(s["who"])) > 1 else {}
+    mode = (plan or {}).get("mode") or "strict"
+    if mode == "draft":
+        cur = plan_store.draft_revisions(plan_store.journal(name)).get(str(s["num"]))
+        if cur and "rev" not in kw:
+            kw = dict(kw, rev=cur["rev"], fp=cur["fp"])
     rec = plan_store.append(name, dict({"ev": ev, "step": s["num"], "by": who, "sid": sid, "sha": sha,
-                                        "sfp": plan_store.step_fp(s, (plan or {}).get("mode") or "strict"), "via": "cli"},
+                                        "sfp": plan_store.step_fp(s, mode), "via": "cli"},
                                        **extra, **kw))
     _log("%s %s step %s by %s%s" % (name, ev, s["num"], who,
                                    (": " + (kw.get("proof") or kw.get("why") or "")) if kw else ""))
@@ -690,16 +710,26 @@ def _refusals(tuple_result: bool = False):
 
 
 @_refusals()
-def start(cfg: dict, name: str, n: str, variant: str = "", why: str = "") -> int:
+def start(cfg: dict, name: str, n: str, variant: str = "", why: str = "", rev: int = 0) -> int:
     with plan_store.locked(name):
-        return _start(cfg, name, n, variant, why)
+        return _start(cfg, name, n, variant, why, rev)
 
 
-def _start(cfg: dict, name: str, n: str, variant: str = "", why: str = "") -> int:
+def _start(cfg: dict, name: str, n: str, variant: str = "", why: str = "", rev: int = 0) -> int:
+    _ftext, fplan, _ferrs = plan_store.read(name)
+    if fplan and fplan.get("mode") == "draft":
+        return _draft_start(cfg, name, n, rev)
+    if rev:
+        return _fail("--rev is for a draft playbook", 2)
     try:
         plan, sha, st, s = _guard(cfg, name, n, "start")
     except ValueError as e:
         return _fail(str(e))
+    return _start_tail(cfg, name, n, variant, why, plan, sha, st, s)
+
+
+def _start_tail(cfg: dict, name: str, n: str, variant: str, why: str, plan: dict, sha: str, st: dict, s: dict,
+                rev: int = 0, fp: str = "") -> int:
     missing = _waits_for(st, s)
     if missing:
         return _fail("step %s waits for step %s — not done yet" % (s["num"], ", ".join(str(a) for a in missing)))
@@ -729,10 +759,11 @@ def _start(cfg: dict, name: str, n: str, variant: str = "", why: str = "") -> in
             return _fail("step %s needs the person's go at its start — the person: the chat button (aipb playbook ask %s %s), or /playbook agree %s %s if the chat is unavailable"
                          % (s["num"], name, s["num"], name, s["num"]))
     _set_mode(cfg, plan, s)
+    extra = {"rev": rev, "fp": fp} if rev else {}
     if vs:
-        _record(name, "start", s, sha, plan, value=chosen, round=ra["round"], attempt=att_new, why=why.strip())
+        _record(name, "start", s, sha, plan, value=chosen, round=ra["round"], attempt=att_new, why=why.strip(), **extra)
     else:
-        _record(name, "start", s, sha, plan)
+        _record(name, "start", s, sha, plan, **extra)
     if s.get("require"):
         print(plan_run_marks.require_hint(name, s["num"], s["require"]))
     do_text = s.get("do", "") if not vs else vs[chosen]["do"]
@@ -741,14 +772,179 @@ def _start(cfg: dict, name: str, n: str, variant: str = "", why: str = "") -> in
         print("do:\n  " + do_text.replace("\n", "\n  "))
     if vs:
         print("variant %s · attempt %d" % (chosen, att_new))
-    print("aipb playbook: step %s «%s» started%s. Do exactly this step, without asking; done when: %s. Then: aipb playbook done "
+    print("aipb playbook: step %s «%s» started%s%s. Do exactly this step, without asking; done when: %s. Then: aipb playbook done "
           "%s %s %s--proof \"…\"" % (plan_cards.name(s), plan_cards.spoken(s),
-                                      (" (attempt %d)" % att_new) if vs else "", done_text, name, s["num"],
+                                      (" (attempt %d)" % att_new) if vs else "",
+                                      (" (revision %d)" % rev) if rev else "", done_text, name, s["num"],
                                       ("--attempt %d --variant %s " % (att_new, chosen)) if vs else ""))
     link = plan_links.about(cfg, name)
     if link:
         print("link: " + link)
     return 0
+
+
+def _draft_author(frame: dict, name: str, role: str) -> bool:
+    a = (frame or {}).get("author")
+    return bool(a and (name == a or role == a))
+
+
+def _draft_step(plan: dict, n: str) -> Optional[dict]:
+    return next((s for s in (plan or {}).get("steps") or [] if str(s.get("num")) == str(n).strip()), None)
+
+
+def _draft_canon(step: dict) -> dict:
+    return {k: v for k, v in step.items() if k != "line"}
+
+
+def _draft_values(name: str) -> dict:
+    from . import plan_source
+    src = plan_store.source(name)
+    if not src or not src.get("values"):
+        return {}
+    try:
+        with open(src["values"], encoding="utf-8") as f:
+            code = f.read()
+    except (OSError, KeyError):
+        return {}
+    vals, _ = plan_source.parse_values(code)
+    return vals
+
+
+def _draft_attempts_problem(frame: dict, starts: int) -> Optional[str]:
+    att = (frame or {}).get("attempts")
+    if isinstance(att, int) and not isinstance(att, bool) and starts >= att:
+        return "the draft has used all %d attempts (Attempts: %d) — a person agrees a new frame" % (att, att)
+    return None
+
+
+def _draft_bounds(cfg: dict, name: str, fplan: dict, st: dict, raw_recs: list, step: dict) -> List[str]:
+    from . import plan_draft
+    revs = plan_store.draft_revisions(raw_recs)
+    done_steps = [r["text"] for sid, r in revs.items() if st["marks"].get(sid) == "done"]
+    words = (cfg.get("playbook") or {}).get("check_words") or []
+    return plan_draft.revision_problems(fplan, step, _draft_values(name), words, done_steps,
+                                        plan_store.draft_starts(raw_recs))
+
+
+def _draft_start(cfg: dict, name: str, n: str, rev: int = 0) -> int:
+    """`start` of a draft playbook: the author's start with the step text of the local file, or a fixed revision (--rev or
+    a performer) already recorded (D13, D14)."""
+    try:
+        _text, plan, sha, st = load(name)
+    except ValueError as e:
+        return _fail(str(e))
+    _ftext, fplan, ferrs = plan_store.read(name)
+    if ferrs or fplan is None:
+        return _fail("playbook %r does not parse: %s" % (name, "; ".join(ferrs)))
+    if not st["current"]:
+        return _fail(_agreement_refusal(plan, st, name))
+    frame = fplan.get("frame") or {}
+    name_c, role_c, _sid = caller()
+    is_author = _draft_author(frame, name_c, role_c)
+    raw = plan_store.journal(name)
+    revs = plan_store.draft_revisions(raw)
+    if not rev and is_author:
+        s_file = _draft_step(fplan, n)
+        if not s_file:
+            return _fail("no step %s in playbook %s" % (n, name))
+        step = str(s_file["num"])
+        cur = revs.get(step)
+        if cur and st["marks"].get(step) in ("run", "rollback"):
+            return _fail("the step is in its attempt %d; close it with fail or wait" % plan_store.draft_starts(raw, step))
+        err = _actor_check(cfg, s_file)
+        if err:
+            return _fail(err)
+        probs = _draft_bounds(cfg, name, fplan, st, raw, s_file)
+        if probs:
+            return _fail(probs[0])
+        missing = _waits_for(st, s_file)
+        if missing:
+            return _fail("step %s waits for step %s — not done yet" % (step, ", ".join(str(a) for a in missing)))
+        where = plan_format.window_state(s_file.get("not_before") or "", s_file.get("not_after") or "", state.now(), _begun(name, sha))
+        if where != "open":
+            return _fail("step %s is not started %s its window (not-before %s, not-after %s)" % (
+                step, "before" if where == "before" else "after", s_file.get("not_before") or "-", s_file.get("not_after") or "-"))
+        changed = cur is None or _draft_canon(cur["text"]) != _draft_canon(s_file)
+        if changed:
+            new_rev = (cur["rev"] + 1) if cur else 1
+            fp = plan_store.step_fp(s_file, "draft")
+            plan_store.append(name, {"ev": "revision", "step": step, "rev": new_rev, "text": s_file, "fp": fp,
+                                     "by": name_c or role_c, "sha": sha})
+            try:
+                _text, plan, sha, st = load(name)
+            except ValueError as e:
+                return _fail(str(e))
+            use_rev, use_fp = new_rev, fp
+            s = _draft_step(plan, n) or s_file
+        else:
+            use_rev, use_fp = cur["rev"], cur["fp"]
+            s = _draft_step(plan, n) or cur["text"]
+        try:
+            plan2, sha2, st2, s2 = _guard(cfg, name, n, "start")
+        except ValueError as e:
+            return _fail(str(e))
+        return _start_tail(cfg, name, n, "", "", plan2, sha2, st2, s2, rev=use_rev, fp=use_fp)
+    # a fixed revision (--rev, or any caller that is not the author)
+    step = str(n).strip()
+    cur = revs.get(step)
+    if cur is None:
+        return _fail("the step %s has no revision — the author records one first" % step)
+    if rev and rev != cur["rev"]:
+        return _fail("the step is at revision %d; rev %d is not current" % (cur["rev"], rev))
+    err = _draft_attempts_problem(frame, plan_store.draft_starts(raw))
+    if err:
+        return _fail(err)
+    try:
+        plan2, sha2, st2, s2 = _guard(cfg, name, n, "start")
+    except ValueError as e:
+        return _fail(str(e))
+    return _start_tail(cfg, name, n, "", "", plan2, sha2, st2, s2, rev=cur["rev"], fp=cur["fp"])
+
+
+@_refusals()
+def step_revision(cfg: dict, name: str, n: str) -> int:
+    """`aipb playbook step <name> <step>`: the author registers or changes a step revision from the local file without
+    starting it (D13, D14). The plugin run of the same command is `plan_run_marks.register_step`."""
+    from . import plan_run_marks as prm
+    if prm.is_run(name):
+        return prm.register_step(cfg, name, n)
+    with plan_store.locked(name):
+        _ftext, fplan, ferrs = plan_store.read(name)
+        if ferrs or fplan is None:
+            return _fail("playbook %r does not parse: %s" % (name, "; ".join(ferrs)))
+        if fplan.get("mode") != "draft":
+            return _fail("%s is not a draft playbook: a step revision is for Mode: draft" % name)
+        try:
+            _text, plan, sha, st = load(name)
+        except ValueError as e:
+            return _fail(str(e))
+        if not st["current"]:
+            return _fail(_agreement_refusal(plan, st, name))
+        frame = fplan.get("frame") or {}
+        name_c, role_c, _sid = caller()
+        if not _draft_author(frame, name_c, role_c):
+            return _fail("the author of the draft is %s" % (frame.get("author") or "unset"))
+        s_file = _draft_step(fplan, n)
+        if not s_file:
+            return _fail("no step %s in playbook %s" % (n, name))
+        step = str(s_file["num"])
+        raw = plan_store.journal(name)
+        revs = plan_store.draft_revisions(raw)
+        cur = revs.get(step)
+        if st["marks"].get(step) in ("run", "rollback"):
+            return _fail("the step is in its attempt %d; close it with fail or wait" % plan_store.draft_starts(raw, step))
+        probs = _draft_bounds(cfg, name, fplan, st, raw, s_file)
+        if probs:
+            return _fail(probs[0])
+        if cur is None or _draft_canon(cur["text"]) != _draft_canon(s_file):
+            new_rev = (cur["rev"] + 1) if cur else 1
+            fp = plan_store.step_fp(s_file, "draft")
+            plan_store.append(name, {"ev": "revision", "step": step, "rev": new_rev, "text": s_file, "fp": fp,
+                                     "by": name_c or role_c, "sha": sha})
+            print("aipb playbook: step %s «%s» is at revision %d" % (step, plan_cards.spoken(s_file), new_rev))
+        else:
+            print("aipb playbook: step %s is at revision %d (unchanged)" % (step, cur["rev"]))
+        return 0
 
 
 def _begun(name: str, sha: str):
@@ -1128,9 +1324,16 @@ def _decide(cfg: dict, name: str, ifid: str, value: str, proof: str, via: str = 
     if missing:
         return False, "%s waits for step %s" % (ifid, ", ".join(str(a) for a in missing))
     who, _, sid = caller() if via == "cli" else (by, "", _edge_sid(via, by, record))
+    mode = plan.get("mode") or "strict"
+    extra = {}
+    if mode == "draft":
+        cur = plan_store.draft_revisions(plan_store.journal(name)).get(str(s["num"]))
+        if cur:
+            extra = {"rev": cur["rev"], "fp": cur["fp"]}
     plan_store.append(name, dict({"ev": "decide", "step": s["num"], "value": value, "by": who, "sid": sid, "sha": sha,
-                                  "sfp": plan_store.step_fp(s, plan.get("mode") or "strict"), "via": via,
-                                  "proof": proof.strip() or "%s: %s from %s" % (via, value, by)}, **({"record": record} if record else {})))
+                                  "sfp": plan_store.step_fp(s, mode), "via": via,
+                                  "proof": proof.strip() or "%s: %s from %s" % (via, value, by)}, **extra,
+                                 **({"record": record} if record else {})))
     _log("%s decide %s=%s by %s" % (name, ifid, value, who))
     _after_mark(cfg, name)
     if s.get("kind") == "while":
@@ -1200,8 +1403,13 @@ def render(concept: str, values: str, name: str = "", fmt: str = "text", case: s
     if fmt == "md":
         print("### Agreed playbook `%s` — %s" % (name, "❌ does not pass check" if problems else "✅ passes check"))
         print()
-        if plan and plan.get("mode") == "flexible":
+        if plan and plan.get("mode") in ("flexible", "draft"):
             print(mode_line(plan))
+            if plan.get("mode") == "draft":
+                from . import plan_draft
+                for l in plan_draft.frame_lines(plan):
+                    print()
+                    print(l)
             print()
         if problems:
             print("Problems:")
@@ -1234,8 +1442,12 @@ def render(concept: str, values: str, name: str = "", fmt: str = "text", case: s
             print("-" * 40)
         for k in plan_source.keys(src):
             print("%-8s %s  sha256 %s" % (k, src[k], shas.get(k) or "MISSING"))
-        if plan and plan.get("mode") == "flexible":
+        if plan and plan.get("mode") in ("flexible", "draft"):
             print(mode_line(plan))
+            if plan.get("mode") == "draft":
+                from . import plan_draft
+                for l in plan_draft.frame_lines(plan):
+                    print(l)
         print("digest   %s" % digest)
         width = max([len(r[0]) for r in rows] + [2])
         for sid, who, ens, kind in rows:
@@ -1458,6 +1670,12 @@ def _run_mark(cfg: dict, cmd: str, rest: List[str]) -> int:
     why, rest = _opt(rest, "--why")
     variant, rest = _opt(rest, "--variant")
     attempt_s, rest = _opt(rest, "--attempt")
+    rev_s, rest = _opt(rest, "--rev")
+    rev = _attempt_num(rev_s)
+    if rev is None or (rev_s and rev <= 0):
+        return _fail("--rev needs a whole number: --rev <n>", 2)
+    if rev_s and cmd != "start":
+        return _fail("--rev is for start, not " + cmd, 2)
     rolled = "--rolled-back" in rest
     rest = [a for a in rest if a != "--rolled-back"]
     attempt = _attempt_num(attempt_s)
@@ -1486,7 +1704,7 @@ def _run_mark(cfg: dict, cmd: str, rest: List[str]) -> int:
         return plan_run_marks.mark(cfg, "variant", run, rest[1], why=why, value=rest[2])
     value = rest[2] if cmd == "decide" else (variant if cmd in ("start", "done", "fail", "wait") else "")
     return plan_run_marks.mark(cfg, "rolled-back" if rolled and cmd == "fail" else cmd, run, rest[1], proof=proof, why=why,
-                               value=value, attempt=attempt if cmd != "start" else 0)
+                               value=value, attempt=attempt if cmd != "start" else 0, rev=rev if cmd == "start" else 0)
 
 
 def _attempt_num(text: str):
@@ -1499,7 +1717,7 @@ def _attempt_num(text: str):
 
 
 _VALUE_FLAGS = ("--attempt", "--case", "--concept", "--folder", "--for", "--format", "--from", "--local", "--name",
-                "--off", "--on", "--proof", "--role", "--run", "--seen", "--since", "--tag", "--term", "--thread",
+                "--off", "--on", "--proof", "--rev", "--role", "--run", "--seen", "--since", "--tag", "--term", "--thread",
                 "--values", "--values-json", "--variant", "--why")
 _KNOWN_FLAGS = frozenset(_VALUE_FLAGS + ("--all", "--card", "--dry-run", "--explanations", "--force", "--full",
                                          "--help", "--json", "--move", "--rolled-back"))
@@ -1681,8 +1899,12 @@ def _main(argv: list, cfg: dict) -> int:
         if not out:
             if plan_store.valid(rest[0]):
                 parsed = plan_store.read(rest[0])[1]
-                if parsed and parsed.get("mode") == "flexible":
+                if parsed and parsed.get("mode") in ("flexible", "draft"):
                     print(mode_line(parsed))
+                    if parsed.get("mode") == "draft":
+                        from . import plan_draft
+                        for l in plan_draft.frame_lines(parsed):
+                            print(l)
             print("aipb playbook: %s can be agreed — the person: aipb playbook ask %s (chat unavailable: /playbook agree %s)"
                   % (rest[0], rest[0], rest[0]))
         return 1 if out else 0
@@ -1768,6 +1990,8 @@ def _main(argv: list, cfg: dict) -> int:
             ok, text = decide(cfg, rest[0], rest[1], rest[2], proof)
             print("aipb playbook: " + text, file=sys.stdout if ok else sys.stderr)
             return 0 if ok else 1
+    if cmd == "step" and len(rest) == 2:
+        return step_revision(cfg, rest[0], rest[1])
     if cmd in ("start", "done", "fail", "wait") or cmd == "choose":
         variant, rest = _opt(rest, "--variant")
         attempt_s, rest = _opt(rest, "--attempt")
@@ -1775,11 +1999,17 @@ def _main(argv: list, cfg: dict) -> int:
         if attempt is None:
             return _fail("--attempt needs a whole number: --attempt <n>", 2)
         if cmd == "start":
+            rev_s, rest = _opt(rest, "--rev")
+            rev = _attempt_num(rev_s)
+            if rev is None or (rev_s and rev <= 0):
+                return _fail("--rev needs a whole number: --rev <n>", 2)
             if attempt_s:
                 return _fail("--attempt is for done, fail, wait or rolled-back, not start", 2)
             why, rest = _opt(rest, "--why")
             if len(rest) == 2:
-                return start(cfg, rest[0], rest[1], variant, why)
+                return start(cfg, rest[0], rest[1], variant, why, rev)
+        elif "--rev" in rest:
+            return _fail("--rev is for start, not " + cmd, 2)
         if cmd == "choose":
             if attempt_s or variant:
                 return _fail("--attempt and --variant are not flags of choose: aipb playbook choose <playbook> <step> <variant> --why \"<reason>\"", 2)
@@ -2273,7 +2503,9 @@ def card_agree(cfg: dict, name: str, plan: dict, text: str, sha: str, st: dict, 
                                     plan_md.name_links(cfg, name)),
             "steps": [plan_cards.say(x, plan_cards.STEP_LINE) for x in (
                 ([changed] if changed else []) + ([tr(cfg, "values.changed", plan_values.say(cfg, values))] if values else [])
-                + [tr(cfg, "ask.card_steps")])] + ([tr(cfg, "ask.mode_flexible")] if plan.get("mode") == "flexible" else []),
+                + [tr(cfg, "ask.card_steps")])] + ([tr(cfg, "ask.mode_flexible")] if plan.get("mode") == "flexible" else [])
+            + (__import__("aipb.plan_draft", fromlist=["card_lines"]).card_lines(plan, lambda key, *a: tr(cfg, key, *a) if a else tr(cfg, key))
+               if plan.get("mode") == "draft" else []),
             "keeps": (tr(cfg, "ask.keeps_part", tr(cfg, "part." + st["pending"][0]))
                       if len(st.get("pending") or []) == 1 else tr(cfg, "ask.keeps")),
             "rollback": tr(cfg, "ask.rollback", name)}

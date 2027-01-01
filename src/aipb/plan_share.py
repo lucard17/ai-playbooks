@@ -202,7 +202,7 @@ def _contract_files(name: str, ag: dict, files: dict) -> None:
     the raw bytes of a file are the ones the server agreed (an unchanged include after a contract edit)."""
     try:
         text, plan_, _ = plan_store.read(name)
-        if text is None or not plan_ or plan_.get("mode") != "flexible":
+        if text is None or not plan_ or plan_.get("mode") not in ("flexible", "draft"):
             return
         src = plan_store.source(name)
         if not src:  # a playbook that is only a plan.md
@@ -275,6 +275,9 @@ def spec(name: str, state: dict, plan_: dict, page: str, cfg: Optional[dict] = N
     if where not in plan_cards.say(why, 300):
         why = body  # the page link is the one that must stay: a file link that crowds it out is left to the post
     steps = list(CARD_STEPS) + ([say(cfg, "ask.mode_flexible")] if plan_.get("mode") == "flexible" else [])
+    if plan_.get("mode") == "draft":
+        from . import plan_draft
+        steps = steps + plan_draft.card_lines(plan_, lambda key, *a: say(cfg, key, *a) if a else say(cfg, key))
     card = plan_cards.fit({"do": do, "why": why, "steps": steps,
                            "keeps": "anything the playbook does not name still asks; a change of the playbook or of any of its files ends the agreement",
                            "rollback": "a later version of the playbook ends this agreement; the steps stop at any time with the stop verb of aipb",
