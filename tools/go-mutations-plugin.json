@@ -4805,8 +4805,8 @@
  },
  {
   "file": "mattermost-plugin/server/gocard.go",
-  "old": "\tv, _ := p.store.Version(run.Playbook, run.Version)\n\tbook := p.actorBookOf(owner)\n\tvar who []string",
-  "new": "\tv, _ := p.store.Version(run.Playbook, run.Version)\n\tbook := p.actorBookOf(owner[:0])\n\tvar who []string",
+  "old": "\tanyVariants := false\n\towner, _ := p.store.Owner(run.Playbook)\n\tbook := p.actorBookOf(owner)\n",
+  "new": "\tanyVariants := false\n\towner, _ := p.store.Owner(run.Playbook)\n\tbook := p.actorBookOf(owner[:0])\n",
   "why": "the announcement names the bot of a role of another owner"
  },
  {
@@ -7930,7 +7930,7 @@
  {
   "file": "mattermost-plugin/server/standingreask.go",
   "old": "\t\t\t\tadd(book.loginMention(login), l)",
-  "new": "\t\t\t\tadd(l, l)",
+  "new": "\t\t\t\tadd(book.loginMention(\"\"), l)",
   "why": "D88: the reminder mentions no approver (an @ of a person is lost)"
  },
  {

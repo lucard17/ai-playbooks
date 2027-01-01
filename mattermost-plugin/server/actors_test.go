@@ -428,9 +428,13 @@ func TestABotIsNamedPlainlyWhereverALoginBecomesText(t *testing.T) {
 		t.Errorf("a broadcast name must stay plain: %q %q %q", book.loginMention("all"), book.loginMention("HERE"), book.loginMention("channel"))
 	}
 	// an account the server returned without a bot flag is still a bot when GetBot knows it; an IsBot user is a bot too
-	ib := actorsPlugin(map[string]string{"u-bot": "plainbot", "u-carol": "carol2", "u-b2": "builder", "u-b3": "alice-builder"}, "alice-builder")
+	ib := actorsPlugin(map[string]string{"u-bot": "plainbot", "u-carol": "carol2", "u-b2": "builder", "u-b3": "alice-builder",
+		"u-here": "here", "u-all": "all"}, "alice-builder")
 	ib.API.(fakeAPI).srv.isBot = map[string]bool{"plainbot": true, "builder": true, "alice-builder": true}
 	ibook := ib.actorBook()
+	if got := ibook.loginMention("here"); got != "here" || ibook.loginMention("all") != "all" {
+		t.Errorf("a broadcast login the server knows as an account must stay plain: %q %q", ibook.loginMention("here"), ibook.loginMention("all"))
+	}
 	if got := ibook.loginMention("plainbot"); got != "plainbot" {
 		t.Errorf("a user marked IsBot is mentioned: %q", got)
 	}
@@ -445,6 +449,9 @@ func TestABotIsNamedPlainlyWhereverALoginBecomesText(t *testing.T) {
 	}
 	if got := ib.mention([]string{"u-b3", "u-b2"}); got != "alice-builder builder " {
 		t.Errorf("a mention token that is a suffix of an earlier one must not be dropped: %q", got)
+	}
+	if got := ib.mention([]string{"u-here", "u-all"}); got != "here all " {
+		t.Errorf("a broadcast login on a person account must stay plain: %q", got)
 	}
 	if got := ibook.loginMention("nobody"); strings.Contains(got, "@") {
 		t.Errorf("an unknown login has an at-sign: %q", got)
