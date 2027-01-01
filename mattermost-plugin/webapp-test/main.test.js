@@ -2711,4 +2711,20 @@ test("a run page shows the chosen variant and attempt of the step in hand, and t
         runs: [], start: "s", readme: null, files: [], onPick() {}, onCompare() {}, onFold() {}}));
     const pageText = texts(page).join("|");
     assert.ok(pageText.includes("Mode: flexible") && pageText.includes("variants: fresh, repair"), pageText);
+    /* a draft run and a draft playbook show the mode draft */
+    {
+        const draftDetail = Object.assign({}, d, {mode: "draft"});
+        const draftRunText = texts(lib.RunPageView(h, draftDetail, o)).join("|");
+        assert.ok(draftRunText.includes("mode draft"), draftRunText);
+        const dRows = lib.stepRows({title: "t", goal: "g", mode: "draft", steps: [{num: "0100-check", who: "builder", what: "0100-check", done: "1 host", after: []}]});
+        assert.strictEqual(dRows.mode, "draft");
+        const dStepsText = texts(lib.StepsView(h, dRows, [])).join("|");
+        assert.ok(dStepsText.includes("Mode: draft"), dStepsText);
+        const dPlan = {title: "t", goal: "g", mode: "draft", steps: [{num: "0100-check", who: "builder", what: "0100-check", done: "1 host", after: []}]};
+        const ddraft = {name: "probe", version: {n: 1, shared_by: "u", shared_at: 1790000000, plan: dPlan, text: "TEXT", files: []}, versions: [], cmp: 1,
+            agreement: {approvers: ["alice"], edge_set: true, line: "l"}, standing: {has_block: false}, archive: {archived: false}, waits: []};
+        const dPage = texts(h("div", {}, lib.PlaybookPageView(h, ddraft, {open: [], account: (id) => id, href: (r) => "/" + r, nav() {}, now: 1796000700,
+            runs: [], start: "s", readme: null, files: [], onPick() {}, onCompare() {}, onFold() {}}))).join("|");
+        assert.ok(dPage.includes("Mode: draft"), dPage);
+    }
 });

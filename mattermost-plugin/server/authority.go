@@ -22,6 +22,8 @@ import (
 // put in, and whether the run flips to `plugin`.
 type MarkDecision struct {
 	Event RunEvent
+	// Prior are the records written before Event in the same transition (a draft revision before its start, D13).
+	Prior []RunEvent
 	Phase string
 	Adopt bool
 }
@@ -123,16 +125,18 @@ var personActs = []string{"done", "fail", "decide", "go"}
 // markRequest is what a body may say: the fields of the mark a sender knows. The digests, the actor and the origin are the
 // server's, and a body that carries them has them ignored.
 type markRequest struct {
-	Ev       string  `json:"ev"`
-	Step     string  `json:"step"`
-	SID      string  `json:"sid"`
-	Value    string  `json:"value"`
-	Attempt  int     `json:"attempt"`
-	Proof    string  `json:"proof"`
-	Why      string  `json:"why"`
-	Record   string  `json:"record"`
-	ClientAt float64 `json:"client_at"`
-	Late     bool    `json:"late"`
+	Ev       string         `json:"ev"`
+	Step     string         `json:"step"`
+	SID      string         `json:"sid"`
+	Value    string         `json:"value"`
+	Attempt  int            `json:"attempt"`
+	Rev      int            `json:"rev"`
+	Text     map[string]any `json:"text"`
+	Proof    string         `json:"proof"`
+	Why      string         `json:"why"`
+	Record   string         `json:"record"`
+	ClientAt float64        `json:"client_at"`
+	Late     bool           `json:"late"`
 }
 
 func performerNames(who string) []string {
@@ -402,6 +406,16 @@ type markCtx struct {
 	where string
 	// dropped is the steps whose marks of an earlier digest a re-agreement of a flexible playbook drops (design.md, D6).
 	dropped map[string]bool
+	// draft mode fields (D13, D14): the frame, the revision steps, the current revision and fingerprint of the step,
+	// and the records written before this one in the same transition (a new revision before its start).
+	uid, owner string
+	draft      bool
+	frame      *DraftFrame
+	planObj    *Plan
+	values     map[string]string
+	revision   int
+	fp         string
+	extra      []RunEvent
 }
 
 func (c *markCtx) refuseLate(code int, reason, format string, a ...any) *markRefusal {
@@ -498,7 +512,11 @@ func (c *markCtx) decide(run Run, evs []RunEvent, ags []Agreement) (MarkDecision
 			return refuse(addCard(why))
 		}
 	}
-	f := FoldRunWith(c.steps, foldRecords(evs, c.digest), c.digest, c.dropped, c.mode)
+	recs := foldRecords(evs, c.digest)
+	if c.mode == "draft" && len(c.extra) > 0 {
+		recs = foldRecords(append(append([]RunEvent(nil), evs...), c.extra...), c.digest)
+	}
+	f := FoldRunWith(c.steps, recs, c.digest, c.dropped, c.mode)
 	if f.Status == "done" || f.Status == "stopped" {
 		return refuse(refuseMark(http.StatusConflict, "final", num, "the run is final (%s): it takes no more marks", f.Status))
 	}
@@ -524,9 +542,15 @@ func (c *markCtx) decide(run Run, evs []RunEvent, ags []Agreement) (MarkDecision
 			c.req.Attempt = ra.Attempt + 1
 		}
 	}
-	e := c.line(len(evs))
-	after := FoldRunWith(c.steps, foldRecords(append(append([]RunEvent(nil), evs...), e), c.digest), c.digest, c.dropped, c.mode)
-	return MarkDecision{Event: e, Phase: phaseOf(c.steps, after)}, nil
+	e := c.line(len(evs) + len(c.extra))
+	afterRecs := foldRecords(append(append([]RunEvent(nil), evs...), e), c.digest)
+	if c.mode == "draft" && len(c.extra) > 0 {
+		all := append(append([]RunEvent(nil), evs...), c.extra...)
+		all = append(all, e)
+		afterRecs = foldRecords(all, c.digest)
+	}
+	after := FoldRunWith(c.steps, afterRecs, c.digest, c.dropped, c.mode)
+	return MarkDecision{Event: e, Prior: c.extra, Phase: phaseOf(c.steps, after)}, nil
 }
 
 // phaseOf is the state a rule puts a plugin run in after a mark. A fused loop with no else is left running here: the
@@ -555,7 +579,7 @@ func (c *markCtx) line(seq int) RunEvent {
 		proof = "edge-card: ok from " + c.pressed
 	}
 	return RunEvent{Seq: seq, T: time.Unix(int64(c.now), 0).Format("2006-01-02T15:04:05-0700"), TS: c.now, Ev: c.req.Ev, Step: StepNum(c.step),
-		By: c.by, SID: c.req.SID, SHA: c.digest, SFP: Fingerprint(c.step, c.mode), Via: via, As: c.actor.as, Value: c.req.Value,
+		By: c.by, SID: c.req.SID, SHA: c.digest, SFP: Fingerprint(c.step, c.mode), Fp: c.fp, Rev: c.revision, Via: via, As: c.actor.as, Value: c.req.Value,
 		Attempt: c.req.Attempt, Round: c.round, Proof: proof, Why: c.req.Why,
 		SentBy: c.sentBy, Origin: OriginPlugin, ClientAt: c.req.ClientAt, Late: c.req.Late, Record: c.record}
 }
@@ -931,6 +955,15 @@ func (p *Plugin) runPlanOf(run Run) (*Plan, string, error) {
 	if err != nil {
 		return nil, "", err
 	}
+	if plan.Mode == "draft" {
+		// the steps of a draft run are its journal's revisions, not the steps written in the version's text (D13)
+		evs, eerr := p.store.RunEvents(run.ID)
+		if eerr != nil {
+			return nil, "", eerr
+		}
+		revs := draftRevisions(evs)
+		plan.Steps = draftStepsOf(revs)
+	}
 	return plan, digest, nil
 }
 
@@ -1053,12 +1086,21 @@ func (p *Plugin) runMark(w http.ResponseWriter, r *http.Request) {
 	}
 	steps := planObj.Steps
 	var step Step
-	for _, s := range steps {
-		if StepNum(s) == req.Step {
-			step = s
+	if planObj.Mode == "draft" && req.Ev == "start" && len(req.Text) > 0 {
+		step = normalizeStepMap(req.Text)
+		step["num"] = req.Step
+	} else {
+		for _, s := range steps {
+			if StepNum(s) == req.Step {
+				step = s
+			}
 		}
 	}
 	if step == nil {
+		if planObj.Mode == "draft" && req.Ev == "start" && len(req.Text) == 0 {
+			refuseMark(http.StatusConflict, "no-revision", req.Step, "the step %s has no revision — the author records one first", req.Step).write(w)
+			return
+		}
 		fail(w, http.StatusNotFound, "no step "+req.Step+" in playbook "+run.Playbook)
 		return
 	}
@@ -1067,7 +1109,11 @@ func (p *Plugin) runMark(w http.ResponseWriter, r *http.Request) {
 		why.write(w)
 		return
 	}
-	ctx := &markCtx{req: req, steps: steps, digest: digest, mode: planMode(planObj), version: run.Version, step: step, actor: actor, by: actor.by, sentBy: uid, record: req.Record, now: now, dropped: p.reagreeDropped(run)}
+	ctx := &markCtx{req: req, steps: steps, digest: digest, mode: planMode(planObj), version: run.Version, step: step, actor: actor, by: actor.by, sentBy: uid, record: req.Record, now: now, dropped: p.reagreeDropped(run),
+		uid: uid, owner: owner, draft: planObj.Mode == "draft", frame: planObj.Frame, planObj: planObj}
+	if ctx.draft {
+		ctx.values = p.draftValues(run)
+	}
 	var standingOf func([]Standing, []Grant) (bool, string) // set for a concept with an `autorun:` block: judged below, on the authority the step reads
 	if vi, err := p.versionInfoOf(run.Playbook, run.Version); err == nil && vi.hasBlock {
 		ctx.byStanding = true
@@ -1142,10 +1188,19 @@ func (p *Plugin) runMark(w http.ResponseWriter, r *http.Request) {
 		if standingOf != nil {
 			c.standingOK, c.standingWhy = standingOf(tc.Standings, tc.Grants)
 		}
+		if c.mode == "draft" {
+			c.extra = nil
+			if r := p.draftPrepare(&c, tc.Run, tc.Events); r != nil {
+				return Transition{}, r
+			}
+		}
 		dec, derr := c.decide(tc.Run, tc.Events, tc.Agreements)
 		var tr Transition
+		if len(dec.Prior) > 0 {
+			tr.Events = append(tr.Events, dec.Prior...)
+		}
 		if dec.Event.Ev != "" {
-			tr.Events = []RunEvent{dec.Event}
+			tr.Events = append(tr.Events, dec.Event)
 		}
 		if derr == nil && dec.Phase != "" {
 			next := tc.Run
@@ -1165,12 +1220,20 @@ func (p *Plugin) runMark(w http.ResponseWriter, r *http.Request) {
 				tr.Clocks, tr.Cancel = rc.clocks, rc.cancel
 				next, readied, stood = rc.run, rc.readied, rc.stood
 			}
+			if c.mode == "draft" && next.Trigger == "autorun" && next.GoCard == "" {
+				// D15: a renewed right of the same frame digest re-binds the run at its next accepted record
+				if st := standingCurrent(tc.Standings, c.digest, int64(c.now)); st != nil {
+					next.StandingID, next.GrantID = st.ID, 0
+				} else if g := grantCurrent(tc.Grants, next.RequestedBy, next.Playbook, c.digest, int64(c.now)); g != nil {
+					next.StandingID, next.GrantID = 0, g.ID
+				}
+			}
 			tr.Next = &next
 		}
 		return tr, derr
 	})
 	if len(wrote) > 0 {
-		got = wrote[0]
+		got = wrote[len(wrote)-1]
 	}
 	if err == nil {
 		defer func() {

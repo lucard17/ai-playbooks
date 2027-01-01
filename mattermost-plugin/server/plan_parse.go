@@ -32,8 +32,10 @@ type Plan struct {
 	// Night is the header `Night:` as written (`go` lets the go card of a request inside the quiet hours be ordered at once); "" when none.
 	Night string
 	Modes map[string]string
-	// Mode is `flexible` when the block playbook carries `Mode: flexible`; "" for strict (absent in its parsed form).
-	Mode     string
+	// Mode is `flexible` or `draft` when the block playbook carries that `Mode:` line; "" for strict (absent in its parsed form).
+	Mode string
+	// Frame is the frame of a `Mode: draft` playbook (the frame headers as parsed); nil otherwise.
+	Frame    *DraftFrame
 	Blocks   bool
 	Steps    []Step
 	Noreturn []string
@@ -83,8 +85,11 @@ func (p *Plan) Canon() map[string]any {
 	if p.Channel != "" { // absent when the plan names none, as in the tool
 		out["channel"] = p.Channel
 	}
-	if p.Mode == "flexible" {
-		out["mode"] = "flexible"
+	if p.Mode != "" {
+		out["mode"] = p.Mode
+	}
+	if p.Mode == "draft" && p.Frame != nil {
+		out["frame"] = p.Frame.Canon()
 	}
 	if p.Blocks {
 		nr := make([]any, len(p.Noreturn))
@@ -204,6 +209,8 @@ func ParsePlan(text string) (*Plan, []string) {
 	var errs []string
 	lines := pySplitLines(text)
 	p := &Plan{Modes: map[string]string{}}
+	frame, frameErrs, frameFirst := draftFrameParse(lines)
+	errs = append(errs, frameErrs...)
 	titleForms := map[string]bool{}
 	tagsSeen := false
 	var modeLines []string
@@ -281,12 +288,15 @@ func ParsePlan(text string) (*Plan, []string) {
 			errs = append(errs, "Mode: given twice")
 		} else if len(modeLines) == 1 {
 			switch v := modeLines[0]; v {
-			case "flexible":
+			case "flexible", "draft":
 				mode = v
 			case "strict":
 			default:
-				errs = append(errs, fmt.Sprintf("Mode: %s — use strict or flexible", pyRepr(v)))
+				errs = append(errs, fmt.Sprintf("Mode: %s — use strict, flexible or draft", pyRepr(v)))
 			}
+		}
+		if frameFirst != "" && mode != "draft" {
+			errs = append(errs, frameFirst+": is a frame header of a draft playbook — add Mode: draft")
 		}
 		steps, noreturn, berr := parseBlockSteps(text)
 		errs = append(errs, berr...)
@@ -294,10 +304,16 @@ func ParsePlan(text string) (*Plan, []string) {
 			return nil, errs
 		}
 		p.Blocks, p.Steps, p.Noreturn, p.Proposal, p.Mode = true, steps, noreturn, proposalProblems(text), mode
+		if mode == "draft" {
+			p.Frame = frame
+		}
 		return p, nil
 	}
 	if len(modeLines) > 0 {
 		errs = append(errs, "Mode: is for a playbook written as blocks")
+	}
+	if frameFirst != "" {
+		errs = append(errs, frameFirst+": is a frame header of a draft playbook — add Mode: draft")
 	}
 	head, width := -1, 0
 	var extra []string

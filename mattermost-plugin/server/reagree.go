@@ -689,6 +689,33 @@ func (p *Plugin) reagreeFit(run Run, version int) (kept, changed []string, plan 
 	} else if msg != "" {
 		return nil, nil, nil, msg, nil, nil
 	}
+	if oldPlan != nil && oldPlan.Mode == "draft" && newPlan.Mode == "draft" {
+		// a draft frame edit re-agrees the frame: the run's steps are its revisions and keep their marks (D12, D15)
+		evs, err := p.store.RunEvents(run.ID)
+		if err != nil {
+			return nil, nil, nil, "", nil, err
+		}
+		touched := map[string]bool{}
+		for _, e := range evs {
+			if e.Step != "" && isIn(e.Ev, markEvs...) {
+				touched[e.Step] = true
+			}
+		}
+		d := derive(run, oldPlan.Steps, evs, oldDigest, oldDigest, planMode(oldPlan))
+		if d.Current != "" {
+			touched[d.Current] = true
+		}
+		for _, s := range oldPlan.Steps {
+			if num := StepNum(s); touched[num] {
+				kept = append(kept, num)
+				delete(touched, num)
+			}
+		}
+		if len(touched) > 0 {
+			return nil, nil, nil, "a step marked in the run is not among the steps of its version", nil, nil
+		}
+		return kept, nil, oldPlan, "", nil, nil
+	}
 	evs, err := p.store.RunEvents(run.ID)
 	if err != nil {
 		return nil, nil, nil, "", nil, err

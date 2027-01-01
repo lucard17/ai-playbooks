@@ -67,6 +67,9 @@ func orderKeys(files []FileRef, conceptText string) []FileRef {
 // contractHead is the head of the contract sha of a flexible playbook (plan_source.CONTRACT_HEAD, D2).
 const contractHead = "flexible v1\n"
 
+// draftHead is the head of the frame sha of a draft playbook (plan_source.DRAFT_HEAD, D12).
+const draftHead = "draft v1\n"
+
 type linePart struct{ body, end string }
 
 // splitLineParts splits as Python's str.splitlines(keepends=True), with the line endings kept apart.
@@ -269,6 +272,34 @@ func contractSHA(masked string) string {
 	return sha256hex(contractHead + masked)
 }
 
+// draftSHA is the frame sha of a masked draft text (plan_source.contract_shas, D12).
+func draftSHA(masked string) string {
+	return sha256hex(draftHead + masked)
+}
+
+// blockBodyLines is plan_blocks.block_body_lines: the 0-based line indexes inside the ```playbook fence (blank lines and
+// statements alike); ok is false when a block is opened and never closed.
+func blockBodyLines(text string) ([]int, bool) {
+	var out []int
+	inside, opened := false, false
+	for i, lp := range splitWhenLines(text) {
+		if !inside {
+			if reFence.MatchString(lp.body) {
+				inside, opened = true, true
+			}
+			continue
+		}
+		if strings.HasPrefix(asciiTrim(lp.body), "```") {
+			return out, true
+		}
+		out = append(out, i)
+	}
+	if opened {
+		return nil, false
+	}
+	return out, true
+}
+
 // contractShas is plan_source.contract_shas: the masked text and the contract sha of the plan-carrying file and of each
 // include, from the parse of the spliced plan mapped back to the files; a strict playbook keeps its text and the sha256 of
 // its bytes. ok is false when the text does not parse or cannot be masked (no contract sha).
@@ -278,12 +309,14 @@ func contractShas(conceptText string, includes map[string]string, planKey string
 		includes = nil // a plan.md is one file: no include: entry belongs to it or changes how it reads
 	}
 	spliced, origins := spliceWithOrigins(conceptText, includes)
-	flex, badMode := false, false
+	flex, draft, badMode := false, false, false
 	for _, l := range pySplitLines(spliced) {
 		if m := reMode.FindStringSubmatch(l); m != nil {
 			switch asciiTrim(m[1]) {
 			case "flexible":
 				flex = true
+			case "draft":
+				draft = true
 			case "strict":
 			default:
 				badMode = true
@@ -293,7 +326,7 @@ func contractShas(conceptText string, includes map[string]string, planKey string
 	if badMode {
 		return nil, nil, true, false
 	}
-	if !flex {
+	if !flex && !draft {
 		masked[planKey], shas[planKey] = conceptText, sha256hex(conceptText)
 		for k, t := range includes {
 			masked["include:"+k], shas["include:"+k] = t, sha256hex(t)
@@ -301,8 +334,41 @@ func contractShas(conceptText string, includes map[string]string, planKey string
 		return masked, shas, false, true
 	}
 	plan, errs := ParsePlan(spliced)
-	if plan == nil || len(errs) > 0 || plan.Mode != "flexible" {
+	if plan == nil || len(errs) > 0 || (flex && plan.Mode != "flexible") || (draft && plan.Mode != "draft") {
 		return nil, nil, true, false
+	}
+	if draft {
+		body, ok := blockBodyLines(spliced)
+		if !ok {
+			return nil, nil, true, false
+		}
+		drops := map[string]map[int]bool{}
+		put := func(m map[string]map[int]bool, key string, line int) {
+			if m[key] == nil {
+				m[key] = map[int]bool{}
+			}
+			m[key][line] = true
+		}
+		for _, idx := range body {
+			if idx < 0 || idx >= len(origins) {
+				return nil, nil, true, false
+			}
+			o := origins[idx]
+			key := planKey
+			if o.key != "" {
+				key = "include:" + o.key
+			}
+			put(drops, key, o.line)
+		}
+		m := maskLines(conceptText, nil, drops[planKey])
+		masked[planKey], shas[planKey] = m, draftSHA(m)
+		for k, t := range includes {
+			clean := path.Clean(k)
+			key := "include:" + clean
+			mt := maskLines(t, nil, drops[key])
+			masked["include:"+k], shas["include:"+k] = mt, draftSHA(mt)
+		}
+		return masked, shas, true, true
 	}
 	spans, spok := sayNoteSpans(spliced)
 	if !spok {

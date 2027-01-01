@@ -111,6 +111,11 @@ func (p *Plugin) verInfo(v Version) (*verInfo, error) {
 	}
 	vi.template = vi.concept != "" && !vi.hasValues && len(vi.placeholders()) > 0
 	vi.plan, _ = ParsePlan(v.Text)
+	if vi.plan != nil && vi.plan.Mode == "draft" && vi.digest != "" {
+		// a draft's agreement, standing agreement, grant, marks and mandate are keyed on the frame digest, and the
+		// frame includes its values, README and files: the version digest is that frame digest (D12)
+		vi.conceptDigest = vi.digest
+	}
 	return vi, nil
 }
 
@@ -134,7 +139,7 @@ func (vi *verInfo) current(latest int, ags []Agreement, st []Standing, now int64
 	if agreementOf(ags, vi.v.N, vi.digest) != nil {
 		return false
 	}
-	return vi.v.N == latest || planMode(vi.plan) == "flexible"
+	return vi.v.N == latest || nonStrict(planMode(vi.plan))
 }
 
 // versionCurrent says whether version vi of a playbook is the version in force against the latest version number and its
@@ -147,7 +152,7 @@ func versionCurrent(vi *verInfo, latest int, latestDigest string) bool {
 	if vi.v.N == latest {
 		return true
 	}
-	return latestDigest != "" && vi.digest == latestDigest && planMode(vi.plan) == "flexible"
+	return latestDigest != "" && vi.digest == latestDigest && nonStrict(planMode(vi.plan))
 }
 
 // runCurrent says whether version `latest` of the run's playbook is current for the run at now: a current standing agreement
@@ -172,7 +177,7 @@ func runCurrent(vi *verInfo, latest int, r Run, ags []Agreement, st []Standing, 
 	if agreementOf(ags, vi.v.N, vi.digest) != nil {
 		return false
 	}
-	return len(latestDigest) > 0 || vi.v.N == latest || planMode(vi.plan) == "flexible"
+	return len(latestDigest) > 0 || vi.v.N == latest || nonStrict(planMode(vi.plan))
 }
 
 // waitsFor names the card that has to be pressed before a run of this version can ask for its go.
@@ -478,7 +483,7 @@ func noteProblems(plan *Plan) string {
 	if plan == nil {
 		return ""
 	}
-	flexible := plan.Mode == "flexible"
+	flexible := plan.Mode == "flexible" || plan.Mode == "draft"
 	for _, s := range plan.Steps {
 		raw, has := s["note"]
 		if !has {
@@ -528,6 +533,9 @@ func variantProblems(plan *Plan) string {
 		}
 		if kind := asString(s["kind"]); kind == "if" || kind == "while" {
 			return fmt.Sprintf("%s%s: variant is only for a step or a recovery — a condition takes no variant", line, StepNum(s))
+		}
+		if plan.Mode == "draft" {
+			return fmt.Sprintf("%sstep %s: variant is not allowed in a draft playbook — write one step per variant", line, StepNum(s))
 		}
 		if !flexible {
 			return fmt.Sprintf("%sstep %s: variant is only for a flexible playbook — add Mode: flexible to the playbook", line, StepNum(s))
@@ -588,13 +596,16 @@ func (p *Plugin) variantPersonProblem(plan *Plan, owner string) (string, *markRe
 	return "", nil
 }
 
-// playbookProblems is what the server refuses a version for on publish and agreement: a `note` outside its rules and a
-// `variant` outside its rules.
+// playbookProblems is what the server refuses a version for on publish and agreement: a `note` outside its rules, a
+// `variant` outside its rules and a draft frame outside its rules.
 func playbookProblems(plan *Plan) string {
 	if bad := noteProblems(plan); bad != "" {
 		return bad
 	}
-	return variantProblems(plan)
+	if bad := variantProblems(plan); bad != "" {
+		return bad
+	}
+	return draftFrameProblems(plan)
 }
 
 func planProblems(plan *Plan) string {
@@ -605,6 +616,9 @@ func planProblems(plan *Plan) string {
 		return bad
 	}
 	if bad := variantProblems(plan); bad != "" {
+		return bad
+	}
+	if bad := draftFrameProblems(plan); bad != "" {
 		return bad
 	}
 	if hp := plan.HeaderProblems(); len(hp) > 0 {

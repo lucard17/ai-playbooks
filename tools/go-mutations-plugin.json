@@ -877,8 +877,8 @@
  },
  {
   "file": "mattermost-plugin/server/runs.go",
-  "old": "if !recKept(r, agreed.SHA, fps[n], keepDropped, n) {",
-  "new": "if false {",
+  "old": "\t\t\tif (len(mode) == 0 || mode[0] != \"draft\") && !recKept(r, agreed.SHA, fps[n], keepDropped, n) {",
+  "new": "\t\t\tif false {",
   "why": "a mark of an edited step counts"
  },
  {
@@ -2516,8 +2516,8 @@
  },
  {
   "file": "mattermost-plugin/server/authority.go",
-  "old": "\t\t\t\ttr.Clocks, tr.Cancel = rc.clocks, rc.cancel\n\t\t\t\tnext, readied, stood = rc.run, rc.readied, rc.stood\n\t\t\t}\n\t\t\ttr.Next = &next",
-  "new": "\t\t\t\ttr.Clocks, tr.Cancel = nil, nil\n\t\t\t\tnext, readied, stood = rc.run, rc.readied, rc.stood\n\t\t\t}\n\t\t\ttr.Next = &next",
+  "old": "\t\t\t\ttr.Clocks, tr.Cancel = rc.clocks, rc.cancel\n\t\t\t\tnext, readied, stood = rc.run, rc.readied, rc.stood\n\t\t\t}\n\t\t\tif c.mode == \"draft\" && next.Trigger == \"autorun\" && next.GoCard == \"\" {",
+  "new": "\t\t\t\ttr.Clocks, tr.Cancel = nil, nil\n\t\t\t\tnext, readied, stood = rc.run, rc.readied, rc.stood\n\t\t\t}\n\t\t\tif c.mode == \"draft\" && next.Trigger == \"autorun\" && next.GoCard == \"\" {",
   "why": "a mark leaves the clocks as they were"
  },
  {
@@ -5857,8 +5857,8 @@
  },
  {
   "file": "mattermost-plugin/server/reagree.go",
-  "old": "\tif d.Current != \"\" {",
-  "new": "\tif false && d.Current != \"\" {",
+  "old": "\td := derive(run, oldPlan.Steps, evs, oldDigest, oldDigest, planMode(oldPlan))\n\tif d.Current != \"\" {\n\t\ttouched[d.Current] = true\n\t}\n\tvar dropped map[string]bool",
+  "new": "\td := derive(run, oldPlan.Steps, evs, oldDigest, oldDigest, planMode(oldPlan))\n\tif false && d.Current != \"\" {\n\t\ttouched[d.Current] = true\n\t}\n\tvar dropped map[string]bool",
   "why": "the step in hand is not compared in the re-agreement"
  },
  {
@@ -5977,8 +5977,8 @@
  },
  {
   "file": "mattermost-plugin/server/mandate.go",
-  "old": "if cur.ID != run.StandingID {",
-  "new": "if false {",
+  "old": "\t\tif cur.ID != run.StandingID && !draft {",
+  "new": "\t\tif false {",
   "why": "the mandate takes a re-given standing agreement over the one the run began under"
  },
  {
@@ -8187,7 +8187,7 @@
  },
  {
   "file": "mattermost-plugin/server/trigger.go",
-  "old": "\treturn latestDigest != \"\" && vi.digest == latestDigest && planMode(vi.plan) == \"flexible\"",
+  "old": "\treturn latestDigest != \"\" && vi.digest == latestDigest && nonStrict(planMode(vi.plan))",
   "new": "\treturn false",
   "why": "a pinned earlier version of the same contract is not current"
  },
@@ -8199,8 +8199,8 @@
  },
  {
   "file": "mattermost-plugin/server/agree.go",
-  "old": "\t\t\tallowed = e1 == nil && e2 == nil && pv != nil && pv.Mode == \"flexible\" && dv == dl",
-  "new": "\t\t\tallowed = e1 == nil && e2 == nil && pv != nil && pv.Mode == \"flexible\" && dv != dl",
+  "old": "\t\t\tallowed = e1 == nil && e2 == nil && pv != nil && (pv.Mode == \"flexible\" || pv.Mode == \"draft\") && dv == dl",
+  "new": "\t\t\tallowed = e1 == nil && e2 == nil && pv != nil && (pv.Mode == \"flexible\" || pv.Mode == \"draft\") && dv != dl",
   "why": "an agreement press on an earlier version of the same digest is refused"
  },
  {
@@ -8658,5 +8658,167 @@
   "old": "\t\tp.sayOn(card, p.tr(\"reagree.no_fit_error\", row.Version, err.Error()))",
   "new": "\t\tp.sayOn(card, p.tr(\"reagree.no_fit\", row.Version, \"\"))",
   "why": "a re-agreement that could not be checked names no failure"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_parse.go",
+  "old": "\t\t\tcase \"flexible\", \"draft\":",
+  "new": "\t\t\tcase \"flexible\":",
+  "why": "Mode: draft is refused"
+ },
+ {
+  "file": "mattermost-plugin/server/draft.go",
+  "old": "\t\tif ws[0] == \"*\" {",
+  "new": "\t\tif false {",
+  "why": "a * program is accepted in an Allow pattern"
+ },
+ {
+  "file": "mattermost-plugin/server/draft.go",
+  "old": "\t\tif len(pwords) != len(opWords) {",
+  "new": "\t\tif false {",
+  "why": "a command with a different word count matches an Allow pattern"
+ },
+ {
+  "file": "mattermost-plugin/server/draft.go",
+  "old": "\t\t\t\tif !values[cw] && !lits[cw] {",
+  "new": "\t\t\t\tif false {",
+  "why": "a * word takes any word, not only a declared value"
+ },
+ {
+  "file": "mattermost-plugin/server/draft.go",
+  "old": "\t\tif len(hits) > 1 {",
+  "new": "\t\tif false {",
+  "why": "an ambiguous Allow match is accepted"
+ },
+ {
+  "file": "mattermost-plugin/server/draft.go",
+  "old": "\t\tif len(words) == 0 || !reDraftProgram.MatchString(words[0]) {\n\t\t\tcontinue",
+  "new": "\t\tif true {\n\t\t\tcontinue",
+  "why": "no backticked operation is read"
+ },
+ {
+  "file": "mattermost-plugin/server/draft.go",
+  "old": "\t\tdoneOps = append(doneOps, draftOpsOfText(asString(d[\"do\"])))",
+  "new": "\t\tdoneOps = append(doneOps, draftOps(d))",
+  "why": "a require/ensure/else operation proves the Order"
+ },
+ {
+  "file": "mattermost-plugin/server/draft.go",
+  "old": "\t\tif att, ok := f.Attempts.(int); ok && starts >= att {\n\t\t\tout = append(out, fmt.Sprintf(\"the draft has used all %d attempts",
+  "new": "\t\tif att, ok := f.Attempts.(int); false && ok && starts >= att {\n\t\t\tout = append(out, fmt.Sprintf(\"the draft has used all %d attempts",
+  "why": "the Attempts limit is not checked on a revision"
+ },
+ {
+  "file": "mattermost-plugin/server/draft.go",
+  "old": "\t\tif att, ok := f.Attempts.(int); ok && starts >= att {\n\t\t\treturn fmt.Sprintf(\"the draft has used all %d attempts",
+  "new": "\t\tif att, ok := f.Attempts.(int); false && ok && starts >= att {\n\t\t\treturn fmt.Sprintf(\"the draft has used all %d attempts",
+  "why": "the Attempts limit is not checked on a fixed start"
+ },
+ {
+  "file": "mattermost-plugin/server/draft.go",
+  "old": "\t\tif prev, ok := out[e.Step]; ok && prev.Rev > e.Rev {\n\t\t\tcontinue\n\t\t}",
+  "new": "\t\tif _, ok := out[e.Step]; ok {\n\t\t\tcontinue\n\t\t}",
+  "why": "a step keeps its first revision"
+ },
+ {
+  "file": "mattermost-plugin/server/draft.go",
+  "old": "\t\t\tif c.req.Rev != 0 {\n\t\t\t\treturn refuseMark(http.StatusConflict, \"revision\", c.req.Step, \"a start of the fixed revision carries no text\")\n\t\t\t}",
+  "new": "\t\t\tif false {\n\t\t\t\treturn refuseMark(http.StatusConflict, \"revision\", c.req.Step, \"a start of the fixed revision carries no text\")\n\t\t\t}",
+  "why": "text sent with a fixed revision is accepted"
+ },
+ {
+  "file": "mattermost-plugin/server/draft.go",
+  "old": "\t\t\tif c.req.Rev != 0 && c.req.Rev != cur.Rev {\n\t\t\t\treturn refuseMark(http.StatusConflict, \"stale-revision\", c.req.Step, \"the step is at revision %d; rev %d is not current\", cur.Rev, c.req.Rev)\n\t\t\t}",
+  "new": "\t\t\tif false {\n\t\t\t\treturn refuseMark(http.StatusConflict, \"stale-revision\", c.req.Step, \"the step is at revision %d; rev %d is not current\", cur.Rev, c.req.Rev)\n\t\t\t}",
+  "why": "a stale revision is started"
+ },
+ {
+  "file": "mattermost-plugin/server/draft.go",
+  "old": "\t\t\tif !p.draftAuthorOK(c.uid, c.owner, c.frame) {\n\t\t\t\treturn refuseMark(http.StatusForbidden, \"not-actor\", c.req.Step, \"the author of the draft is %s\", c.frame.Author)\n\t\t\t}\n\t\t\tstep = normalizeStepMap(c.req.Text)",
+  "new": "\t\t\tif false {\n\t\t\t\treturn refuseMark(http.StatusForbidden, \"not-actor\", c.req.Step, \"the author of the draft is %s\", c.frame.Author)\n\t\t\t}\n\t\t\tstep = normalizeStepMap(c.req.Text)",
+  "why": "a performer starts with the step text"
+ },
+ {
+  "file": "mattermost-plugin/server/draft.go",
+  "old": "\t\t\tif changed && hasCur && isIn(f.Marks[c.req.Step], \"run\", \"rollback\") {\n\t\t\t\treturn refuseMark(http.StatusConflict, \"state\", c.req.Step, \"the step is in its attempt %d; close it with fail or wait\", draftStartCount(evs, c.req.Step))\n\t\t\t}",
+  "new": "\t\t\tif false {\n\t\t\t\treturn refuseMark(http.StatusConflict, \"state\", c.req.Step, \"the step is in its attempt %d; close it with fail or wait\", draftStartCount(evs, c.req.Step))\n\t\t\t}",
+  "why": "a changed revision on an open attempt is accepted"
+ },
+ {
+  "file": "mattermost-plugin/server/draft.go",
+  "old": "\t\tif hasCur && isIn(f.Marks[req.Step], \"run\", \"rollback\") {\n\t\t\treturn Transition{}, refuseMark(http.StatusConflict, \"state\", req.Step, \"the step is in its attempt %d; close it with fail or wait\", draftStartCount(evs, req.Step))\n\t\t}",
+  "new": "\t\tif false {\n\t\t\treturn Transition{}, refuseMark(http.StatusConflict, \"state\", req.Step, \"the step is in its attempt %d; close it with fail or wait\", draftStartCount(evs, req.Step))\n\t\t}",
+  "why": "a revision on an open attempt is accepted"
+ },
+ {
+  "file": "mattermost-plugin/server/draft.go",
+  "old": "\t\t\tif c, has := cuts[r.Step]; has && i <= c {\n\t\t\t\tcontinue\n\t\t\t}",
+  "new": "\t\t\tif c, has := cuts[r.Step]; has && false && i <= c {\n\t\t\t\tcontinue\n\t\t\t}",
+  "why": "a mark before a revision change still counts"
+ },
+ {
+  "file": "mattermost-plugin/server/draft.go",
+  "old": "\t\t\tif r.Rev != f.rev || r.Fp != f.fp {\n\t\t\t\tcontinue\n\t\t\t}",
+  "new": "\t\t\tif false && (r.Rev != f.rev || r.Fp != f.fp) {\n\t\t\t\tcontinue\n\t\t\t}",
+  "why": "a mark of an old revision still counts"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "\tif len(mode) > 0 && mode[0] == \"draft\" {\n\t\trecs = draftFilterRecs(recs)\n\t}",
+  "new": "\tif false {\n\t\trecs = draftFilterRecs(recs)\n\t}",
+  "why": "a draft fold does not filter marks by revision"
+ },
+ {
+  "file": "mattermost-plugin/server/digest.go",
+  "old": "const draftHead = \"draft v1\\n\"",
+  "new": "const draftHead = \"draft v2\\n\"",
+  "why": "the frame digest has another head"
+ },
+ {
+  "file": "mattermost-plugin/server/digest.go",
+  "old": "\t\t\tif o.key != \"\" {\n\t\t\t\tkey = \"include:\" + o.key\n\t\t\t}\n\t\t\tput(drops, key, o.line)\n\t\t}\n\t\tm := maskLines(conceptText, nil, drops[planKey])",
+  "new": "\t\t\tif false && o.key != \"\" {\n\t\t\t\tkey = \"include:\" + o.key\n\t\t\t}\n\t\t\tput(drops, key, o.line)\n\t\t}\n\t\tm := maskLines(conceptText, nil, drops[planKey])",
+  "why": "an include's block lines are not masked"
+ },
+ {
+  "file": "mattermost-plugin/server/draft.go",
+  "old": "\t\t\t\tnewRev := 1\n\t\t\t\tif hasCur {\n\t\t\t\t\tnewRev = cur.Rev + 1\n\t\t\t\t}\n\t\t\t\tfp = Fingerprint(step, \"draft\")",
+  "new": "\t\t\t\tnewRev := 1\n\t\t\t\tfp = Fingerprint(step, \"draft\")",
+  "why": "a changed start records revision 1 always"
+ },
+ {
+  "file": "mattermost-plugin/server/draft.go",
+  "old": "\t\tnewRev := 1\n\t\tif hasCur {\n\t\t\tnewRev = cur.Rev + 1\n\t\t}\n\t\tfp := Fingerprint(step, \"draft\")",
+  "new": "\t\tnewRev := 1\n\t\tfp := Fingerprint(step, \"draft\")",
+  "why": "a changed revision route record is always revision 1"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\t\t\t\t\tnext.StandingID, next.GrantID = 0, g.ID\n\t\t\t\t}\n\t\t\t}\n\t\t\ttr.Next = &next",
+  "new": "\t\t\t\t\tnext.StandingID, next.GrantID = next.StandingID, next.GrantID\n\t\t\t\t}\n\t\t\t}\n\t\t\ttr.Next = &next",
+  "why": "a renewed grant does not re-bind the run"
+ },
+ {
+  "file": "mattermost-plugin/server/draft.go",
+  "old": "\t\t\tfields[i] = strings.Repeat(\"\\u2011\", n) + w[n:]",
+  "new": "\t\t\tfields[i] = w",
+  "why": "an option word is left as a command flag on the card"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "\tif lines := grantDraftLines(lang, items); len(lines) > 0 {\n\t\taskText += \" \" + strings.Join(lines, \" \")\n\t}",
+  "new": "\tif lines := grantDraftLines(lang, items); false && len(lines) > 0 {\n\t\taskText += \" \" + strings.Join(lines, \" \")\n\t}",
+  "why": "the grant card of a draft states no frame"
+ },
+ {
+  "file": "mattermost-plugin/server/standingcard.go",
+  "old": "\tif vi != nil && vi.plan != nil && vi.plan.Mode == \"draft\" {\n\t\taskText += \" \" + strings.Join(draftCardLines(lang, vi.plan), \" \")\n\t}",
+  "new": "\tif vi != nil && vi.plan != nil && vi.plan.Mode == \"draft\" && false {\n\t\taskText += \" \" + strings.Join(draftCardLines(lang, vi.plan), \" \")\n\t}",
+  "why": "the standing card of a draft states no frame"
+ },
+ {
+  "file": "mattermost-plugin/server/trigger.go",
+  "old": "\treturn draftFrameProblems(plan)\n}",
+  "new": "\treturn \"\"\n}",
+  "why": "the draft frame check is not run on publish"
  }
 ]

@@ -229,7 +229,7 @@
     function StepsView(h, rows, errors) {
         if (!rows) return h("div", {}, Note(h, "The steps could not be read from the playbook text; the text below is complete."),
             (errors || []).map((e, i) => h("div", {key: i, style: S.warn}, str(e))));
-        return h("div", {}, h("div", {style: S.muted}, "Steps as read by the plugin from the playbook text" + (rows.mode === "flexible" ? " · Mode: flexible" : "")),
+        return h("div", {}, h("div", {style: S.muted}, "Steps as read by the plugin from the playbook text" + (rows.mode === "flexible" ? " · Mode: flexible" : rows.mode === "draft" ? " · Mode: draft" : "")),
             rows.steps.length === 0 ? Note(h, "The playbook has no steps.") : rows.steps.map((s, i) => h("div", {key: i, style: S.box},
                 h("div", {}, h("strong", {}, "Step " + s.num), " — ", stepLabel(s.num, s.what).text || s.what),
                 h("div", {style: S.muted}, "who: " + s.who + (s.after ? " · after: " + s.after : "") + (s.within ? " · within: " + s.within : "") + (s.confirm ? " · confirm: " + s.confirm : "")),
@@ -1258,7 +1258,7 @@
             h("div", {key: "m", style: S.muted}, joinDot([RunId(h, x.id, o), `started by ${o.account(d.started_by)}`,
                 Time(h, d.started_at, now, "started "), x.duration >= 0 ? (x.finished ? "took " : "going for ") + clock(x.duration) : "", Time(h, d.last_at, now, "last activity ")])),
             h("div", {key: "vd", style: S.bar}, h("span", {style: S.muted}, `version ${x.version}`),
-                str(d.mode) === "flexible" ? h("span", {style: S.muted}, "mode flexible") : null,
+                str(d.mode) === "flexible" ? h("span", {style: S.muted}, "mode flexible") : str(d.mode) === "draft" ? h("span", {style: S.muted}, "mode draft") : null,
                 d.digest ? h("span", {style: S.muted, title: str(d.digest)}, "digest ", h("code", {}, shortHash(d.digest))) : null, copyBtn(d.digest, "digest"),
                 Link(h, href(encodeURIComponent(x.playbook)), "the playbook", () => nav(encodeURIComponent(x.playbook)))),
             str(d.current_variant) && Number(d.current_attempt) > 0 ? h("div", {key: "cv", style: S.muted}, "chosen variant: " + str(d.current_variant) +

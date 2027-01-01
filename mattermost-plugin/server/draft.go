@@ -1,0 +1,1095 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math"
+	"net/http"
+	"regexp"
+	"sort"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+)
+
+// Mode: draft (design.md D12–D17, docs/decisions.md D101). A draft block playbook agrees a frame; its steps exist for a run
+// only as immutable revision records of the journal, checked against the frame on every revision (the Python tool's
+// plan_draft.py carries the same rules and messages).
+
+var (
+	reDraftAuthor     = regexp.MustCompile(`^Author:(.*)$`)
+	reDraftPerformers = regexp.MustCompile(`^Performers:(.*)$`)
+	reDraftOrder      = regexp.MustCompile(`^Order:(.*)$`)
+	reDraftOnce       = regexp.MustCompile(`^Once:(.*)$`)
+	reDraftRequire    = regexp.MustCompile(`^Require:(.*)$`)
+	reDraftMust       = regexp.MustCompile(`^Must:(.*)$`)
+	reDraftAttempts   = regexp.MustCompile(`^Attempts:(.*)$`)
+	reDraftAllow      = regexp.MustCompile(`^Allow[ \t]+([^ \t\n\v\f\r]+):(.*)$`)
+	reDraftNameToken  = regexp.MustCompile(`^\S+$`)
+	reDraftAllowName  = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
+	reDraftProgram    = regexp.MustCompile(`^[A-Za-z0-9_./-]+$`)
+	reDraftBacktick   = regexp.MustCompile("`([^`]+)`")
+	reDraftCheckable  = regexp.MustCompile("[0-9]|https?://|`[^`]+`")
+	reDraftDigits     = regexp.MustCompile(`^[0-9]+$`)
+)
+
+// DraftFrame is the frame of a `Mode: draft` playbook: the headers present in the concept, as parsed.
+type DraftFrame struct {
+	Author       string
+	AuthorSet    bool
+	Performers   []string
+	PerformerSet bool
+	Allow        map[string][]string
+	AllowOrder   []string
+	Order        []string
+	OrderSet     bool
+	Once         []string
+	OnceSet      bool
+	Require      string
+	RequireSet   bool
+	Must         []string
+	MustSet      bool
+	Attempts     any // int or string
+	AttemptsSet  bool
+}
+
+func anySlice(ss []string) []any {
+	out := make([]any, len(ss))
+	for i, s := range ss {
+		out[i] = s
+	}
+	return out
+}
+
+// Canon is the frame as the parsed vectors hold it: only the headers that are present.
+func (f *DraftFrame) Canon() map[string]any {
+	out := map[string]any{}
+	if f == nil {
+		return out
+	}
+	if f.AuthorSet {
+		out["author"] = f.Author
+	}
+	if f.PerformerSet {
+		out["performers"] = anySlice(f.Performers)
+	}
+	if len(f.Allow) > 0 {
+		am := map[string]any{}
+		for k, w := range f.Allow {
+			am[k] = anySlice(w)
+		}
+		out["allow"] = am
+	}
+	if f.OrderSet {
+		out["order"] = anySlice(f.Order)
+	}
+	if f.OnceSet {
+		out["once"] = anySlice(f.Once)
+	}
+	if f.RequireSet {
+		out["require"] = f.Require
+	}
+	if f.MustSet || len(f.Must) > 0 {
+		out["must"] = anySlice(f.Must)
+	}
+	if f.AttemptsSet {
+		out["attempts"] = f.Attempts
+	}
+	return out
+}
+
+// draftFrameParse reads the frame headers of a plan text: the frame, parse errors, and the first frame header label (for the
+// refusal of a frame header outside a draft). It mirrors plan_draft.parse_frame.
+func draftFrameParse(lines []string) (*DraftFrame, []string, string) {
+	f := &DraftFrame{Allow: map[string][]string{}}
+	var errs []string
+	first := ""
+	counts := map[string]int{}
+	for _, raw := range lines {
+		l := asciiTrimRightLine(raw)
+		name, value := "", ""
+		var m []string
+		if m = reDraftAuthor.FindStringSubmatch(l); m != nil {
+			name, value = "Author", asciiTrim(m[1])
+		} else if m = reDraftPerformers.FindStringSubmatch(l); m != nil {
+			name, value = "Performers", asciiTrim(m[1])
+		} else if m = reDraftOrder.FindStringSubmatch(l); m != nil {
+			name, value = "Order", asciiTrim(m[1])
+		} else if m = reDraftOnce.FindStringSubmatch(l); m != nil {
+			name, value = "Once", asciiTrim(m[1])
+		} else if m = reDraftRequire.FindStringSubmatch(l); m != nil {
+			name, value = "Require", asciiTrim(m[1])
+		} else if m = reDraftMust.FindStringSubmatch(l); m != nil {
+			name, value = "Must", asciiTrim(m[1])
+		} else if m = reDraftAttempts.FindStringSubmatch(l); m != nil {
+			name, value = "Attempts", asciiTrim(m[1])
+		} else if m = reDraftAllow.FindStringSubmatch(l); m != nil {
+			aname, rawpat := m[1], asciiTrim(m[2])
+			if _, dup := f.Allow[aname]; dup {
+				errs = append(errs, "Allow "+aname+": the name is given twice")
+			} else {
+				f.AllowOrder = append(f.AllowOrder, aname)
+			}
+			var words []string
+			if rawpat != "" {
+				words = strings.Split(rawpat, " ")
+			}
+			bad := false
+			var good []string
+			for _, w := range words {
+				if !reDraftProgram.MatchString(w) && w != "*" {
+					bad = true
+				} else {
+					good = append(good, w)
+				}
+			}
+			if bad {
+				errs = append(errs, fmt.Sprintf("Allow %s: a pattern is words separated by single spaces: %s", aname, pyRepr(rawpat)))
+				words = good
+			}
+			f.Allow[aname] = words
+			if first == "" {
+				first = "Allow"
+			}
+			continue
+		}
+		if name == "" {
+			continue
+		}
+		if first == "" {
+			first = name
+		}
+		if name == "Must" {
+			f.Must = append(f.Must, value)
+			f.MustSet = true
+			continue
+		}
+		counts[name]++
+		if counts[name] > 1 {
+			errs = append(errs, name+": given twice")
+			continue
+		}
+		switch name {
+		case "Author":
+			f.Author, f.AuthorSet = value, true
+		case "Performers":
+			f.PerformerSet = true
+			if value != "" {
+				for _, x := range strings.Split(value, ",") {
+					f.Performers = append(f.Performers, asciiTrim(x))
+				}
+			}
+		case "Order", "Once":
+			var out []string
+			if value != "" {
+				for _, x := range strings.Split(value, ",") {
+					if x = asciiTrim(x); x != "" {
+						out = append(out, x)
+					}
+				}
+			}
+			if name == "Order" {
+				f.Order, f.OrderSet = out, true
+			} else {
+				f.Once, f.OnceSet = out, true
+			}
+		case "Require":
+			f.Require, f.RequireSet = value, true
+		case "Attempts":
+			f.AttemptsSet = true
+			if value != "" && reDraftDigits.MatchString(value) {
+				if n, err := atoiASCII(value); err == nil {
+					f.Attempts = n
+				} else {
+					f.Attempts = value
+				}
+			} else {
+				f.Attempts = value
+			}
+		}
+	}
+	return f, errs, first
+}
+
+func asciiTrimRightLine(s string) string {
+	s = strings.TrimSuffix(s, "\n")
+	s = strings.TrimSuffix(s, "\r")
+	return s
+}
+
+// draftCheckable is plan_format.checkable: a number, a link, a backticked command or a state word (no configured words here).
+func draftCheckable(s string) bool { return reDraftCheckable.MatchString(s) }
+
+// draftFrameProblems mirrors plan_draft.check_frame and returns the first problem.
+func draftFrameProblems(plan *Plan) string {
+	if plan == nil || plan.Mode != "draft" {
+		return ""
+	}
+	f := plan.Frame
+	if f == nil {
+		f = &DraftFrame{}
+	}
+	if !f.AuthorSet || strings.TrimSpace(f.Author) == "" {
+		return "draft frame: no Author: — the role or person who writes the step revisions"
+	}
+	if !reDraftNameToken.MatchString(f.Author) || strings.Contains(f.Author, ",") {
+		return fmt.Sprintf("Author: %s is not one name", pyRepr(f.Author))
+	}
+	if !f.PerformerSet || len(f.Performers) == 0 {
+		return "draft frame: no Performers: — who may execute the steps"
+	}
+	seen := map[string]bool{}
+	for _, x := range f.Performers {
+		if !reDraftNameToken.MatchString(x) || strings.Contains(x, ",") {
+			return "Performers: one name per element, separated by commas: " + strings.Join(f.Performers, ", ")
+		}
+		if seen[x] {
+			return "Performers: " + x + " given twice"
+		}
+		seen[x] = true
+	}
+	if len(f.Allow) == 0 {
+		return "draft frame: no Allow: — one or more named operations"
+	}
+	for _, name := range f.AllowOrder {
+		if !reDraftAllowName.MatchString(name) {
+			return "Allow " + name + ": the name must be a-z, 0-9 and -, starting with a letter"
+		}
+		ws := f.Allow[name]
+		if len(ws) == 0 {
+			return "Allow " + name + ": the pattern is empty — write the operation words"
+		}
+		if ws[0] == "*" {
+			return "Allow " + name + ": the program is literal — a * is not allowed as the first word"
+		}
+	}
+	checkList := func(head string, names []string, set bool) string {
+		if !set {
+			return ""
+		}
+		if len(names) == 0 {
+			return head + ": names at least one Allow name"
+		}
+		seen := map[string]bool{}
+		for _, x := range names {
+			if seen[x] {
+				return head + ": " + x + " given twice"
+			}
+			seen[x] = true
+			if _, ok := f.Allow[x]; !ok {
+				return head + ": " + x + " is not an Allow name of the frame"
+			}
+		}
+		return ""
+	}
+	if p := checkList("Order", f.Order, f.OrderSet); p != "" {
+		return p
+	}
+	if p := checkList("Once", f.Once, f.OnceSet); p != "" {
+		return p
+	}
+	if f.RequireSet {
+		if strings.TrimSpace(f.Require) == "" {
+			return "Require: is empty — give the condition or leave the line out"
+		}
+		for _, r := range f.Require {
+			if (r < 0x20 && r != '\t' && r != '\n') || r == 0x7f {
+				return "Require: holds a control character — plain text only"
+			}
+		}
+	}
+	if !f.MustSet || len(f.Must) == 0 {
+		return "draft frame: no Must: — one or more acceptance criteria"
+	}
+	for _, m := range f.Must {
+		if !draftCheckable(m) {
+			return fmt.Sprintf("Must: %s cannot be checked — give a number, a link, a command or a state", pyRepr(m))
+		}
+	}
+	if !f.AttemptsSet {
+		return "draft frame: no Attempts: — a whole number 1 to 99"
+	}
+	switch att := f.Attempts.(type) {
+	case int:
+		if att < 1 || att > 99 {
+			return fmt.Sprintf("Attempts: %d — use a whole number 1 to 99", att)
+		}
+	default:
+		return fmt.Sprintf("Attempts: %v — use a whole number 1 to 99", f.Attempts)
+	}
+	perfs := map[string]bool{}
+	for _, x := range f.Performers {
+		perfs[x] = true
+	}
+	for _, s := range plan.Steps {
+		for _, w := range performerNames(asString(s["who"])) {
+			if w != "" && !perfs[w] {
+				return fmt.Sprintf("step %s: who %s is not one of the frame's Performers", StepNum(s), w)
+			}
+		}
+	}
+	return ""
+}
+
+// draftOpsOfText is plan_draft.ops_of_text: the backticked commands of one field's text whose first word is a program.
+func draftOpsOfText(t string) []string {
+	var out []string
+	for _, m := range reDraftBacktick.FindAllStringSubmatch(t, -1) {
+		inner := asciiTrim(m[1])
+		if inner == "" {
+			continue
+		}
+		words := strings.Fields(inner)
+		if len(words) == 0 || !reDraftProgram.MatchString(words[0]) {
+			continue
+		}
+		out = append(out, strings.Join(words, " "))
+	}
+	return out
+}
+
+// draftOps is plan_draft.operations: the backticked commands of do, require, ensure and else text.
+func draftOps(step Step) []string {
+	var texts []string
+	for _, k := range []string{"do", "require", "done"} {
+		texts = append(texts, asString(step[k]))
+	}
+	if ifn, ok := step["if_not"].(map[string]any); ok {
+		texts = append(texts, asString(ifn["text"]))
+	}
+	var out []string
+	for _, t := range texts {
+		out = append(out, draftOpsOfText(t)...)
+	}
+	return out
+}
+
+func draftValuesSet(values map[string]string) map[string]bool {
+	out := map[string]bool{}
+	for _, v := range values {
+		out[v] = true
+	}
+	return out
+}
+
+// draftMatchAllow is plan_draft.match_allow: sorted names of Allow patterns the words match.
+func draftMatchAllow(f *DraftFrame, opWords []string, values map[string]bool) []string {
+	if f == nil {
+		return nil
+	}
+	var hits []string
+	for name, pwords := range f.Allow {
+		if len(pwords) != len(opWords) {
+			continue
+		}
+		lits := map[string]bool{}
+		for _, w := range pwords {
+			if w != "*" {
+				lits[w] = true
+			}
+		}
+		ok := true
+		for i, pw := range pwords {
+			cw := opWords[i]
+			if pw == "*" {
+				if !values[cw] && !lits[cw] {
+					ok = false
+					break
+				}
+			} else if pw != cw {
+				ok = false
+				break
+			}
+		}
+		if ok {
+			hits = append(hits, name)
+		}
+	}
+	sort.Strings(hits)
+	return hits
+}
+
+// draftRevisionProblems mirrors plan_draft.revision_problems: who within Performers, no variants, checkable ensure, every
+// operation matching exactly one Allow pattern, Order from done steps' current do operations, Attempts.
+func draftRevisionProblems(plan *Plan, step Step, values map[string]string, doneSteps []Step, starts int, checkAttempts bool) []string {
+	var out []string
+	f := plan.Frame
+	if f == nil {
+		f = &DraftFrame{}
+	}
+	num := StepNum(step)
+	perfs := map[string]bool{}
+	for _, x := range f.Performers {
+		perfs[x] = true
+	}
+	who := asString(step["who"])
+	if who == "" {
+		out = append(out, "step "+num+": no who — a draft step names one of the frame's Performers")
+	}
+	for _, x := range performerNames(who) {
+		if x != "" && !perfs[x] {
+			out = append(out, fmt.Sprintf("step %s: who %s is not one of the frame's Performers", num, x))
+		}
+	}
+	if vs, ok := step["variants"].(map[string]any); ok && len(vs) > 0 {
+		out = append(out, "step "+num+": variant is not allowed in a draft playbook — write one step per variant")
+	}
+	kind := asString(step["kind"])
+	if kind == "" {
+		kind = "step"
+	}
+	if kind != "if" && kind != "while" && !draftCheckable(asString(step["done"])) {
+		out = append(out, "step "+num+": 'ensure' cannot be checked — give a number, a link, a command or a state")
+	}
+	dvals := draftValuesSet(values)
+	var doneOps [][]string
+	for _, d := range doneSteps {
+		doneOps = append(doneOps, draftOpsOfText(asString(d["do"])))
+	}
+	order := f.Order
+	for _, op := range draftOps(step) {
+		ow := strings.Split(op, " ")
+		hits := draftMatchAllow(f, ow, dvals)
+		if len(hits) == 0 {
+			out = append(out, fmt.Sprintf("the operation «%s» is not an allowed operation of the frame", op))
+			continue
+		}
+		if len(hits) > 1 {
+			out = append(out, fmt.Sprintf("the operation «%s» is ambiguous: it matches Allow %s and Allow %s", op, hits[0], hits[1]))
+			continue
+		}
+		name := hits[0]
+		idx := -1
+		for i, o := range order {
+			if o == name {
+				idx = i
+				break
+			}
+		}
+		if idx > 0 {
+			for _, earlier := range order[:idx] {
+				proved := false
+				for _, dops := range doneOps {
+					for _, dop := range dops {
+						for _, h := range draftMatchAllow(f, strings.Split(dop, " "), dvals) {
+							if h == earlier {
+								proved = true
+							}
+						}
+					}
+				}
+				if !proved {
+					out = append(out, fmt.Sprintf("the operation «%s» comes after Allow %s in the frame's Order: %s — no completed step has proved %s done",
+						op, name, strings.Join(order, ", "), earlier))
+					break
+				}
+			}
+		}
+	}
+	if checkAttempts {
+		if att, ok := f.Attempts.(int); ok && starts >= att {
+			out = append(out, fmt.Sprintf("the draft has used all %d attempts (Attempts: %d) — a person agrees a new frame", att, att))
+		}
+	}
+	return out
+}
+
+// draftAttemptsProblem is the Attempts refusal for a start of a fixed revision.
+func draftAttemptsProblem(f *DraftFrame, starts int) string {
+	if f != nil {
+		if att, ok := f.Attempts.(int); ok && starts >= att {
+			return fmt.Sprintf("the draft has used all %d attempts (Attempts: %d) — a person agrees a new frame", att, att)
+		}
+	}
+	return ""
+}
+
+// ── revisions ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+type draftRev struct {
+	Rev  int
+	Text Step
+	Fp   string
+}
+
+// normalizeAny turns JSON numbers into ints (the parsed plan of Python has ints); maps and lists are walked.
+func normalizeAny(v any) any {
+	switch x := v.(type) {
+	case float64:
+		if x == math.Trunc(x) && !math.IsInf(x, 0) && x >= -9e15 && x <= 9e15 {
+			return int(x)
+		}
+		return x
+	case map[string]any:
+		out := map[string]any{}
+		for k, e := range x {
+			out[k] = normalizeAny(e)
+		}
+		return out
+	case []any:
+		out := make([]any, len(x))
+		for i, e := range x {
+			out[i] = normalizeAny(e)
+		}
+		return out
+	default:
+		return v
+	}
+}
+
+func normalizeStepMap(m map[string]any) Step {
+	out := Step{}
+	for k, v := range m {
+		out[k] = normalizeAny(v)
+	}
+	return out
+}
+
+func stepFromRaw(raw json.RawMessage) (map[string]any, bool) {
+	var m map[string]any
+	if err := json.Unmarshal(raw, &m); err != nil || m == nil {
+		return nil, false
+	}
+	return m, true
+}
+
+// draftRevisions is plan_store.draft_revisions: the latest revision of every step from the journal's revision records.
+func draftRevisions(evs []RunEvent) map[string]draftRev {
+	out := map[string]draftRev{}
+	for _, e := range evs {
+		if e.Ev != "revision" || e.Rev < 1 || len(e.Text) == 0 {
+			continue
+		}
+		m, ok := stepFromRaw(e.Text)
+		if !ok {
+			continue
+		}
+		st := normalizeStepMap(m)
+		st["num"] = e.Step
+		fp := e.Fp
+		if fp == "" {
+			fp = Fingerprint(st, "draft")
+		}
+		if prev, ok := out[e.Step]; ok && prev.Rev > e.Rev {
+			continue
+		}
+		out[e.Step] = draftRev{Rev: e.Rev, Text: st, Fp: fp}
+	}
+	return out
+}
+
+func draftStepsOf(revs map[string]draftRev) []Step {
+	keys := make([]string, 0, len(revs))
+	for k := range revs {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	out := make([]Step, 0, len(keys))
+	for _, k := range keys {
+		t := Step{}
+		for kk, v := range revs[k].Text {
+			t[kk] = v
+		}
+		t["num"] = k
+		out = append(out, t)
+	}
+	return out
+}
+
+// draftFilterRecs is plan_store.draft_filter: revision records are dropped; a mark counts only under its step's current
+// revision and after the last revision change that drops its step (its own new revision or an ancestor's through after).
+func draftFilterRecs(recs []RunEvent) []RunEvent {
+	type fin struct {
+		rev int
+		fp  string
+	}
+	finals := map[string]fin{}
+	live := map[string]Step{}
+	cuts := map[string]int{}
+	for i, r := range recs {
+		if r.Ev != "revision" || len(r.Text) == 0 || r.Rev < 1 {
+			continue
+		}
+		m, ok := stepFromRaw(r.Text)
+		if !ok {
+			continue
+		}
+		st := normalizeStepMap(m)
+		st["num"] = r.Step
+		live[r.Step] = st
+		fp := r.Fp
+		if fp == "" {
+			fp = Fingerprint(st, "draft")
+		}
+		finals[r.Step] = fin{r.Rev, fp}
+		changed := map[string]bool{r.Step: true}
+		frontier := []string{r.Step}
+		for len(frontier) > 0 {
+			x := frontier[len(frontier)-1]
+			frontier = frontier[:len(frontier)-1]
+			for sid, ts := range live {
+				if changed[sid] {
+					continue
+				}
+				if after, ok := ts["after"].([]any); ok {
+					for _, a := range after {
+						if anyStr(a) == x {
+							changed[sid] = true
+							frontier = append(frontier, sid)
+							break
+						}
+					}
+				}
+			}
+		}
+		for d := range changed {
+			if c, ok := cuts[d]; !ok || i > c {
+				cuts[d] = i
+			}
+		}
+	}
+	out := make([]RunEvent, 0, len(recs))
+	for i, r := range recs {
+		if r.Ev == "revision" {
+			continue
+		}
+		if isIn(r.Ev, markEvs...) {
+			f, ok := finals[r.Step]
+			if !ok {
+				continue
+			}
+			if c, has := cuts[r.Step]; has && i <= c {
+				continue
+			}
+			if r.Rev != f.rev || r.Fp != f.fp {
+				continue
+			}
+		}
+		out = append(out, r)
+	}
+	return out
+}
+
+// draftCanonJSON is the step's canonical text without its line number: what "the text differs" compares.
+func draftCanonJSON(step Step) string {
+	own := Step{}
+	for k, v := range step {
+		if k == "line" {
+			continue
+		}
+		own[k] = v
+	}
+	return pyJSON(own)
+}
+
+// draftStartCount counts start records (all steps, all digests: D14 Attempts is the object's).
+func draftStartCount(evs []RunEvent, step string) int {
+	n := 0
+	for _, e := range evs {
+		if e.Ev == "start" && (step == "" || e.Step == step) {
+			n++
+		}
+	}
+	return n
+}
+
+// draftAuthorOK says whether the account uid is the frame's Author: its account or (for a person) the owner of the bot of
+// that name.
+func (p *Plugin) draftAuthorOK(uid, owner string, f *DraftFrame) bool {
+	if f == nil || f.Author == "" {
+		return false
+	}
+	perfs, why := p.performersOf(p.authorityBookOf(owner), f.Author)
+	if why != nil {
+		return false
+	}
+	senderIsBot := p.botOwner(uid) != ""
+	for _, pf := range perfs {
+		if pf.id != "" && pf.id == uid {
+			return true
+		}
+		if pf.bot && pf.owner == uid && !senderIsBot {
+			return true
+		}
+	}
+	return false
+}
+
+// draftValues gives the declared values of a draft run: the version's values file overridden by the run's own values.
+func (p *Plugin) draftValues(run Run) map[string]string {
+	out := map[string]string{}
+	v, err := p.store.Version(run.Playbook, run.Version)
+	if err == nil {
+		if vi, verr := p.verInfo(v); verr == nil {
+			for k, x := range vi.firstValues {
+				out[k] = x
+			}
+		}
+	}
+	for k, x := range run.Values {
+		out[k] = x
+	}
+	return out
+}
+
+// draftFrameText is the one-line frame summary used by cards of a grant and kindred places (a short human view).
+func draftFrameText(f *DraftFrame) string {
+	if f == nil {
+		return ""
+	}
+	parts := []string{}
+	if f.AuthorSet {
+		parts = append(parts, "author "+f.Author)
+	}
+	if len(f.Performers) > 0 {
+		parts = append(parts, "performers "+strings.Join(f.Performers, ", "))
+	}
+	if len(f.Allow) > 0 {
+		var names []string
+		for _, n := range f.AllowOrder {
+			names = append(names, n+"="+strings.Join(f.Allow[n], " "))
+		}
+		parts = append(parts, "allow "+strings.Join(names, "; "))
+	}
+	if len(f.Once) > 0 {
+		parts = append(parts, "once "+strings.Join(f.Once, ", "))
+	}
+	if f.RequireSet && f.Require != "" {
+		parts = append(parts, "require "+f.Require)
+	}
+	if len(f.Must) > 0 {
+		parts = append(parts, "must "+strings.Join(f.Must, "; "))
+	}
+	if len(f.Order) > 0 {
+		parts = append(parts, "order "+strings.Join(f.Order, ", "))
+	}
+	if f.AttemptsSet {
+		parts = append(parts, fmt.Sprintf("attempts %v", f.Attempts))
+	}
+	return strings.Join(parts, "; ")
+}
+
+// draftCardSafe makes a value of the frame safe for a card line: no backticked command, flag, chain or semicolon (the
+// card's rules); an option keeps its look with a non-breaking hyphen (U+2011) so it does not read as a flag.
+func draftCardSafe(s string) string {
+	s = strings.ReplaceAll(s, "&&", "and")
+	s = strings.ReplaceAll(s, "`", "'")
+	s = strings.ReplaceAll(s, ";", ",")
+	s = strings.ReplaceAll(s, "|", "/")
+	fields := strings.Split(s, " ")
+	for i, w := range fields {
+		if strings.HasPrefix(w, "-") {
+			n := 0
+			for n < len(w) && w[n] == '-' {
+				n++
+			}
+			fields[i] = strings.Repeat("\u2011", n) + w[n:]
+		} else if strings.Contains(w, "\u2010") {
+			fields[i] = strings.ReplaceAll(w, "\u2010", "\u2011")
+		}
+	}
+	return strings.Join(fields, " ")
+}
+
+// draftCardLines are the card's lines of a draft frame, in both languages (D15), packed into at most 4 lines of at most 200
+// characters (the card holds seven steps with the three instruction lines); what does not fit ends with an ellipsis.
+func draftCardLines(lang string, plan *Plan) []string {
+	if plan == nil || plan.Mode != "draft" || plan.Frame == nil {
+		return nil
+	}
+	f := plan.Frame
+	var items []string
+	items = append(items, trIn(lang, "draft.card_intro"))
+	if f.AuthorSet || len(f.Performers) > 0 {
+		perfs := strings.Join(f.Performers, ", ")
+		if perfs == "" {
+			perfs = "-"
+		}
+		author := f.Author
+		if author == "" {
+			author = "-"
+		}
+		items = append(items, trIn(lang, "draft.card_frame", draftCardSafe(author), draftCardSafe(perfs)))
+	}
+	if len(f.Allow) > 0 {
+		var parts []string
+		for _, n := range f.AllowOrder {
+			parts = append(parts, n+": "+strings.Join(f.Allow[n], " "))
+		}
+		items = append(items, trIn(lang, "draft.card_allow", draftCardSafe(strings.Join(parts, "; "))))
+	}
+	if len(f.Once) > 0 {
+		items = append(items, trIn(lang, "draft.card_once", draftCardSafe(strings.Join(f.Once, ", "))))
+	}
+	if f.RequireSet && f.Require != "" {
+		items = append(items, trIn(lang, "draft.card_require", draftCardSafe(f.Require)))
+	}
+	if len(f.Must) > 0 {
+		items = append(items, trIn(lang, "draft.card_must", draftCardSafe(strings.Join(f.Must, "; "))))
+	}
+	if len(f.Order) > 0 {
+		items = append(items, trIn(lang, "draft.card_order", draftCardSafe(strings.Join(f.Order, ", "))))
+	}
+	if f.AttemptsSet {
+		items = append(items, trIn(lang, "draft.card_attempts", fmt.Sprintf("%v", f.Attempts)))
+	}
+	var lines []string
+	for _, item := range items {
+		last := len(lines) - 1
+		if last >= 0 && utf8.RuneCountInString(lines[last])+2+utf8.RuneCountInString(item) <= 200 {
+			lines[last] += "; " + item
+		} else {
+			lines = append(lines, item)
+		}
+	}
+	if len(lines) > 4 {
+		rest := strings.Join(lines[4:], "; ")
+		lines = lines[:4]
+		last := lines[3]
+		room := 199 - utf8.RuneCountInString(last) - 2
+		if room < 0 {
+			room = 0
+		}
+		rr := []rune(rest)
+		if len(rr) > room {
+			rr = rr[:room]
+		}
+		lines[3] = strings.TrimRight(last+"; "+string(rr), " ") + "…"
+	}
+	for i, l := range lines {
+		rr := []rune(l)
+		if len(rr) > 200 {
+			rr = rr[:199]
+			lines[i] = strings.TrimRight(string(rr), " ") + "…"
+		}
+	}
+	return lines
+}
+
+// hasControlText says a text holds a control character other than tab/line feed (as badEvent does for short fields).
+func hasControlText(s string) bool {
+	for _, r := range s {
+		if (r < 0x20 && r != '\n' && r != '\t') || r == 0x7f || unicode.IsControl(r) && r != '\n' && r != '\t' && r != '\r' {
+			return true
+		}
+	}
+	return false
+}
+
+// draftPrepare resolves the step of a draft mark inside the run's lock, checks the revision bounds and prepares the
+// revision record written in the same transition as the author's start (D13, D14).
+func (p *Plugin) draftPrepare(c *markCtx, run Run, evs []RunEvent) *markRefusal {
+	revs := draftRevisions(evs)
+	steps := draftStepsOf(revs)
+	f := FoldRunWith(steps, foldRecords(evs, c.digest), c.digest, c.dropped, "draft")
+	var step Step
+	var rev int
+	var fp string
+	c.extra = nil
+	if c.req.Ev == "start" {
+		if len(c.req.Text) > 0 {
+			if c.req.Rev != 0 {
+				return refuseMark(http.StatusConflict, "revision", c.req.Step, "a start of the fixed revision carries no text")
+			}
+			if !p.draftAuthorOK(c.uid, c.owner, c.frame) {
+				return refuseMark(http.StatusForbidden, "not-actor", c.req.Step, "the author of the draft is %s", c.frame.Author)
+			}
+			step = normalizeStepMap(c.req.Text)
+			if n := StepNum(step); n != "" && n != c.req.Step {
+				return refuseMark(http.StatusBadRequest, "revision", c.req.Step, "the step text is of step %s, not %s", n, c.req.Step)
+			}
+			step["num"] = c.req.Step
+			cur, hasCur := revs[c.req.Step]
+			changed := !hasCur || draftCanonJSON(cur.Text) != draftCanonJSON(step)
+			if changed && hasCur && isIn(f.Marks[c.req.Step], "run", "rollback") {
+				return refuseMark(http.StatusConflict, "state", c.req.Step, "the step is in its attempt %d; close it with fail or wait", draftStartCount(evs, c.req.Step))
+			}
+			if changed {
+				var done []Step
+				for sid, rv := range revs {
+					if f.Marks[sid] == "done" {
+						done = append(done, rv.Text)
+					}
+				}
+				probs := draftRevisionProblems(c.planObj, step, c.values, done, draftStartCount(evs, ""), true)
+				if len(probs) > 0 {
+					return refuseMark(http.StatusConflict, "revision", c.req.Step, "%s", probs[0])
+				}
+				newRev := 1
+				if hasCur {
+					newRev = cur.Rev + 1
+				}
+				fp = Fingerprint(step, "draft")
+				rev = newRev
+				raw, _ := json.Marshal(map[string]any(step))
+				by := c.by
+				if by == "" {
+					by = c.sentBy
+				}
+				c.extra = []RunEvent{{Ev: "revision", Step: c.req.Step, Rev: newRev, Fp: fp, Text: raw, SHA: c.digest, By: by, SID: c.req.SID,
+					TS: c.now, T: time.Unix(int64(c.now), 0).Format("2006-01-02T15:04:05-0700"), Via: "api", SentBy: c.sentBy, Origin: OriginPlugin}}
+			} else {
+				rev, fp = cur.Rev, cur.Fp
+			}
+		} else {
+			cur, ok := revs[c.req.Step]
+			if !ok {
+				return refuseMark(http.StatusConflict, "no-revision", c.req.Step, "the step %s has no revision — the author records one first", c.req.Step)
+			}
+			if c.req.Rev != 0 && c.req.Rev != cur.Rev {
+				return refuseMark(http.StatusConflict, "stale-revision", c.req.Step, "the step is at revision %d; rev %d is not current", cur.Rev, c.req.Rev)
+			}
+			if msg := draftAttemptsProblem(c.frame, draftStartCount(evs, "")); msg != "" {
+				return refuseMark(http.StatusConflict, "attempts", c.req.Step, "%s", msg)
+			}
+			step, rev, fp = cur.Text, cur.Rev, cur.Fp
+		}
+	} else {
+		cur, ok := revs[c.req.Step]
+		if !ok {
+			return refuseMark(http.StatusNotFound, "no-step", c.req.Step, "no step %s in the draft playbook %s", c.req.Step, run.Playbook)
+		}
+		step, rev, fp = cur.Text, cur.Rev, cur.Fp
+	}
+	newRevs := map[string]draftRev{}
+	for k, v := range revs {
+		newRevs[k] = v
+	}
+	newRevs[c.req.Step] = draftRev{Rev: rev, Text: step, Fp: fp}
+	c.step = step
+	c.steps = draftStepsOf(newRevs)
+	c.revision, c.fp = rev, fp
+	return nil
+}
+
+type draftRevisionRequest struct {
+	Step string         `json:"step"`
+	Text map[string]any `json:"text"`
+	SID  string         `json:"sid"`
+}
+
+// runRevision is `POST /api/v1/runs/{run}/revision`: the author registers or changes a step revision of a draft run
+// without starting it (D13, D14); nothing else is written.
+func (p *Plugin) runRevision(w http.ResponseWriter, r *http.Request) {
+	uid := userID(r)
+	if p.API == nil || !p.knownAccount(uid) {
+		fail(w, http.StatusForbidden, "unknown account")
+		return
+	}
+	id := r.PathValue("run")
+	if !validRunID(id) {
+		fail(w, http.StatusBadRequest, "bad run id")
+		return
+	}
+	var req draftRevisionRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxMarkBody)).Decode(&req); err != nil {
+		fail(w, http.StatusBadRequest, "bad body")
+		return
+	}
+	req.Step = strings.TrimSpace(req.Step)
+	if req.Step == "" || req.Text == nil {
+		fail(w, http.StatusBadRequest, "a revision names its step and its text")
+		return
+	}
+	if hasControl(req.SID) || len(req.SID) > maxRunField {
+		fail(w, http.StatusBadRequest, "bad sid")
+		return
+	}
+	run, err := p.store.Run(id)
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	if run.Authority != AuthorityPlugin {
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "this run is the mirror's: its revisions are not written here", "reason": "mirror"})
+		return
+	}
+	planObj, digest, err := p.runPlanOf(run)
+	if err != nil {
+		planErr(w, err)
+		return
+	}
+	if planObj.Mode != "draft" {
+		fail(w, http.StatusConflict, "the run is not of a draft playbook: a step revision is for Mode: draft")
+		return
+	}
+	owner, err := p.store.Owner(run.Playbook)
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	if !p.draftAuthorOK(uid, owner, planObj.Frame) {
+		refuseMark(http.StatusForbidden, "not-actor", req.Step, "the author of the draft is %s", planObj.Frame.Author).write(w)
+		return
+	}
+	vi, _ := p.versionInfoOf(run.Playbook, run.Version)
+	values := p.draftValues(run)
+	dropped := p.reagreeDropped(run)
+	by := uid
+	if u, e := p.API.GetUser(uid); e == nil && u != nil {
+		by = u.Username
+	}
+	now := p.now().Unix()
+	resultRev, resultFp, recorded := 0, "", false
+	_, _, err = p.transit(id, "", now, func(tc TransitCtx) (Transition, error) {
+		if tc.Run.Authority != AuthorityPlugin {
+			return Transition{}, MarkDup{}
+		}
+		if vi != nil && vi.hasBlock {
+			if ok, why := authorityEnded(vi, tc.Run, tc.Run.Version, tc.Standings, tc.Grants, now); !ok {
+				return Transition{}, refuseMark(http.StatusConflict, "agreement-ended", "", "%s", why)
+			}
+		} else if why := agreementOf(tc.Agreements, tc.Run.Version, digest); why != nil {
+			return Transition{}, why
+		}
+		evs := tc.Events
+		revs := draftRevisions(evs)
+		steps := draftStepsOf(revs)
+		step := normalizeStepMap(req.Text)
+		if n := StepNum(step); n != "" && n != req.Step {
+			return Transition{}, refuseMark(http.StatusBadRequest, "revision", req.Step, "the step text is of step %s, not %s", n, req.Step)
+		}
+		step["num"] = req.Step
+		cur, hasCur := revs[req.Step]
+		f := FoldRunWith(steps, foldRecords(evs, digest), digest, dropped, "draft")
+		if hasCur && isIn(f.Marks[req.Step], "run", "rollback") {
+			return Transition{}, refuseMark(http.StatusConflict, "state", req.Step, "the step is in its attempt %d; close it with fail or wait", draftStartCount(evs, req.Step))
+		}
+		var done []Step
+		for sid, rv := range revs {
+			if f.Marks[sid] == "done" {
+				done = append(done, rv.Text)
+			}
+		}
+		probs := draftRevisionProblems(planObj, step, values, done, draftStartCount(evs, ""), true)
+		if len(probs) > 0 {
+			return Transition{}, refuseMark(http.StatusConflict, "revision", req.Step, "%s", probs[0])
+		}
+		if hasCur && draftCanonJSON(cur.Text) == draftCanonJSON(step) {
+			resultRev, resultFp, recorded = cur.Rev, cur.Fp, false
+			return Transition{}, nil
+		}
+		newRev := 1
+		if hasCur {
+			newRev = cur.Rev + 1
+		}
+		fp := Fingerprint(step, "draft")
+		resultRev, resultFp, recorded = newRev, fp, true
+		raw, _ := json.Marshal(map[string]any(step))
+		ev := RunEvent{Ev: "revision", Step: req.Step, Rev: newRev, Fp: fp, Text: raw, SHA: digest, By: by, SID: req.SID,
+			TS: float64(now), T: time.Unix(now, 0).Format("2006-01-02T15:04:05-0700"), Via: "api", SentBy: uid, Origin: OriginPlugin}
+		return Transition{Events: []RunEvent{ev}}, nil
+	})
+	if err != nil {
+		var ref *markRefusal
+		if errors.As(err, &ref) {
+			ref.write(w)
+			return
+		}
+		p.writeMarkErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"run": id, "step": req.Step, "rev": resultRev, "fp": resultFp, "recorded": recorded, "page": runPage(id)})
+}

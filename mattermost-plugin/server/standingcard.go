@@ -142,10 +142,14 @@ func (p *Plugin) standingConfirmSpec(name, state string, vi *verInfo, digest str
 	}
 	rollback := p.tr("standing.rollback", name)
 	do := standingDoLang(lang, name, state)
+	steps := standingSteps(lang, noGo)
+	if vi.plan != nil && vi.plan.Mode == "draft" {
+		steps = append(steps, draftCardLines(lang, vi.plan)...)
+	}
 	spec := map[string]any{
 		"do":       do,
 		"why":      clipRunes(strings.Join(why, " "), maxConfirmWhy),
-		"steps":    standingSteps(lang, noGo),
+		"steps":    steps,
 		"keeps":    clipRunes(keeps, maxConfirmKeeps),
 		"rollback": clipRunes(rollback, maxConfirmRollback),
 		"commands": []string{standingLine(name, state, digest)},
@@ -180,9 +184,13 @@ func (p *Plugin) standingAskSpec(name, digest string, vi *verInfo, to []string, 
 		}
 		labels[i], explain[i] = o.Label, m
 	}
+	askText := p.standingGives(vi)
+	if vi != nil && vi.plan != nil && vi.plan.Mode == "draft" {
+		askText += " " + strings.Join(draftCardLines(lang, vi.plan), " ")
+	}
 	part := map[string]any{
 		"title":   clipRunes(p.tr("standing.ask_title", name), 300),
-		"text":    p.standingGives(vi),
+		"text":    askText,
 		"options": labels,
 		"explain": explain,
 		"rec":     len(opts),

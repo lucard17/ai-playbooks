@@ -179,6 +179,7 @@ func (p *Plugin) mandateFor(rr *runReader, run Run, role, raw, cmd string) (mand
 	// D63: a run of a concept with `go: none` began without a go card, under the standing agreement; that agreement is its mandate.
 	// D64: a run begun under a grant gets its mandate from that grant.
 	standingRun := run.GoCard == "" && run.Trigger == "autorun" && vi.hasBlock && vi.block != nil && vi.block.Go == "none"
+	draft := planObj.Mode == "draft"
 	var covered string  // the source of the mandate, with a %s for what the command is
 	var termUntil int64 // when the grant or the standing agreement ends, 0 without a term
 	if standingRun && run.GrantID > 0 && run.StandingID == 0 {
@@ -186,31 +187,58 @@ func (p *Plugin) mandateFor(rr *runReader, run Run, role, raw, cmd string) (mand
 		if err != nil {
 			return mandateAnswer{}, err
 		}
-		g := grantByID(gs, run.GrantID)
 		now := p.now().Unix()
-		if g == nil {
-			return no(fmt.Sprintf("the run has no grant #%d", run.GrantID), d.Current)
-		}
-		if g.Role != run.RequestedBy {
-			return no(fmt.Sprintf("the grant #%d is not of role %s", g.ID, run.RequestedBy), d.Current)
-		}
-		switch grantState(*g, now) {
-		case "expired":
-			return no(fmt.Sprintf("the grant #%d for role %s has expired (term %s)", g.ID, g.Role, grantTermLabel(*g)), d.Current)
-		case "withdrawn":
-			return no(fmt.Sprintf("the grant #%d for role %s %s", g.ID, g.Role, grantEnded(*g)), d.Current)
-		}
-		if !g.covers(run.Playbook, vi.conceptDigest) {
-			return no(fmt.Sprintf("the grant #%d for role %s no longer covers %s", g.ID, g.Role, run.Playbook), d.Current)
-		}
-		when := time.Unix(g.GivenAt, 0).UTC().Format("2006-01-02 15:04 UTC")
-		if g.TermSecs > 0 {
-			termUntil = g.Until
-			until := time.Unix(g.Until, 0).UTC().Format("2006-01-02 15:04 UTC")
-			covered = fmt.Sprintf("the grant #%d to role %s given by @%s at %s (term %s, until %s) covers the command: %%s",
-				g.ID, g.Role, g.GivenBy, when, grantTermLabel(*g), until)
+		var g *Grant
+		if draft {
+			g = grantCurrent(gs, run.RequestedBy, run.Playbook, vi.conceptDigest, now)
 		} else {
-			covered = fmt.Sprintf("the grant #%d to role %s given by @%s at %s (no term) covers the command: %%s", g.ID, g.Role, g.GivenBy, when)
+			g = grantByID(gs, run.GrantID)
+		}
+		if g == nil && draft {
+			// a draft right is by the frame digest: a renewed right of the same digest (a grant or a standing agreement)
+			st, serr := p.store.Standings(run.Playbook)
+			if serr == nil {
+				if ok, why := authorityEnded(vi, run, run.Version, st, gs, now); !ok {
+					return no(why, d.Current)
+				}
+				if cur := standingCurrent(st, vi.conceptDigest, now); cur != nil {
+					when := time.Unix(cur.GivenAt, 0).UTC().Format("2006-01-02 15:04 UTC")
+					if cur.TermSecs > 0 {
+						termUntil = cur.Until
+						until := time.Unix(cur.Until, 0).UTC().Format("2006-01-02 15:04 UTC")
+						covered = fmt.Sprintf("the standing agreement of %s given by @%s at %s (term %s, until %s) covers the command: %%s",
+							run.Playbook, cur.GivenBy, when, standingTermLabel(vi, cur), until)
+					} else {
+						covered = fmt.Sprintf("the standing agreement of %s given by @%s at %s covers the command: %%s", run.Playbook, cur.GivenBy, when)
+					}
+				}
+			}
+		}
+		if covered == "" {
+			if g == nil {
+				return no(fmt.Sprintf("the run has no grant #%d", run.GrantID), d.Current)
+			}
+			if g.Role != run.RequestedBy {
+				return no(fmt.Sprintf("the grant #%d is not of role %s", g.ID, run.RequestedBy), d.Current)
+			}
+			switch grantState(*g, now) {
+			case "expired":
+				return no(fmt.Sprintf("the grant #%d for role %s has expired (term %s)", g.ID, g.Role, grantTermLabel(*g)), d.Current)
+			case "withdrawn":
+				return no(fmt.Sprintf("the grant #%d for role %s %s", g.ID, g.Role, grantEnded(*g)), d.Current)
+			}
+			if !g.covers(run.Playbook, vi.conceptDigest) {
+				return no(fmt.Sprintf("the grant #%d for role %s no longer covers %s", g.ID, g.Role, run.Playbook), d.Current)
+			}
+			when := time.Unix(g.GivenAt, 0).UTC().Format("2006-01-02 15:04 UTC")
+			if g.TermSecs > 0 {
+				termUntil = g.Until
+				until := time.Unix(g.Until, 0).UTC().Format("2006-01-02 15:04 UTC")
+				covered = fmt.Sprintf("the grant #%d to role %s given by @%s at %s (term %s, until %s) covers the command: %%s",
+					g.ID, g.Role, g.GivenBy, when, grantTermLabel(*g), until)
+			} else {
+				covered = fmt.Sprintf("the grant #%d to role %s given by @%s at %s (no term) covers the command: %%s", g.ID, g.Role, g.GivenBy, when)
+			}
 		}
 	} else if standingRun {
 		now := p.now().Unix()
@@ -235,9 +263,12 @@ func (p *Plugin) mandateFor(rr *runReader, run Run, role, raw, cmd string) (mand
 					why = fmt.Sprintf("the standing agreement of %s was withdrawn", run.Playbook)
 				}
 			}
+			if draft {
+				why += ": renew the right — a person gives it again"
+			}
 			return no(why, d.Current)
 		}
-		if cur.ID != run.StandingID {
+		if cur.ID != run.StandingID && !draft {
 			return no(fmt.Sprintf("the run was begun under standing agreement #%d; the standing agreement in force is #%d", run.StandingID, cur.ID), d.Current)
 		}
 		approver := false

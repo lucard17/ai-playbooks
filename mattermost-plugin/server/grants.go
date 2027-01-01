@@ -119,6 +119,10 @@ func grantTermLabel(g Grant) string {
 // of the concept's digest or a current grant of the run's role covering the playbook's digest. When it is not, it gives the
 // refusal message: which authority ended and how (expired with its term, withdrawn, or a grant that no longer covers the digest).
 func authorityEnded(vi *verInfo, run Run, version int, st []Standing, gs []Grant, now int64) (bool, string) {
+	give := "a person gives it again"
+	if vi != nil && vi.plan != nil && vi.plan.Mode == "draft" {
+		give = "renew the right — a person gives it again"
+	}
 	if vi != nil && vi.block != nil {
 		if standingCurrent(st, vi.conceptDigest, now) != nil {
 			return true, ""
@@ -158,16 +162,16 @@ func authorityEnded(vi *verInfo, run Run, version int, st []Standing, gs []Grant
 	if preferGrant && lastGrant != nil {
 		switch grantState(*lastGrant, now) {
 		case "expired":
-			return false, fmt.Sprintf("the grant #%d for role %s has expired (term %s): a person gives it again", lastGrant.ID, lastGrant.Role, grantTermLabel(*lastGrant))
+			return false, fmt.Sprintf("the grant #%d for role %s has expired (term %s): %s", lastGrant.ID, lastGrant.Role, grantTermLabel(*lastGrant), give)
 		case "withdrawn":
-			return false, fmt.Sprintf("the grant #%d for role %s %s: a person gives it again", lastGrant.ID, lastGrant.Role, grantEnded(*lastGrant))
+			return false, fmt.Sprintf("the grant #%d for role %s %s: %s", lastGrant.ID, lastGrant.Role, grantEnded(*lastGrant), give)
 		}
-		return false, fmt.Sprintf("the grant #%d for role %s no longer covers %s: a person gives it again", lastGrant.ID, lastGrant.Role, run.Playbook)
+		return false, fmt.Sprintf("the grant #%d for role %s no longer covers %s: %s", lastGrant.ID, lastGrant.Role, run.Playbook, give)
 	}
 	if lastStanding != nil && standingState(*lastStanding, now) == "expired" {
-		return false, fmt.Sprintf("the standing agreement of the concept of version %d has expired (term %s): a person gives it again", version, standingTermLabel(vi, lastStanding))
+		return false, fmt.Sprintf("the standing agreement of the concept of version %d has expired (term %s): %s", version, standingTermLabel(vi, lastStanding), give)
 	}
-	return false, fmt.Sprintf("the standing agreement of the concept of version %d is withdrawn: a person gives it again", version)
+	return false, fmt.Sprintf("the standing agreement of the concept of version %d is withdrawn: %s", version, give)
 }
 
 // grantLine is the one command line of a grant's consent card: the role, the selector, the term and the snapshot's digest.
@@ -345,8 +349,12 @@ func (p *Plugin) grantSnapshot(kind, value string) ([]GrantItem, error) {
 		if vi.plan != nil && vi.plan.Title != "" {
 			title = vi.plan.Title
 		}
-		out = append(out, GrantItem{Playbook: name, Digest: vi.conceptDigest, Title: title, N: latest.N,
-			flexible: vi.plan != nil && planMode(vi.plan) == "flexible"})
+		it := GrantItem{Playbook: name, Digest: vi.conceptDigest, Title: title, N: latest.N,
+			flexible: vi.plan != nil && planMode(vi.plan) == "flexible"}
+		if vi.plan != nil && planMode(vi.plan) == "draft" {
+			it.draft, it.frame = true, vi.plan.Frame
+		}
+		out = append(out, it)
 	}
 	return out, nil
 }
@@ -359,6 +367,38 @@ func shortDigest8(d string) string {
 }
 
 // anyFlexible says whether the snapshot holds a playbook of a flexible agreement mode.
+// anyDraft says whether the snapshot holds a playbook of a draft agreement mode.
+func anyDraft(items []GrantItem) bool {
+	for _, it := range items {
+		if it.draft {
+			return true
+		}
+	}
+	return false
+}
+
+// grantDraftLines are the draft frames the card shows for the playbooks of the set (D15).
+func grantDraftLines(lang string, items []GrantItem) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, it := range items {
+		if !it.draft || it.frame == nil {
+			continue
+		}
+		key := draftFrameText(it.frame)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		lines := draftCardLines(lang, &Plan{Mode: "draft", Frame: it.frame})
+		if len(lines) > 0 {
+			lines[0] = it.Playbook + ": " + lines[0]
+		}
+		out = append(out, lines...)
+	}
+	return out
+}
+
 func anyFlexible(items []GrantItem) bool {
 	for _, it := range items {
 		if it.flexible {
@@ -384,6 +424,9 @@ func setSummary(lang string, items []GrantItem) string {
 		if it.flexible {
 			line += trIn(lang, "grant.flexible_mark")
 		}
+		if it.draft {
+			line += trIn(lang, "grant.draft_mark")
+		}
 		parts = append(parts, line)
 	}
 	return strings.Join(parts, "; ")
@@ -394,6 +437,9 @@ func grantGives(lang, role, kind, value string, items []GrantItem, noGo []string
 	text += trIn(lang, "grant.gives_set", len(items), kind, value, setSummary(lang, items))
 	if anyFlexible(items) {
 		text += trIn(lang, "grant.gives_flexible")
+	}
+	if anyDraft(items) {
+		text += trIn(lang, "grant.gives_draft")
 	}
 	if len(noGo) > 0 && len(noGo) == len(items) {
 		return text + trIn(lang, "grant.gives_allnogo")
@@ -421,6 +467,7 @@ func grantConfirmSpec(lang, role, kind, value, term string, termSecs int64, setD
 	if anyFlexible(items) {
 		steps = append(steps, trIn(lang, "grant.step_flexible1"), trIn(lang, "grant.step_flexible2"))
 	}
+	steps = append(steps, grantDraftLines(lang, items)...)
 	keeps := trIn(lang, "grant.keeps")
 	switch {
 	case len(noGo) > 0 && len(noGo) == len(items):
@@ -455,9 +502,13 @@ func grantAskSpec(lang, role, kind, value, term string, setDigest string, items 
 		}
 		labels[i], explain[i] = o.Label, m
 	}
+	askText := grantGives(lang, role, kind, value, items, noGo)
+	if lines := grantDraftLines(lang, items); len(lines) > 0 {
+		askText += " " + strings.Join(lines, " ")
+	}
 	part := map[string]any{
 		"title":   clipRunes(trIn(lang, "grant.ask_title", role, kind, value), 300),
-		"text":    grantGives(lang, role, kind, value, items, noGo),
+		"text":    askText,
 		"options": labels,
 		"explain": explain,
 		"rec":     len(opts),
@@ -710,6 +761,9 @@ func (p *Plugin) grantItemsWithMode(items []GrantItem) []GrantItem {
 		}
 		if found != nil && found.plan != nil && planMode(found.plan) == "flexible" {
 			out[i].flexible = true
+		}
+		if found != nil && found.plan != nil && planMode(found.plan) == "draft" {
+			out[i].draft, out[i].frame = true, found.plan.Frame
 		}
 	}
 	return out

@@ -90,7 +90,8 @@ func (p *Plugin) orderAgreement(name string, n int, sha string) error {
 		return err
 	}
 	goal, life, flexible := "", 0, false
-	if plan, _ := ParsePlan(v.Text); plan != nil {
+	var plan *Plan
+	if plan, _ = ParsePlan(v.Text); plan != nil {
 		goal, life = plan.Goal, int(plan.AgreeLife()/time.Second) // the plan's own `Agree within:`; 0 — the CardTTLHours setting
 		flexible = plan.Mode == "flexible"
 	}
@@ -99,8 +100,12 @@ func (p *Plugin) orderAgreement(name string, n int, sha string) error {
 	if appErr != nil {
 		return errors.New(appErr.Error())
 	}
+	spec := agreeSpec(p.lang(), name, n, sha, goal, agreementLine(name, n, digest), flexible)
+	if plan != nil && plan.Mode == "draft" {
+		spec["steps"] = append(anyStrings(spec["steps"]), draftCardLines(p.lang(), plan)...)
+	}
 	card, err := p.orderer().Order(CardOrder{Channel: ch.Id, Root: head.Id, TeamID: ch.TeamId, ID: newConfirmID(),
-		Spec: agreeSpec(p.lang(), name, n, sha, goal, agreementLine(name, n, digest), flexible), To: to, Mention: to, TTL: life, Agreement: true})
+		Spec: spec, To: to, Mention: to, TTL: life, Agreement: true})
 	if err != nil {
 		return err
 	}

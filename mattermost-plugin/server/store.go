@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"reflect"
 	"sort"
 	"strconv"
 	"sync"
@@ -164,6 +165,9 @@ type GrantItem struct {
 	N int `json:"n,omitempty"`
 	// flexible: the playbook's version is of a flexible agreement mode (read when the snapshot is taken; not kept)
 	flexible bool
+	// draft: the playbook's version is of a draft agreement mode, with its frame (read when the snapshot is taken; not kept)
+	draft bool
+	frame *DraftFrame
 }
 
 // GrantCard is a card the plugin ordered for a grant: a consent card (`on`) or a withdrawal card (`off`), in a thread. The
@@ -638,7 +642,7 @@ func sameLine(a, b RunEvent) bool {
 	for _, e := range []*RunEvent{&a, &b} { // what the server sets is not part of what the tool wrote
 		e.SentBy, e.Origin, e.ClientAt, e.Late, e.Record = "", "", 0, false, ""
 	}
-	return a == b
+	return reflect.DeepEqual(a, b)
 }
 
 // planRunAppend decides a batch against the stored events: the events that are new, or the error. It is what both stores

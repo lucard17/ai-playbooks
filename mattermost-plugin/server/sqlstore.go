@@ -331,7 +331,7 @@ func isUniqueViolation(err error) bool {
 	return strings.Contains(msg, "23505") || strings.Contains(msg, "duplicate key value violates unique constraint")
 }
 
-const runEventColumns = "seq, ts, t, ev, step, actor, sid, sha, sfp, via, performer, value, proof, why, what, how, sent_by, origin, client_at, late, record, attempt, round"
+const runEventColumns = "seq, ts, t, ev, step, actor, sid, sha, sfp, via, performer, value, proof, why, what, how, sent_by, origin, client_at, late, record, attempt, round, rev, fp, text_json"
 
 // runEventInsert is the statement that stores one line of a run; its values are in runEventValues' order.
 var runEventInsert = func() string {
@@ -344,14 +344,22 @@ var runEventInsert = func() string {
 }()
 
 func runEventValues(id string, e RunEvent, sentBy string) []any {
+	text := ""
+	if len(e.Text) > 0 {
+		text = string(e.Text)
+	}
 	return []any{id, e.Seq, e.TS, e.T, e.Ev, e.Step, e.By, e.SID, e.SHA, e.SFP, e.Via, e.As, e.Value, e.Proof, e.Why, e.What, e.How, sentBy,
-		e.Origin, e.ClientAt, e.Late, e.Record, e.Attempt, e.Round}
+		e.Origin, e.ClientAt, e.Late, e.Record, e.Attempt, e.Round, e.Rev, e.Fp, text}
 }
 
 func scanRunEvent(sc interface{ Scan(...any) error }) (RunEvent, error) {
 	var e RunEvent
+	var text string
 	err := sc.Scan(&e.Seq, &e.TS, &e.T, &e.Ev, &e.Step, &e.By, &e.SID, &e.SHA, &e.SFP, &e.Via, &e.As, &e.Value, &e.Proof, &e.Why, &e.What, &e.How, &e.SentBy,
-		&e.Origin, &e.ClientAt, &e.Late, &e.Record, &e.Attempt, &e.Round)
+		&e.Origin, &e.ClientAt, &e.Late, &e.Record, &e.Attempt, &e.Round, &e.Rev, &e.Fp, &text)
+	if err == nil && text != "" {
+		e.Text = json.RawMessage(text)
+	}
 	return e, err
 }
 
@@ -636,9 +644,13 @@ func (s *SQLStore) EventsOfRuns(ids []string) (map[string][]RunEvent, error) {
 	for rows.Next() {
 		var id string
 		var e RunEvent
+		var text string
 		if err := rows.Scan(&id, &e.Seq, &e.TS, &e.T, &e.Ev, &e.Step, &e.By, &e.SID, &e.SHA, &e.SFP, &e.Via, &e.As, &e.Value, &e.Proof, &e.Why, &e.What, &e.How, &e.SentBy,
-			&e.Origin, &e.ClientAt, &e.Late, &e.Record, &e.Attempt, &e.Round); err != nil {
+			&e.Origin, &e.ClientAt, &e.Late, &e.Record, &e.Attempt, &e.Round, &e.Rev, &e.Fp, &text); err != nil {
 			return nil, err
+		}
+		if text != "" {
+			e.Text = json.RawMessage(text)
 		}
 		out[id] = append(out[id], e)
 	}
