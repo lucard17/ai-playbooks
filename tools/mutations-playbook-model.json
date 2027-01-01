@@ -1126,5 +1126,71 @@
   "old": "                targets.append(posixpath.normpath(plan_source.repo_path(plan_source.resolve(holder, rel))))\n",
   "new": "                targets.append(posixpath.normpath(posixpath.join(posixpath.dirname(cpath), rel)))\n",
   "why": "the old draft template resolves a relative include from the concept folder instead of the repository root inside git"
+ },
+ {
+  "file": "src/aipb/plan_draft.py",
+  "old": "items.append(say(\"draft.card_once_rule\"))",
+  "new": "pass",
+  "why": "the draft card of a one-time operation drops the rule"
+ },
+ {
+  "file": "src/aipb/plan_draft.py",
+  "old": "if len(hit) > 1:",
+  "new": "if len(hit) > 2:",
+  "why": "a revision matching two distinct Once names is accepted"
+ },
+ {
+  "file": "src/aipb/plan_draft.py",
+  "old": "if not eq or not _pyre.fullmatch(r\"[0-9]+\", num):",
+  "new": "if eq and not _pyre.fullmatch(r\"[0-9]+\", num):",
+  "why": "an evidence without an equal sign is parsed as a criterion number"
+ },
+ {
+  "file": "src/aipb/plan_draft.py",
+  "old": "if i < 1 or i > len(crit):",
+  "new": "if i < 1:",
+  "why": "an evidence over the Must: lines is accepted"
+ },
+ {
+  "file": "src/aipb/plan_draft.py",
+  "old": "if i in given:",
+  "new": "if False:",
+  "why": "a repeated evidence for one Must: line is accepted"
+ },
+ {
+  "file": "src/aipb/plan_draft.py",
+  "old": "if not ev:",
+  "new": "if False:",
+  "why": "an empty evidence for a Must: criterion is accepted"
+ },
+ {
+  "file": "src/aipb/plan_draft.py",
+  "old": "if not eq or not _pyre.fullmatch(r\"[0-9]+\", num):\n            return [], \"an evidence is --must <n>=<evidence> with n a whole number over the Must: lines: %r\" % spec",
+  "new": "if not eq or not _pyre.fullmatch(r\"[0-9]+\", num):\n            return [], \"bad evidence %r\" % spec",
+  "why": "a malformed evidence is not named by its form"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "finished = agreed is not None and any(r.get(\"ev\") == \"finish\" and r.get(\"sha\") == current_sha for r in recs)",
+  "new": "finished = any(r.get(\"ev\") == \"finish\" and r.get(\"sha\") == current_sha for r in recs)",
+  "why": "a finish record without an approve marks the draft finished"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "finished = agreed is not None and any(r.get(\"ev\") == \"finish\" and r.get(\"sha\") == current_sha for r in recs)",
+  "new": "finished = False",
+  "why": "the fold never marks a finished draft"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "elif finished:\n        status = \"done\"",
+  "new": "elif finished and False:\n        status = \"done\"",
+  "why": "a finished draft keeps a non-done status"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "if finished:\n        out[\"finished\"] = True",
+  "new": "if finished:\n        out[\"finished\"] = False",
+  "why": "the fold does not report finished"
  }
 ]

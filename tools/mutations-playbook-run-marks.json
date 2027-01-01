@@ -85,8 +85,8 @@
  },
  {
   "file": "src/aipb/plan_run_marks.py",
-  "old": "answer.get(\"dup\")",
-  "new": "False",
+  "old": "\" (already marked)\" if answer.get(\"dup\") else \"\"",
+  "new": "\"\"",
   "why": "an already-marked answer is not said"
  },
  {
@@ -334,5 +334,131 @@
   "old": "        if answer.get(\"recorded\"):\n            d, err = fetch(cfg, run)\n            if d is None:\n                return _fail(err)\n",
   "new": "        if False:\n            d, err = fetch(cfg, run)\n            if d is None:\n                return _fail(err)\n",
   "why": "after recording the candidate revision the CLI does not read the run again, so an old go still looks current"
+ },
+ {
+  "file": "src/aipb/plan_run_marks.py",
+  "old": "FINISH = \"/api/v1/runs/%s/finish\"",
+  "new": "FINISH = \"/api/v1/runs/%s/finishx\"",
+  "why": "the draft finish calls a wrong route"
+ },
+ {
+  "file": "src/aipb/plan_run_marks.py",
+  "old": "if d.get(\"mode\") != \"draft\" and not isinstance(d.get(\"frame\"), dict):\n        return _fail(\"run %s is not a draft run: a draft finish is for Mode: draft\" % run)",
+  "new": "if False:\n        return _fail(\"run %s is not a draft run: a draft finish is for Mode: draft\" % run)",
+  "why": "a non-draft plugin run may finish as a draft"
+ },
+ {
+  "file": "src/aipb/plan_run_marks.py",
+  "old": "if not res.ok:\n        return _fail(\"the plugin refuses: \" + plan_runs._reason(res)) if res.kind == \"client\" else _fail(\n            \"the plugin did not answer (%s): nothing was marked\" % res.reason())",
+  "new": "if False:\n        return _fail(\"the plugin refuses: \" + plan_runs._reason(res)) if res.kind == \"client\" else _fail(\n            \"the plugin did not answer (%s): nothing was marked\" % res.reason())",
+  "why": "a plugin refusal on finish is not printed as the plugin said it"
+ },
+ {
+  "file": "src/aipb/plan_run_marks.py",
+  "old": "\" (already finished)\" if answer.get(\"dup\") else \"\"",
+  "new": "\"\"",
+  "why": "an already-finished answer is not said"
+ },
+ {
+  "file": "src/aipb/plan_run_marks.py",
+  "old": "if fin:\n            print(\"draft finished by %s: %s\" % (fin.get(\"by\") or \"?\", fin.get(\"proof\") or \"\"))",
+  "new": "if False:\n            print(\"draft finished by %s: %s\" % (fin.get(\"by\") or \"?\", fin.get(\"proof\") or \"\"))",
+  "why": "show hides the draft finish record"
+ },
+ {
+  "file": "src/aipb/plan_run_marks.py",
+  "old": "\"/api/v1/playbooks/%s/versions/%s/file?key=%s\"",
+  "new": "\"/api/v1/playbooks/%s/versions/%s/file?keyx=%s\"",
+  "why": "the export does not read the version's files"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "        if \"concept\" in fkeys:\n            raw, err = plan_run_marks._version_file(cfg, playbook, vnum, \"concept\")",
+  "new": "        if False:\n            raw, err = plan_run_marks._version_file(cfg, playbook, vnum, \"concept\")",
+  "why": "a plugin export ignores the version's concept and values files"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "            vals = dict(defaults)\n            vals.update(run_values)",
+  "new": "            vals = dict(defaults)",
+  "why": "a plugin export ignores the run's value overrides"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "            else:\n                src_text = raw\n                raw_source = True\n                values = vals",
+  "new": "            else:\n                src_text = raw\n                raw_source = False\n                values = vals",
+  "why": "a plugin export of a raw concept writes no values file for the run's values"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "        masked = {k for k in run_values if plan_autorun.secret(k)}",
+  "new": "        masked = set()",
+  "why": "a plugin export does not notice the secret values the server masks"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "                for n in needed:\n                    why = _secret_refusal(n, vals[n], n in masked)\n                    if why:\n                        return _fail(why)",
+  "new": "                for n in needed:\n                    why = _secret_refusal(n, vals[n], n in masked)\n                    if False and why:\n                        return _fail(why)",
+  "why": "a secret default needed by an include is written to the export"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "if d.get(\"mode\") != \"draft\" and not isinstance(d.get(\"frame\"), dict):\n            return _fail(\"run %s is not a draft run: a draft export is for Mode: draft\" % arg)",
+  "new": "if False:\n            return _fail(\"run %s is not a draft run: a draft export is for Mode: draft\" % arg)",
+  "why": "a non-draft plugin run may be exported"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if plugin:\n        d, err = plan_run_marks.fetch(cfg, arg)",
+  "new": "    if False:\n        d, err = plan_run_marks.fetch(cfg, arg)",
+  "why": "a plugin run export is read as a local playbook"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "            if plan_source.INCLUDE_LINE.search(raw):",
+  "new": "            if False:",
+  "why": "a plugin export with includes exports the raw concept with its include line"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "            vals = dict(defaults)\n            vals.update(run_values)",
+  "new": "            vals = dict(run_values)",
+  "why": "a plugin export with includes ignores the version's value defaults"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "                if key.startswith(\"include:\"):",
+  "new": "                if False:",
+  "why": "a plugin export with includes does not fetch the include files"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "                missing = [n for n in needed if n not in vals]\n                if missing:\n                    return _fail(\"the export does not pass check: unexpanded ${%s} — no such value\" % missing[0])\n                for n in needed:\n                    why = _secret_refusal(n, vals[n], n in masked)",
+  "new": "                missing = [n for n in needed if n not in vals]\n                if False:\n                    return _fail(\"the export does not pass check: unexpanded ${%s} — no such value\" % missing[0])\n                for n in needed:\n                    why = _secret_refusal(n, vals[n], n in masked)",
+  "why": "a plugin export with includes does not refuse a placeholder without a value"
+ },
+ {
+  "file": "src/aipb/plan_run_marks.py",
+  "old": "    if not res.ok:\n        return None, \"file %s of version %s of %s: %s\" % (key, n, playbook, res.reason())",
+  "new": "    if False:\n        return None, \"file %s of version %s of %s: %s\" % (key, n, playbook, res.reason())",
+  "why": "a failed version file read is not reported naming the file key"
+ },
+ {
+  "file": "src/aipb/plan_run_marks.py",
+  "old": "    if not isinstance(res.out, str):\n        return None, \"file %s of version %s of %s: the server's answer is not understood\" % (key, n, playbook)",
+  "new": "    if False:\n        return None, \"file %s of version %s of %s: the server's answer is not understood\" % (key, n, playbook)",
+  "why": "a non-text version file answer is trusted"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if masked:\n        return (\"the value of secret %s is masked by the server: a draft export cannot write it — \"",
+  "new": "    if False:\n        return (\"the value of secret %s is masked by the server: a draft export cannot write it — \"",
+  "why": "a masked secret value is refused without saying it is masked"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if masked:\n        return (\"the value of secret %s is masked by the server: a draft export cannot write it — \"",
+  "new": "    if True:\n        return (\"the value of secret %s is masked by the server: a draft export cannot write it — \"",
+  "why": "a plain secret value is said to be masked by the server"
  }
 ]

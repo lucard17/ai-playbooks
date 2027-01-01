@@ -159,6 +159,7 @@ def card_lines(plan: dict, say) -> List[str]:
         items.append(say("draft.card_allow", safe("; ".join("%s: %s" % (k, allow_text(list(v))) for k, v in fr["allow"].items()))))
     if fr.get("once"):
         items.append(say("draft.card_once", safe(", ".join(fr["once"]))))
+        items.append(say("draft.card_once_rule"))
     if fr.get("require"):
         items.append(say("draft.card_require", safe("; ".join(fr["require"]))))
     if fr.get("must"):
@@ -417,9 +418,47 @@ def revision_problems(plan: dict, step: dict, values: Dict[str, str], words: Ite
                     out.append("the operation «%s» comes after Allow %s in the frame's Order: %s — no completed step has "
                                "proved %s done" % (op, name, ", ".join(order), earlier))
                     break
+    once = set(fr.get("once") or [])
+    if once:
+        hit = set()
+        for op in operations(step):
+            for h in match_allow(fr, op.split(" "), dvals):
+                if h in once:
+                    hit.add(h)
+        if len(hit) > 1:
+            names = sorted(hit)
+            out.append("the revision uses more than one one-time operation: %s — a revision uses at most one one-time "
+                       "operation" % ", ".join("Allow %s" % h for h in names))
     if check_attempts:
         att = fr.get("attempts")
         if isinstance(att, int) and not isinstance(att, bool):
             if starts >= att:
                 out.append("the draft has used all %s attempts (Attempts: %s) — a person agrees a new frame" % (att, att))
     return out
+
+
+def must_evidence(criteria: List[str], specs: Iterable[str]):
+    """(evidences, error) of `aipb playbook draft finish --must <n>=<evidence>` (D16, D102): the evidences of the frame's
+    `Must:` lines in their order, 1-based over those lines; a criterion without evidence is refused by its name."""
+    crit = [str(c) for c in (criteria or [])]
+    given: Dict[int, str] = {}
+    for spec in specs or []:
+        num, eq, ev = str(spec).partition("=")
+        num = num.strip()
+        ev = ev.strip()
+        if not eq or not _pyre.fullmatch(r"[0-9]+", num):
+            return [], "an evidence is --must <n>=<evidence> with n a whole number over the Must: lines: %r" % spec
+        i = int(num)
+        if i < 1 or i > len(crit):
+            return [], "the draft frame has %d Must: lines: --must %d is not one of them" % (len(crit), i)
+        if i in given:
+            return [], "the evidence of Must: %d is given twice" % i
+        if not ev:
+            return [], "the criterion «%s» has no evidence: give one evidence per Must: criterion" % crit[i - 1]
+        given[i] = ev
+    out = []
+    for idx, c in enumerate(crit, 1):
+        if idx not in given:
+            return [], "the criterion «%s» has no evidence: give one evidence per Must: criterion" % c
+        out.append((c, given[idx]))
+    return out, ""

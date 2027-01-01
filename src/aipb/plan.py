@@ -48,6 +48,13 @@ On this machine (a playbook never shared, or a plugin that cannot be reached; a 
                                              for 1m to 4h; only the actor of the step, through its bot; a mark of the step lifts the pause
   aipb playbook step <name> <n>                    a draft playbook: the author records or changes the step revision from the
                                              local file, without starting it (the plugin run: `step <run-id> <step>`)
+  aipb playbook draft finish <name|run-id> --must <n>=<evidence> …   a draft playbook: the completion record — one evidence per
+                                             Must: line, 1-based over them (the kinds a step's ensure takes); no card, no press;
+                                             refused naming the criterion that lacks evidence or while a step is in an open attempt
+  aipb playbook draft export <name|run-id> <dir> [--mode strict|flexible] [--inline-values]   a draft playbook: write the run's
+                                             current revisions as an ordinary concept folder (playbook.md, values.env; with
+                                             --inline-values the values are expanded in playbook.md and no values.env is written);
+                                             a file operation only — it closes nothing and carries no mark or right
   aipb playbook start <name> <n> [--variant <name> --why "<…>"] [--rev <n>]   start step n — only inside the agreed playbook, only its
                                              actor, only after the steps it waits for; a step with variants names one; a draft's
                                              author starts the step text from the file, --rev <n> starts the recorded fixed revision
@@ -485,6 +492,10 @@ def show(name: str, full: bool = False) -> int:
             plan_store.MARKS[st["marks"][n]], n, s["who"], what,
                                         ("  — " + extra) if extra else ""))
     print(_summary(plan, st))
+    if plan.get("mode") == "draft":
+        fin = next((r for r in reversed(plan_store.journal(name)) if r.get("ev") == "finish" and r.get("sha") == sha), None)
+        if fin:
+            print("draft finished by %s: %s" % (fin.get("by") or "?", fin.get("proof") or ""))
     cur = current_step_num(plan, st)
     for s in plan["steps"]:
         n = s["num"]
@@ -1027,6 +1038,372 @@ def step_revision(cfg: dict, name: str, n: str) -> int:
         else:
             print("aipb playbook: step %s is at revision %d (unchanged)" % (step, cur["rev"]))
         return 0
+
+
+@_refusals()
+def draft_finish(cfg: dict, arg: str, specs: List[str]) -> int:
+    """`aipb playbook draft finish <name|run-id> --must <n>=<evidence> …`: the completion record of a draft run with one
+    evidence per Must: criterion (D16, D102). A plugin run goes through the plugin's finish route; a local run appends the
+    `finish` record to its journal. No card and no press; a refusal records nothing."""
+    from . import plan_draft, plan_run_marks as prm
+    if prm.is_run(arg):
+        return prm.finish(cfg, arg, specs)
+    with plan_store.locked(arg):
+        try:
+            _text, plan, sha, st = load(arg)
+        except ValueError as e:
+            return _fail(str(e))
+        if (plan.get("mode") or "") != "draft":
+            return _fail("%s is not a draft playbook: a draft finish is for Mode: draft" % arg)
+        if not st["current"]:
+            return _fail(_agreement_refusal(plan, st, arg))
+        if st.get("status") == "stopped":
+            return _fail("the run is final (stopped): it takes no more marks")
+        frame = plan.get("frame") or {}
+        crit = [str(c) for c in (frame.get("must") or [])]
+        evs, err = plan_draft.must_evidence(crit, specs)
+        if err:
+            return _fail(err)
+        name_c, role_c, sid = caller()
+        if not name_c:
+            return _fail("call it from a named Claude Code session")
+        perfs = [str(x) for x in (frame.get("performers") or [])]
+        if not (_draft_author(frame, name_c, role_c) or name_c in perfs or role_c in perfs):
+            return _fail("only a session of the author or a performer may finish the draft")
+        raw = plan_store.journal(arg)
+        if st.get("finished") or any(isinstance(r, dict) and r.get("ev") == "finish" and r.get("sha") == sha for r in raw):
+            return _fail("the draft run is already finished")
+        for s in plan["steps"]:
+            num = str(s["num"])
+            if st["marks"].get(num) in ("run", "rollback"):
+                return _fail("step %s is in its attempt %d; close it with fail or wait before finishing the draft" % (
+                    num, plan_store.draft_starts(raw, num)))
+        proof = "; ".join("%s: %s" % (c, e) for c, e in evs)
+        plan_store.append(arg, {"ev": "finish", "by": name_c, "sid": sid, "sha": sha, "proof": proof, "via": "cli"})
+    print("aipb playbook: draft %s is finished — %d Must: criteria with evidence." % (arg, len(crit)))
+    return 0
+
+
+def _proposal_section(text: str) -> str:
+    """The `## Proposal` section of a concept text as it stands, "" when it has none (D16)."""
+    from . import plan_blocks
+    lines = (text or "").splitlines()
+    start = next((i for i, l in enumerate(lines) if re.match(r"^##\s+Proposal\s*$", l)), None)
+    if start is None:
+        return ""
+    out = [lines[start]]
+    for l in lines[start + 1:]:
+        if re.match(r"^##\s", l) or plan_blocks.FENCE.match(l):
+            break
+        out.append(l)
+    return "\n".join(out).rstrip()
+
+
+_EXPORT_PROPOSAL = """## Proposal
+**Why.** the work of the draft run, exported as a playbook.
+**What changes.** the steps the draft run's revisions hold.
+**What does not change.** no agreement, grant or mark of the draft is carried by this export.
+**Risks.** the exported playbook is agreed anew before it runs.
+**Rollback.** use the draft run's history.
+"""
+
+
+def _export_headers(plan: dict, mode: str) -> List[str]:
+    """The ordinary headers of an exported draft (D16, D102): the frame headers (Author, Performers, Allow, Order, Once,
+    Require, Must, Attempts) are left out and the mode is written as chosen at export."""
+    out = ["# Playbook: %s" % (plan.get("title") or "playbook"), "Goal: %s" % (plan.get("goal") or "")]
+    if plan.get("approvers"):
+        out.append("Approvers: " + ", ".join(plan["approvers"]))
+    if plan.get("curator"):
+        out.append("Curator: " + plan["curator"])
+    if plan.get("channel"):
+        out.append("Channel: " + plan["channel"])
+    if plan.get("modes"):
+        out.append("Actors: " + ", ".join("%s=%s" % (k, v) for k, v in plan["modes"].items()))
+    for key, head in (("go", "Go"), ("go_within", "Go within"), ("agree_within", "Agree within"),
+                      ("lock", "Lock"), ("night", "Night")):
+        if plan.get(key):
+            out.append("%s: %s" % (head, plan[key]))
+    if plan.get("tags"):
+        out.append("tags: " + ", ".join(plan["tags"]))
+    out.append("Mode: " + mode)
+    return out
+
+
+def _export_field_lines(label: str, text: str, section: bool = False) -> List[str]:
+    """One field of a block step as lines; continuation lines are indented deeper than the keyword (the block grammar)."""
+    lines = str(text or "").splitlines() or [""]
+    head = ("  %s %s" % (label, lines[0].strip())) if section else ("  %s: %s" % (label, lines[0].strip()))
+    out = [head.rstrip()]
+    for l in lines[1:]:
+        out.append("    " + l.strip())
+    return out
+
+
+def _export_else(if_not: dict) -> str:
+    kind = (if_not or {}).get("kind") or "stop"
+    if kind == "fix":
+        return "fix %s" % (if_not.get("n") or 0)
+    if kind == "rollback":
+        t = if_not.get("text") or ""
+        return "rollback (%s)" % t if t else "rollback"
+    if kind == "run":
+        return "run %s" % (if_not.get("run") or "")
+    return "stop"
+
+
+def _export_step_lines(step: dict, extra_ensure: str = "") -> List[str]:
+    """One current revision as an ordinary block step (D16, D102): its text as recorded, with the `Must:` criteria joined to
+    the last step's ensure after its own ensure by `"; "` in the frame's order."""
+    sid = str(step.get("num") or "")
+    out = ["step %s%s" % (sid, " confirm" if step.get("confirm") == "yes" else "")]
+    if step.get("who"):
+        out.append("  who:     %s" % step["who"])
+    after = step.get("after") or []
+    if after:
+        out.append("  after:   %s" % ", ".join(str(a) for a in after))
+    if step.get("within"):
+        out.append("  within:  %s" % step["within"])
+    if step.get("not_before"):
+        out.append("  not-before: %s" % step["not_before"])
+    if step.get("not_after"):
+        out.append("  not-after: %s" % step["not_after"])
+    if step.get("say"):
+        out.append("  say:     %s" % step["say"])
+    if step.get("note"):
+        out += _export_field_lines("note", step["note"], section=False)
+    if step.get("require"):
+        out += _export_field_lines("require", step["require"], section=True)
+    if step.get("do"):
+        out += _export_field_lines("do", step["do"], section=True)
+    ensure = step.get("done") or step.get("ensure") or ""
+    if extra_ensure:
+        ensure = (ensure.rstrip() + "; " + extra_ensure) if ensure.strip() else extra_ensure
+    out += _export_field_lines("ensure", ensure, section=True)
+    out += _export_field_lines("else", _export_else(step.get("if_not") or {}), section=True)
+    return out
+
+
+def _export_checked(cfg: dict, expanded: str, aprobs: List[str]) -> Optional[str]:
+    """The first reason the exported text would not pass `check`, or None."""
+    plan2, errs = plan_format.parse(expanded)
+    if plan2 is None:
+        return "the export does not pass check: " + "; ".join(errs)
+    if aprobs:
+        return "the export does not pass check: " + aprobs[0]
+    plan2["source_problems"] = aprobs
+    actors = {x for s in plan2["steps"] for x in plan_format.performers(s["who"])} | (
+        {plan2["curator"]} if plan2.get("curator") else set())
+    probs = errs + plan_format.check(plan2, actors, people(cfg), (cfg.get("playbook") or {}).get("check_words") or [],
+                                     channels(cfg))
+    if probs:
+        return "the export does not pass check: " + probs[0]
+    return None
+
+
+def _secret_refusal(name: str, value: str, masked: bool = False) -> str:
+    """The refusal of a needed secret-named value an export would write; "" when it is empty, a placeholder or not secret."""
+    from . import plan_autorun, plan_source
+    if value == "" or not plan_autorun.secret(name):
+        return ""
+    if plan_source.PLACEHOLDER.fullmatch(value):
+        return ""
+    if masked:
+        return ("the value of secret %s is masked by the server: a draft export cannot write it — "
+                "keep the placeholder ${%s} and fill the secret after export" % (name, name))
+    return ("the value of secret %s is not exported: a draft export cannot write a secret value — "
+            "keep the placeholder ${%s} and fill the secret after export" % (name, name))
+
+
+def draft_export(cfg: dict, arg: str, dest: str, mode: str = "", inline_values: bool = False) -> int:
+    """`aipb playbook draft export <name|run-id> <dir>`: the run's current revisions as an ordinary concept folder (D16,
+    D102). A file operation only: it changes no record of the draft run, closes nothing and carries no right or mark."""
+    from . import plan_autorun, plan_case, plan_run_marks, plan_source
+    if mode not in ("", "strict", "flexible"):
+        return _fail("--mode is strict or flexible", 2)
+    dest = os.path.abspath(dest)
+    if os.path.exists(dest) and not os.path.isdir(dest):
+        return _fail("%s is not a directory" % dest)
+    plugin = plan_run_marks.is_run(arg)
+    values: dict = {}
+    masked: set = set()  # secret values of the run the server masks and cannot be exported
+    secret_vals: dict = {}  # secret-named values with a real (non-empty, non-placeholder) value
+    name = arg
+    raw_source = False  # the concept text still holds its placeholders and reads the values file
+    if plugin:
+        d, err = plan_run_marks.fetch(cfg, arg)
+        if d is None:
+            return _fail(err)
+        if d.get("mode") != "draft" and not isinstance(d.get("frame"), dict):
+            return _fail("run %s is not a draft run: a draft export is for Mode: draft" % arg)
+        playbook, vnum = str(d.get("playbook") or ""), int(d.get("version") or 0)
+        view, err = plan_run_marks._version(cfg, playbook, vnum)
+        if view is None:
+            return _fail(err)
+        if not isinstance(view.get("text"), str):
+            return _fail("version %s of %s: the server's answer is not understood" % (vnum, playbook))
+        run_values = {str(k): str(v) for k, v in (d.get("values") or {}).items()
+                      if isinstance(k, str) and isinstance(v, str)} if isinstance(d.get("values"), dict) else {}
+        masked = {k for k in run_values if plan_autorun.secret(k)}
+        secret_vals = {n: v for n, v in run_values.items()
+                       if v and plan_autorun.secret(n) and not plan_source.PLACEHOLDER.fullmatch(v)}
+        fkeys = [f.get("key") for f in (view.get("files") or []) if isinstance(f, dict) and isinstance(f.get("key"), str)]
+        name = playbook or "draft"
+        revs = plan_store.draft_revisions([e for e in (d.get("events") or []) if isinstance(e, dict)])
+        if "concept" in fkeys:
+            raw, err = plan_run_marks._version_file(cfg, playbook, vnum, "concept")
+            if raw is None:
+                return _fail(err)
+            defaults: dict = {}
+            if "values" in fkeys:
+                vtxt, err = plan_run_marks._version_file(cfg, playbook, vnum, "values")
+                if vtxt is None:
+                    return _fail(err)
+                defaults, vprobs = plan_source.parse_values(vtxt)
+                if vprobs:
+                    return _fail("the values of version %s of %s do not parse: %s" % (vnum, playbook, vprobs[0]))
+            includes = {}
+            for key in fkeys:
+                if key.startswith("include:"):
+                    itxt, err = plan_run_marks._version_file(cfg, playbook, vnum, key)
+                    if itxt is None:
+                        return _fail(err)
+                    includes[key[len("include:"):]] = itxt
+            vals = dict(defaults)
+            vals.update(run_values)
+            secret_vals = {n: v for n, v in vals.items()
+                           if v and plan_autorun.secret(n) and not plan_source.PLACEHOLDER.fullmatch(v)}
+            if plan_source.INCLUDE_LINE.search(raw):
+                # includes would point outside the export folder: build the expanded text with the run's values instead
+                spliced, _sprobs = plan_source.assemble_splice(raw, includes)
+                needed = sorted(set(plan_source.PLACEHOLDER.findall(spliced)) - {"PLAN"})
+                missing = [n for n in needed if n not in vals]
+                if missing:
+                    return _fail("the export does not pass check: unexpanded ${%s} — no such value" % missing[0])
+                for n in needed:
+                    why = _secret_refusal(n, vals[n], n in masked)
+                    if why:
+                        return _fail(why)
+                svals = {n: vals[n] for n in needed}
+                svtext = "# values of the draft export of %s\n" % name + "".join(
+                    '%s="%s"\n' % (n, svals[n]) for n in sorted(svals))
+                built, aprobs = plan_source.assemble(raw, svtext, includes, name)
+                if aprobs:
+                    return _fail("the version of run %s does not build: %s" % (arg, aprobs[0]))
+                src_text = built
+            else:
+                src_text = raw
+                raw_source = True
+                values = vals
+        else:
+            # a plan file or an answer without files: the built text; a template answer keeps its placeholders
+            src_text = view["text"]
+            raw_source = bool(plan_source.PLACEHOLDER.search(src_text))
+            values = dict(run_values) if raw_source else {}
+        plan, perr = plan_format.parse(src_text)
+        if plan is None:
+            return _fail("the version of run %s does not parse: %s" % (arg, "; ".join(perr)))
+    else:
+        if not plan_store.valid(arg):
+            return _fail("bad playbook name or run id %r" % arg)
+        try:
+            text, lplan, _sha, _st = load(arg)
+        except ValueError as e:
+            return _fail(str(e))
+        if (lplan.get("mode") or "") != "draft":
+            return _fail("%s is not a draft playbook: a draft export is for Mode: draft" % arg)
+        revs = plan_store.draft_revisions(plan_store.journal(arg))
+        raw = ""
+        src = plan_store.source(arg)
+        if src and src.get("concept"):
+            try:
+                with open(src["concept"], encoding="utf-8", newline="") as f:
+                    raw = f.read()
+            except OSError:
+                raw = ""
+            if raw and plan_source.INCLUDE_LINE.search(raw):
+                raw = ""  # includes would point outside the export folder: export the built text instead
+        if raw:
+            src_text = raw
+            raw_source = True
+            plan, perr = plan_format.parse(raw)
+            if plan is None:
+                return _fail("the concept of %s does not parse: %s" % (arg, "; ".join(perr)))
+            values = _draft_values(arg)
+        else:
+            src_text = text or ""
+            plan = lplan
+        secret_vals = {n: v for n, v in _draft_values(arg).items()
+                       if v and plan_autorun.secret(n) and not plan_source.PLACEHOLDER.fullmatch(v)}
+    if not revs:
+        return _fail("the draft run has no step revisions to export")
+    frame = plan.get("frame") or {}
+    musts = [str(m) for m in (frame.get("must") or [])]
+    steps = [revs[k]["text"] for k in sorted(revs)]
+    if mode == "":
+        mode = "flexible" if any(str(s.get("note") or "").strip() for s in steps) else "strict"
+    if mode == "strict":
+        for s in steps:
+            if str(s.get("note") or "").strip():
+                return _fail("step %s has note: a strict playbook refuses a note — export with --mode flexible" % s["num"])
+    combined = "; ".join(m for m in musts if m.strip())
+    blocks = ["\n".join(_export_step_lines(s, combined if i == len(steps) - 1 else "")) for i, s in enumerate(steps)]
+    propose = _proposal_section(src_text) or _EXPORT_PROPOSAL.rstrip("\n")
+    concept_text = "\n".join(_export_headers(plan, mode)) + "\n\n" + propose + "\n\n```playbook\n" + "\n\n".join(blocks) + "\n```\n"
+    ppath = os.path.join(dest, "playbook.md")
+    vpath = os.path.join(dest, "values.env")
+    needed: List[str] = []
+    if raw_source:
+        needed = sorted(set(plan_source.PLACEHOLDER.findall(concept_text)) - {"PLAN"})
+        missing = [n for n in needed if n not in values]
+        if missing:
+            return _fail("the export does not pass check: unexpanded ${%s} — no such value" % missing[0])
+        for n in needed:
+            why = _secret_refusal(n, values[n], n in masked)
+            if why:
+                return _fail(why)
+    for n, v in secret_vals.items():
+        why = _secret_refusal(n, v, n in masked)
+        if why and v in concept_text:
+            return _fail(why)
+    if inline_values:
+        concept_out = concept_text
+        if raw_source:
+            vals = {n: values[n] for n in needed}
+            vals["PLAN"] = name
+            concept_out, aprobs = plan_source.expand(concept_text, vals, builtin={"PLAN"})
+            if aprobs:
+                return _fail("the export does not pass check: " + aprobs[0])
+        why = _export_checked(cfg, concept_out, [])
+        if why:
+            return _fail(why)
+        os.makedirs(dest, exist_ok=True)
+        with open(ppath, "w", encoding="utf-8", newline="") as f:
+            f.write(concept_out)
+        print("aipb playbook: draft %s exported to %s — playbook.md (%d steps, Mode: %s, values inline)" % (
+            arg, dest, len(steps), mode))
+        return 0
+    vals_out: dict = {}
+    expanded = concept_text
+    if raw_source:
+        vals_out = {n: values[n] for n in needed}
+        vtext = plan_case.values_text("# concept: playbook.md", vals_out)
+        expanded, aprobs = plan_source.assemble(concept_text, vtext, {}, name)
+        why = _export_checked(cfg, expanded, aprobs)
+    else:
+        why = _export_checked(cfg, expanded, [])
+    if why:
+        return _fail(why)
+    os.makedirs(dest, exist_ok=True)
+    cline = plan_case.concept_line(vpath, ppath)
+    vtext = plan_case.values_text(cline, vals_out)
+    with open(ppath, "w", encoding="utf-8", newline="") as f:
+        f.write(concept_text)
+    with open(vpath, "w", encoding="utf-8", newline="") as f:
+        f.write(vtext)
+    print("aipb playbook: draft %s exported to %s — playbook.md (%d steps, Mode: %s) and values.env" % (
+        arg, dest, len(steps), mode))
+    return 0
 
 
 def _begun(name: str, sha: str):
@@ -1834,11 +2211,11 @@ def _attempt_num(text: str):
     return int(text)
 
 
-_VALUE_FLAGS = ("--attempt", "--case", "--concept", "--folder", "--for", "--format", "--from", "--local", "--name",
-                "--off", "--on", "--proof", "--rev", "--role", "--run", "--seen", "--since", "--tag", "--term", "--thread",
-                "--values", "--values-json", "--variant", "--why")
+_VALUE_FLAGS = ("--attempt", "--case", "--concept", "--folder", "--for", "--format", "--from", "--local", "--mode",
+                "--must", "--name", "--off", "--on", "--proof", "--rev", "--role", "--run", "--seen", "--since", "--tag",
+                "--term", "--thread", "--values", "--values-json", "--variant", "--why")
 _KNOWN_FLAGS = frozenset(_VALUE_FLAGS + ("--all", "--card", "--dry-run", "--explanations", "--force", "--full",
-                                         "--help", "--json", "--move", "--rolled-back"))
+                                         "--help", "--inline-values", "--json", "--move", "--rolled-back"))
 
 
 def _missing_msg(flag: str) -> str:
@@ -1881,6 +2258,26 @@ def _opt(rest: List[str], flag: str) -> Tuple[str, List[str]]:
         else:
             i += 1
     return "", rest
+
+
+def _opt_all(rest: List[str], flag: str) -> Tuple[List[str], List[str]]:
+    """Every value of a repeatable flag (`--must <v>` or `--must=<v>`), the rest; a missing value is a usage error."""
+    out: List[str] = []
+    i, prefix = 0, flag + "="
+    while i < len(rest):
+        tok = rest[i]
+        if tok == flag:
+            out.append(_next_value(rest, i, flag))
+            rest = rest[:i] + rest[i + 2:]
+        elif tok.startswith(prefix):
+            value = tok[len(prefix):]
+            if not value:
+                raise _Usage(_missing_msg(flag))
+            out.append(value)
+            rest = rest[:i] + rest[i + 1:]
+        else:
+            i += 1
+    return out, rest
 
 
 TEMPLATE_VERBS = ("start", "done", "fail", "decide", "take", "stop", "wait", "skip", "pause", "choose")
@@ -2110,6 +2507,22 @@ def _main(argv: list, cfg: dict) -> int:
             return 0 if ok else 1
     if cmd == "step" and len(rest) == 2:
         return step_revision(cfg, rest[0], rest[1])
+    if cmd == "draft":
+        sub = rest[0] if rest else ""
+        if sub == "finish":
+            specs, left = _opt_all(rest[1:], "--must")
+            if len(left) != 1:
+                raise _Usage("usage: aipb playbook draft finish <name|run-id> --must <n>=<evidence> …")
+            return draft_finish(cfg, left[0], specs)
+        if sub == "export":
+            mode, left = _opt(rest[1:], "--mode")
+            inline = "--inline-values" in left
+            left = [a for a in left if a != "--inline-values"]
+            if len(left) != 2:
+                raise _Usage("usage: aipb playbook draft export <name|run-id> <dir> [--mode strict|flexible] [--inline-values]")
+            return draft_export(cfg, left[0], left[1], mode, inline)
+        raise _Usage("usage: aipb playbook draft finish <name|run-id> --must <n>=<evidence> … | "
+                     "aipb playbook draft export <name|run-id> <dir> [--mode strict|flexible] [--inline-values]")
     if cmd in ("start", "done", "fail", "wait") or cmd == "choose":
         variant, rest = _opt(rest, "--variant")
         attempt_s, rest = _opt(rest, "--attempt")

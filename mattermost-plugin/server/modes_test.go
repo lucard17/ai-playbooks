@@ -4520,3 +4520,1022 @@ func TestDraftAnAllowedEditNamesTheFrameInTheThread(t *testing.T) {
 		t.Fatalf("no line in the thread about the draft allowed edit: %v", e.srv.sent[posts:])
 	}
 }
+
+// ── Mode: draft, part 2 (D14 mandate bounds and Once, D16 finish, D102) ───────────────────────────────────────────────
+
+func (e *trigEnv) mandateAsk(role, command, run string, reserve bool) map[string]any {
+	e.t.Helper()
+	q := "role=" + url.QueryEscape(role) + "&command=" + url.QueryEscape(command)
+	if run != "" {
+		q += "&run=" + url.QueryEscape(run)
+	}
+	if reserve {
+		q += "&reserve=1"
+	}
+	w := e.do("GET", "/api/v1/mandate?"+q, "bot-alice", nil)
+	if w.Code != http.StatusOK {
+		e.t.Fatalf("mandate: %d %s", w.Code, w.Body.String())
+	}
+	return decode(e.t, w)
+}
+
+func (e *trigEnv) mandateConcurrent(role, command, run string) []map[string]any {
+	e.t.Helper()
+	out := make([]map[string]any, 2)
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	for i := range out {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			<-start
+			w := e.do("GET", "/api/v1/mandate?role="+url.QueryEscape(role)+"&command="+url.QueryEscape(command)+"&run="+url.QueryEscape(run)+"&reserve=1", "bot-alice", nil)
+			if w.Code != http.StatusOK {
+				e.t.Errorf("mandate: %d %s", w.Code, w.Body.String())
+				return
+			}
+			out[i] = decode(e.t, w)
+		}(i)
+	}
+	close(start)
+	wg.Wait()
+	return out
+}
+
+func draftCopyStep(step map[string]any) map[string]any {
+	out := map[string]any{}
+	for k, v := range step {
+		out[k] = v
+	}
+	return out
+}
+
+// draftInjectRevision writes a revision record straight into the run's journal: a revision the routes refuse (an
+// operation outside Allow, two Once names) still has to be refused by the check and the reserve if a journal ever holds
+// one.
+func (e *trigEnv) draftInjectRevision(id, step string, stepMap map[string]any, rev int) {
+	e.t.Helper()
+	raw, _ := json.Marshal(map[string]any(stepMap))
+	now := e.p.now().Unix()
+	ev := RunEvent{Ev: "revision", Step: step, Rev: rev, Fp: Fingerprint(stepMap, "draft"), Text: raw, SHA: e.digest,
+		By: "alice-builder", SID: fmt.Sprintf("inj-rev-%d", rev), TS: float64(now),
+		T: time.Unix(now, 0).Format("2006-01-02T15:04:05-0700"), Via: "api", Origin: OriginPlugin}
+	_, _, err := e.p.transit(id, "", now, func(tc TransitCtx) (Transition, error) {
+		return Transition{Events: []RunEvent{ev}}, nil
+	})
+	if err != nil {
+		e.t.Fatalf("inject revision: %v", err)
+	}
+}
+
+func (e *trigEnv) draftFold(id string) Fold {
+	e.t.Helper()
+	run := e.run(id)
+	planObj, digest, err := e.p.runPlanOf(run)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	evs := e.draftEvents(id)
+	steps := draftStepsOf(draftRevisions(evs))
+	return FoldRunWith(steps, foldRecords(evs, digest), digest, e.p.reagreeDropped(run), planMode(planObj))
+}
+
+func TestDraftMandateChecksRevisionAndFrame(t *testing.T) {
+	e := newTrigEnv(t)
+	allow := "Allow probe: bin/dedic-ssh 19511041 hostname -s\nAllow scan: bin/dedic-ssh 19511041 hostname -a"
+	text := draftPlainText(draftStepText("0100-check", "alice-builder", "`bin/dedic-ssh 19511041 hostname -s`",
+		"`bin/dedic-ssh 19511041 hostname -s` returns host-a", "", ""), "allow", allow, "extra", "Require: the host answers\n")
+	e.shareDraftPlain(text)
+	e.agreeLatest()
+	id := e.requested("alice", nil)
+	e.draftRun(id, "carol")
+	step := draftStepMap(t, text, "0100-check")
+	if w := e.draftStart(id, "bot-alice", "0100-check", step); w.Code != http.StatusOK {
+		t.Fatalf("start: %d %s", w.Code, w.Body.String())
+	}
+	probe := "bin/dedic-ssh 19511041 hostname -s"
+	scan := "bin/dedic-ssh 19511041 hostname -a"
+	m := e.mandateAsk("alice-builder", probe, id, false)
+	if m["ok"] != true || m["run"] != id || m["step"] != "0100-check" || !strings.Contains(m["why"].(string), "step's command") {
+		t.Fatalf("the command of the revision's do: %v", m)
+	}
+	if _, has := m["once"]; has {
+		t.Fatalf("a repeatable operation names a one-time permit: %v", m)
+	}
+	if m := e.mandateAsk("alice-builder", scan, id, false); m["ok"] != false || m["kind"] != "command" ||
+		!strings.Contains(m["why"].(string), "the command is not of step 0100-check of run "+id+": the command is not an operation of the revision's do") {
+		t.Fatalf("a command not in the revision's do: %v", m)
+	}
+	if m := e.mandateAsk("alice-ops", probe, id, false); m["ok"] != false ||
+		!strings.Contains(m["why"].(string), "step 0100-check is alice-builder's, not alice-ops's") {
+		t.Fatalf("another role's mandate: %v", m)
+	}
+	frames := len(e.draftEvents(id))
+	if e.mandateAsk("alice-builder", probe, id, false)["ok"] != true || len(e.draftEvents(id)) != frames {
+		t.Fatal("the check wrote a journal record")
+	}
+	// close the attempt and revise the step to another allowed operation
+	if w := e.draftPost(id, "bot-alice", map[string]any{"ev": "wait", "step": "0100-check", "why": "require: not yet"}); w.Code != http.StatusOK {
+		t.Fatalf("wait: %d %s", w.Code, w.Body.String())
+	}
+	scanText := draftPlainText(draftStepText("0100-check", "alice-builder", "`bin/dedic-ssh 19511041 hostname -a`",
+		"`bin/dedic-ssh 19511041 hostname -a` returns host-a", "", ""), "allow", allow, "extra", "Require: the host answers\n")
+	scanStep := draftStepMap(t, scanText, "0100-check")
+	if w := e.draftRevision(id, "bot-alice", "0100-check", scanStep); w.Code != http.StatusOK {
+		t.Fatalf("revision: %d %s", w.Code, w.Body.String())
+	}
+	if w := e.draftStart(id, "bot-alice", "0100-check", scanStep); w.Code != http.StatusOK {
+		t.Fatalf("start rev 2: %d %s", w.Code, w.Body.String())
+	}
+	if m := e.mandateAsk("alice-builder", scan, id, false); m["ok"] != true || !strings.Contains(m["why"].(string), "step's command") {
+		t.Fatalf("the revised command: %v", m)
+	}
+	if m := e.mandateAsk("alice-builder", probe, id, false); m["ok"] != false || m["kind"] != "command" ||
+		!strings.Contains(m["why"].(string), "not an operation of the revision's do") {
+		t.Fatalf("the old revision's command after the revision: %v", m)
+	}
+	// a revision whose do holds an operation outside Allow (injected: the revision routes refuse it): the mandate
+	// refuses it naming the frame bound, not as a command outside the do
+	outText := draftPlainText(draftStepText("0100-check", "alice-builder", "`bin/dedic-ssh 19511041 hostname -q`",
+		"`bin/dedic-ssh 19511041 hostname -q` returns host-a", "", ""), "allow", allow, "extra", "Require: the host answers\n")
+	e.draftInjectRevision(id, "0100-check", draftStepMap(t, outText, "0100-check"), 3)
+	m = e.mandateAsk("alice-builder", "bin/dedic-ssh 19511041 hostname -q", id, false)
+	if m["ok"] != false || m["kind"] != "command" || !strings.Contains(m["why"].(string), "the operation is not in the frame") ||
+		!strings.Contains(m["why"].(string), "the command is not of step 0100-check of run "+id) {
+		t.Fatalf("an operation of the do outside Allow: %v", m)
+	}
+}
+
+func TestDraftMandateNeverCoversANote(t *testing.T) {
+	e := newTrigEnv(t)
+	allow := "Allow scan: bin/dedic-ssh 19511041 hostname -a\nAllow probe: bin/dedic-ssh 19511041 hostname -s"
+	check := "bin/dedic-ssh 19511041 hostname -a"
+	probe := "bin/dedic-ssh 19511041 hostname -s"
+	stepText := draftStepText("0100-check", "alice-builder", "`"+check+"`", "`"+check+"` returns host-a", "", "")
+	stepText = strings.Replace(stepText, "  say:     Check the host\n",
+		"  say:     Check the host, then the probe `"+probe+"`\n  note    the probe is `"+probe+"`\n", 1)
+	text := draftPlainText(stepText, "allow", allow)
+	e.shareDraftPlain(text)
+	e.agreeLatest()
+	id := e.requested("alice", nil)
+	e.draftRun(id, "carol")
+	if w := e.draftStart(id, "bot-alice", "0100-check", draftStepMap(t, text, "0100-check")); w.Code != http.StatusOK {
+		t.Fatalf("start: %d %s", w.Code, w.Body.String())
+	}
+	if m := e.mandateAsk("alice-builder", check, id, false); m["ok"] != true || !strings.Contains(m["why"].(string), "step's command") {
+		t.Fatalf("the command of the do: %v", m)
+	}
+	for _, cmd := range []string{probe, "the probe is " + probe} {
+		if m := e.mandateAsk("alice-builder", cmd, id, false); m["ok"] != false || m["kind"] != "command" ||
+			!strings.Contains(m["why"].(string), "not an operation of the revision's do") {
+			t.Fatalf("a command written in note/say (%s): %v", cmd, m)
+		}
+	}
+}
+
+func TestDraftOrderUsesLiveEvidenceAtTheMandate(t *testing.T) {
+	e := newTrigEnv(t)
+	allow := "Allow scan: bin/dedic-ssh 19511041 hostname -a\nAllow probe: bin/dedic-ssh 19511041 hostname -s\nAllow book: bin/dedic-ssh 19511041 hostname -q"
+	probeDo := "`bin/dedic-ssh 19511041 hostname -s`"
+	scanDo := "`bin/dedic-ssh 19511041 hostname -a`"
+	bookDo := "`bin/dedic-ssh 19511041 hostname -q`"
+	probe := draftStepText("0100-probe", "alice-builder", probeDo, "`bin/dedic-ssh 19511041 hostname -s` returns host-a", "", "")
+	scan := draftStepText("0200-scan", "alice-builder", scanDo, "`bin/dedic-ssh 19511041 hostname -a` returns host-a", "", "")
+	// the book step's ensure mentions scan: an ensure command is a check and never proves the order
+	book := draftStepText("0300-book", "alice-builder", bookDo, scanDo+" returns host-a", "", "")
+	text := draftPlainText(probe+"\n\n"+scan+"\n\n"+book, "allow", allow, "extra", "Order: scan, probe\n")
+	e.shareDraftPlain(text)
+	e.agreeLatest()
+	id := e.requested("alice", nil)
+	e.draftRun(id, "carol")
+	probeStep := draftStepMap(t, text, "0100-probe")
+	scanStep := draftStepMap(t, text, "0200-scan")
+	bookStep := draftStepMap(t, text, "0300-book")
+	if w := e.draftStart(id, "bot-alice", "0200-scan", scanStep); w.Code != http.StatusOK {
+		t.Fatalf("start scan: %d %s", w.Code, w.Body.String())
+	}
+	if w := e.draftPost(id, "bot-alice", map[string]any{"ev": "done", "step": "0200-scan", "proof": "ok"}); w.Code != http.StatusOK {
+		t.Fatalf("done scan: %d %s", w.Code, w.Body.String())
+	}
+	// the step's revision is recorded now that scan proved the order; it is not started
+	if w := e.draftRevision(id, "bot-alice", "0100-probe", probeStep); w.Code != http.StatusOK {
+		t.Fatalf("revision probe: %d %s", w.Code, w.Body.String())
+	}
+	if w := e.draftStart(id, "bot-alice", "0300-book", bookStep); w.Code != http.StatusOK {
+		t.Fatalf("start book: %d %s", w.Code, w.Body.String())
+	}
+	if w := e.draftPost(id, "bot-alice", map[string]any{"ev": "done", "step": "0300-book", "proof": "ok"}); w.Code != http.StatusOK {
+		t.Fatalf("done book: %d %s", w.Code, w.Body.String())
+	}
+	probeCmd := "bin/dedic-ssh 19511041 hostname -s"
+	m := e.mandateAsk("alice-builder", probeCmd, id, false)
+	if m["ok"] != true || m["step"] != "0100-probe" || !strings.Contains(m["why"].(string), "step's command") {
+		t.Fatalf("probe after scan done: %v", m)
+	}
+	// a new revision of scan drops its done: the person's proof is live, not history
+	scanStep2 := draftCopyStep(scanStep)
+	scanStep2["done"] = scanDo + " returns host-a 1"
+	if w := e.draftRevision(id, "bot-alice", "0200-scan", scanStep2); w.Code != http.StatusOK {
+		t.Fatalf("revision scan: %d %s", w.Code, w.Body.String())
+	}
+	m = e.mandateAsk("alice-builder", probeCmd, id, false)
+	why, _ := m["why"].(string)
+	if m["ok"] != false || m["kind"] != "command" ||
+		!strings.Contains(why, "the operation «"+probeCmd+"» comes after Allow probe in the frame's Order: scan, probe — no completed step has proved scan done") ||
+		!strings.Contains(why, "the command is not of step 0100-probe of run "+id) {
+		t.Fatalf("probe after scan was re-opened (book's ensure mentions scan, and it must not count): %v", m)
+	}
+	if w := e.draftStart(id, "bot-alice", "0200-scan", scanStep2); w.Code != http.StatusOK {
+		t.Fatalf("start scan again: %d %s", w.Code, w.Body.String())
+	}
+	if w := e.draftPost(id, "bot-alice", map[string]any{"ev": "done", "step": "0200-scan", "proof": "ok"}); w.Code != http.StatusOK {
+		t.Fatalf("done scan again: %d %s", w.Code, w.Body.String())
+	}
+	if m := e.mandateAsk("alice-builder", probeCmd, id, false); m["ok"] != true || !strings.Contains(m["why"].(string), "step's command") {
+		t.Fatalf("probe after scan done again: %v", m)
+	}
+}
+
+func TestDraftOnceCheckSpendsNothing(t *testing.T) {
+	e := newTrigEnv(t)
+	allow := "Allow probe: bin/dedic-ssh 19511041 hostname -s\nAllow scan: bin/dedic-ssh 19511041 hostname -a"
+	probe := "bin/dedic-ssh 19511041 hostname -s"
+	text := draftPlainText(draftStepText("0100-check", "alice-builder", "`"+probe+"`", "`"+probe+"` returns host-a", "", ""),
+		"allow", allow, "extra", "Once: probe\n")
+	e.shareDraftPlain(text)
+	e.agreeLatest()
+	id := e.requested("alice", nil)
+	e.draftRun(id, "carol")
+	step := draftStepMap(t, text, "0100-check")
+	// the author records the revision first: the step is in hand and waits
+	if w := e.draftRevision(id, "bot-alice", "0100-check", step); w.Code != http.StatusOK {
+		t.Fatalf("revision: %d %s", w.Code, w.Body.String())
+	}
+	events := len(e.draftEvents(id))
+	// the check (no reserve) spends no permit, even before the step is started
+	m := e.mandateAsk("alice-builder", probe, id, false)
+	if m["ok"] != true || m["once"] != "probe" || !strings.Contains(m["why"].(string), "step's command") {
+		t.Fatalf("the check of a one-time command: %v", m)
+	}
+	if draftCount(e.draftEvents(id), "permit", "") != 0 || len(e.draftEvents(id)) != events {
+		t.Fatal("the check recorded a permit or an event")
+	}
+	// the reserve needs an open attempt
+	m = e.mandateAsk("alice-builder", probe, id, true)
+	if m["ok"] != false || m["kind"] != "command" ||
+		!strings.Contains(m["why"].(string), "the step is not in an open attempt: start it before a one-time operation") {
+		t.Fatalf("reserve without an open attempt: %v", m)
+	}
+	if draftCount(e.draftEvents(id), "permit", "") != 0 {
+		t.Fatal("a refused reserve recorded a permit")
+	}
+	if w := e.do("GET", "/api/v1/mandate?role=alice-builder&command="+url.QueryEscape(probe)+"&run="+id+"&reserve=2", "bot-alice", nil); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "reserve is 1") {
+		t.Fatalf("reserve=2: %d %s", w.Code, w.Body.String())
+	}
+	if w := e.draftPost(id, "bot-alice", map[string]any{"ev": "start", "step": "0100-check", "rev": 1}); w.Code != http.StatusOK {
+		t.Fatalf("start: %d %s", w.Code, w.Body.String())
+	}
+	events = len(e.draftEvents(id))
+	if m := e.mandateAsk("alice-builder", probe, id, false); m["ok"] != true || m["once"] != "probe" {
+		t.Fatalf("the check with an open attempt: %v", m)
+	}
+	if len(e.draftEvents(id)) != events || draftCount(e.draftEvents(id), "permit", "") != 0 {
+		t.Fatal("the check with an open attempt recorded a permit")
+	}
+	m = e.mandateAsk("alice-builder", probe, id, true)
+	if m["ok"] != true || !strings.Contains(m["why"].(string), "step's command") {
+		t.Fatalf("reserve: %v", m)
+	}
+	evs := e.draftEvents(id)
+	if draftCount(evs, "permit", "") != 1 {
+		t.Fatalf("permits after one reserve: %d", draftCount(evs, "permit", ""))
+	}
+	var perm *RunEvent
+	for i := range evs {
+		if evs[i].Ev == "permit" {
+			perm = &evs[i]
+		}
+	}
+	if perm.Op != "probe" || perm.Step != "0100-check" || perm.Rev != 1 || perm.By != "alice-builder" || perm.Via != "api" || perm.Origin != OriginPlugin ||
+		perm.TS <= 0 || perm.T == "" || perm.SHA != e.digest {
+		t.Fatalf("the permit record: %+v", *perm)
+	}
+	// the check now refuses naming the holder, and records nothing
+	events = len(evs)
+	holder := time.Unix(int64(perm.TS), 0).UTC().Format("2006-01-02 15:04 UTC")
+	m = e.mandateAsk("alice-builder", probe, id, false)
+	if m["ok"] != false || m["kind"] != "command" ||
+		!strings.Contains(m["why"].(string), "the operation «probe» is one-time: its permit was given to alice-builder at "+holder) {
+		t.Fatalf("the check after a permit: %v", m)
+	}
+	if len(e.draftEvents(id)) != events {
+		t.Fatal("the refused check recorded an event")
+	}
+	// a request refused for another reason (a command outside the do) records no permit
+	if m := e.mandateAsk("alice-builder", "bin/dedic-ssh 19511041 hostname -a", id, true); m["ok"] != false || m["kind"] != "command" ||
+		!strings.Contains(m["why"].(string), "not an operation of the revision's do") {
+		t.Fatalf("a reserve of a command outside the do: %v", m)
+	}
+	if draftCount(e.draftEvents(id), "permit", "") != 1 {
+		t.Fatal("a refused reserve for another reason recorded a permit")
+	}
+
+	// two commands of the same Once name count as one
+	e2 := newTrigEnv(t)
+	two := "`" + probe + "` and `" + probe + "`"
+	text2 := draftPlainText(draftStepText("0100-check", "alice-builder", two, "`"+probe+"` returns host-a", "", ""),
+		"allow", allow, "extra", "Once: probe\n")
+	e2.shareDraftPlain(text2)
+	e2.agreeLatest()
+	id2 := e2.requested("alice", nil)
+	e2.draftRun(id2, "carol")
+	if w := e2.draftStart(id2, "bot-alice", "0100-check", draftStepMap(t, text2, "0100-check")); w.Code != http.StatusOK {
+		t.Fatalf("a revision with the same one-time command twice: %d %s", w.Code, w.Body.String())
+	}
+	if m := e2.mandateAsk("alice-builder", probe, id2, false); m["ok"] != true || m["once"] != "probe" {
+		t.Fatalf("check of the same command twice: %v", m)
+	}
+	if m := e2.mandateAsk("alice-builder", probe, id2, true); m["ok"] != true || draftCount(e2.draftEvents(id2), "permit", "") != 1 {
+		t.Fatalf("reserve of the same command twice: %v", m)
+	}
+
+	// a repeatable operation is never limited, records no permit, and a reserve of it is refused: an ok reserve must
+	// mean a permit was recorded
+	e3 := newTrigEnv(t)
+	text3 := draftPlainText(draftStepText("0100-check", "alice-builder", "`"+probe+"`", "`"+probe+"` returns host-a", "", ""),
+		"allow", allow)
+	e3.shareDraftPlain(text3)
+	e3.agreeLatest()
+	id3 := e3.requested("alice", nil)
+	e3.draftRun(id3, "carol")
+	if w := e3.draftStart(id3, "bot-alice", "0100-check", draftStepMap(t, text3, "0100-check")); w.Code != http.StatusOK {
+		t.Fatalf("start e3: %d %s", w.Code, w.Body.String())
+	}
+	for i := 0; i < 2; i++ {
+		m := e3.mandateAsk("alice-builder", probe, id3, true)
+		if m["ok"] != false || m["kind"] != "command" ||
+			!strings.Contains(m["why"].(string), "the operation is not one-time in the current revision: a reserve is only for a one-time operation") {
+			t.Fatalf("reserve of a repeatable operation (%d): %v", i, m)
+		}
+		if _, has := m["once"]; has {
+			t.Fatalf("a repeatable operation answered once: %v", m)
+		}
+		if m := e3.mandateAsk("alice-builder", probe, id3, false); m["ok"] != true || !strings.Contains(m["why"].(string), "step's command") {
+			t.Fatalf("check of a repeatable operation (%d): %v", i, m)
+		}
+	}
+	if draftCount(e3.draftEvents(id3), "permit", "") != 0 {
+		t.Fatal("a repeatable operation recorded a permit")
+	}
+
+	// a revision naming two distinct one-time operations is refused by the revision routes, the check and the reserve
+	e4 := newTrigEnv(t)
+	both := "`" + probe + "` then `bin/dedic-ssh 19511041 hostname -a`"
+	text4 := draftPlainText(draftStepText("0100-check", "alice-builder", both, "`"+probe+"` returns host-a", "", ""),
+		"allow", allow, "extra", "Once: probe, scan\n")
+	e4.shareDraftPlain(text4)
+	e4.agreeLatest()
+	id4 := e4.requested("alice", nil)
+	e4.draftRun(id4, "carol")
+	step4 := draftStepMap(t, text4, "0100-check")
+	for _, w := range []*httptest.ResponseRecorder{e4.draftStart(id4, "bot-alice", "0100-check", step4), e4.draftRevision(id4, "bot-alice", "0100-check", step4)} {
+		if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "the revision uses more than one one-time operation: Allow probe, Allow scan") ||
+			!strings.Contains(w.Body.String(), "a revision uses at most one one-time operation") {
+			t.Fatalf("two one-time operations in a revision: %d %s", w.Code, w.Body.String())
+		}
+	}
+	if draftCount(e4.draftEvents(id4), "revision", "") != 0 || draftCount(e4.draftEvents(id4), "start", "") != 0 {
+		t.Fatal("a refused two-one-time revision was written")
+	}
+	e4.draftInjectRevision(id4, "0100-check", step4, 1)
+	for _, reserve := range []bool{false, true} {
+		m := e4.mandateAsk("alice-builder", probe, id4, reserve)
+		if m["ok"] != false || m["kind"] != "command" ||
+			!strings.Contains(m["why"].(string), "the revision uses more than one one-time operation: Allow probe, Allow scan") {
+			t.Fatalf("the mandate of a two-one-time revision (reserve=%v): %v", reserve, m)
+		}
+	}
+	if draftCount(e4.draftEvents(id4), "permit", "") != 0 {
+		t.Fatal("a refused two-one-time reserve recorded a permit")
+	}
+}
+
+func TestDraftOnceOnePermit(t *testing.T) {
+	e := newTrigEnv(t)
+	probe := "bin/dedic-ssh 19511041 hostname -s"
+	text := draftPlainText(draftStepText("0100-check", "alice-builder", "`"+probe+"`", "`"+probe+"` returns host-a", "", ""),
+		"extra", "Once: probe\n")
+	e.shareDraftPlain(text)
+	e.agreeLatest()
+	id := e.requested("alice", nil)
+	e.draftRun(id, "carol")
+	if w := e.draftStart(id, "bot-alice", "0100-check", draftStepMap(t, text, "0100-check")); w.Code != http.StatusOK {
+		t.Fatalf("start: %d %s", w.Code, w.Body.String())
+	}
+	ans := e.mandateConcurrent("alice-builder", probe, id)
+	ok, refused := 0, 0
+	for _, m := range ans {
+		if m == nil {
+			t.Fatal("a concurrent reserve returned no answer")
+		}
+		if m["ok"] == true {
+			ok++
+			if m["step"] != "0100-check" || !strings.Contains(m["why"].(string), "step's command") {
+				t.Fatalf("the winning reserve: %v", m)
+			}
+		} else {
+			refused++
+			if m["kind"] != "command" || !strings.Contains(m["why"].(string), "the operation «probe» is one-time: its permit was given to alice-builder at") {
+				t.Fatalf("the losing reserve: %v", m)
+			}
+		}
+	}
+	if ok != 1 || refused != 1 {
+		t.Fatalf("concurrent reserves: %d covered, %d refused", ok, refused)
+	}
+	if n := draftCount(e.draftEvents(id), "permit", ""); n != 1 {
+		t.Fatalf("permits after two concurrent reserves: %d", n)
+	}
+}
+
+func TestDraftOnceLostReplyBlocksTheRetry(t *testing.T) {
+	probe := "bin/dedic-ssh 19511041 hostname -s"
+	holderLine := "the operation «probe» is one-time: its permit was given to alice-builder at"
+	// a: the reserve's reply is lost, the retry is refused; a fail that says the command did not run frees the op
+	// within Attempts
+	e := newTrigEnv(t)
+	step := strings.Replace(draftStepText("0100-check", "alice-builder", "`"+probe+"`", "`"+probe+"` returns host-a", "", ""),
+		"  else    stop", "  else    fix 1", 1)
+	text := draftPlainText(step, "attempts", "Attempts: 2", "extra", "Once: probe\nRequire: the host answers\n")
+	e.shareDraftPlain(text)
+	e.agreeLatest()
+	id := e.requested("alice", nil)
+	e.draftRun(id, "carol")
+	stepMap := draftStepMap(t, text, "0100-check")
+	if w := e.draftStart(id, "bot-alice", "0100-check", stepMap); w.Code != http.StatusOK {
+		t.Fatalf("start 1: %d %s", w.Code, w.Body.String())
+	}
+	if m := e.mandateAsk("alice-builder", probe, id, true); m["ok"] != true {
+		t.Fatalf("reserve 1: %v", m)
+	}
+	// the caller saw no answer: it retries the reserve and is refused naming the holder
+	m := e.mandateAsk("alice-builder", probe, id, true)
+	if m["ok"] != false || m["kind"] != "command" || !strings.Contains(m["why"].(string), holderLine) {
+		t.Fatalf("the retry after a lost reply: %v", m)
+	}
+	if n := draftCount(e.draftEvents(id), "permit", ""); n != 1 {
+		t.Fatalf("permits after a retry: %d", n)
+	}
+	// the actor reconciles: the command did not run, recorded by a fail whose reason says so
+	if w := e.draftPost(id, "bot-alice", map[string]any{"ev": "fail", "step": "0100-check", "why": "not run: no connection"}); w.Code != http.StatusOK {
+		t.Fatalf("fail not run: %d %s", w.Code, w.Body.String())
+	}
+	if m := e.mandateAsk("alice-builder", probe, id, false); m["ok"] != true || m["once"] != "probe" {
+		t.Fatalf("the check after a settled not-run outcome: %v", m)
+	}
+	if w := e.draftStart(id, "bot-alice", "0100-check", stepMap); w.Code != http.StatusOK {
+		t.Fatalf("start 2: %d %s", w.Code, w.Body.String())
+	}
+	if m := e.mandateAsk("alice-builder", probe, id, true); m["ok"] != true {
+		t.Fatalf("reserve 2 after the settled not-run outcome: %v", m)
+	}
+	if m := e.mandateAsk("alice-builder", probe, id, true); m["ok"] != false || !strings.Contains(m["why"].(string), holderLine) {
+		t.Fatalf("the retry of reserve 2: %v", m)
+	}
+	if n := draftCount(e.draftEvents(id), "permit", ""); n != 2 {
+		t.Fatalf("permits after two reserves: %d", n)
+	}
+	if w := e.draftPost(id, "bot-alice", map[string]any{"ev": "wait", "step": "0100-check", "why": "not run: the client stopped before connecting"}); w.Code != http.StatusOK {
+		t.Fatalf("wait not run: %d %s", w.Code, w.Body.String())
+	}
+	// Attempts is spent: no new start (and so no reserve) may be asked
+	w := e.draftStart(id, "bot-alice", "0100-check", stepMap)
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "used all 2 attempts") {
+		t.Fatalf("a third start past Attempts: %d %s", w.Code, w.Body.String())
+	}
+	if m := e.mandateAsk("alice-builder", probe, id, true); m["ok"] != false ||
+		!strings.Contains(m["why"].(string), "the step is not in an open attempt: start it before a one-time operation") {
+		t.Fatalf("reserve past Attempts: %v", m)
+	}
+	if draftCount(e.draftEvents(id), "start", "") != 2 || draftCount(e.draftEvents(id), "permit", "") != 2 {
+		t.Fatalf("starts or permits after the refused start: %d starts, %d permits", draftCount(e.draftEvents(id), "start", ""), draftCount(e.draftEvents(id), "permit", ""))
+	}
+
+	// b: a wait that does not show the command did not run leaves the outcome unknown and blocks the next reserve even
+	// in a new open attempt
+	e2 := newTrigEnv(t)
+	text2 := draftPlainText(draftStepText("0100-check", "alice-builder", "`"+probe+"`", "`"+probe+"` returns host-a", "", ""),
+		"extra", "Once: probe\nRequire: the host answers\n")
+	e2.shareDraftPlain(text2)
+	e2.agreeLatest()
+	id2 := e2.requested("alice", nil)
+	e2.draftRun(id2, "carol")
+	stepMap2 := draftStepMap(t, text2, "0100-check")
+	if w := e2.draftStart(id2, "bot-alice", "0100-check", stepMap2); w.Code != http.StatusOK {
+		t.Fatalf("start b: %d %s", w.Code, w.Body.String())
+	}
+	if m := e2.mandateAsk("alice-builder", probe, id2, true); m["ok"] != true {
+		t.Fatalf("reserve b: %v", m)
+	}
+	// "not running" is not the bounded phrase "not run": the outcome stays unknown
+	if w := e2.draftPost(id2, "bot-alice", map[string]any{"ev": "wait", "step": "0100-check", "why": "require: the service is not running yet"}); w.Code != http.StatusOK {
+		t.Fatalf("wait b: %d %s", w.Code, w.Body.String())
+	}
+	if w := e2.draftStart(id2, "bot-alice", "0100-check", stepMap2); w.Code != http.StatusOK {
+		t.Fatalf("start b 2: %d %s", w.Code, w.Body.String())
+	}
+	if m := e2.mandateAsk("alice-builder", probe, id2, false); m["ok"] != false || m["kind"] != "command" || !strings.Contains(m["why"].(string), holderLine) {
+		t.Fatalf("the check with an unknown outcome: %v", m)
+	}
+	if m := e2.mandateAsk("alice-builder", probe, id2, true); m["ok"] != false || m["kind"] != "command" || !strings.Contains(m["why"].(string), holderLine) {
+		t.Fatalf("a reserve with an unknown outcome: %v", m)
+	}
+	if n := draftCount(e2.draftEvents(id2), "permit", ""); n != 1 {
+		t.Fatalf("permits with an unknown outcome: %d", n)
+	}
+
+	// d: a wait with an unknown outcome does not settle the permit for good: a later fail saying the command did not run
+	// (the latest outcome) frees the operation for a new reserve within Attempts
+	e4 := newTrigEnv(t)
+	step4 := strings.Replace(draftStepText("0100-check", "alice-builder", "`"+probe+"`", "`"+probe+"` returns host-a", "", ""),
+		"  else    stop", "  else    fix 1", 1)
+	text4 := draftPlainText(step4, "attempts", "Attempts: 4", "extra", "Once: probe\nRequire: the host answers\n")
+	e4.shareDraftPlain(text4)
+	e4.agreeLatest()
+	id4 := e4.requested("alice", nil)
+	e4.draftRun(id4, "carol")
+	stepMap4 := draftStepMap(t, text4, "0100-check")
+	if w := e4.draftStart(id4, "bot-alice", "0100-check", stepMap4); w.Code != http.StatusOK {
+		t.Fatalf("start d: %d %s", w.Code, w.Body.String())
+	}
+	if m := e4.mandateAsk("alice-builder", probe, id4, true); m["ok"] != true {
+		t.Fatalf("reserve d: %v", m)
+	}
+	if w := e4.draftPost(id4, "bot-alice", map[string]any{"ev": "wait", "step": "0100-check", "why": "require: the host does not answer yet"}); w.Code != http.StatusOK {
+		t.Fatalf("wait d: %d %s", w.Code, w.Body.String())
+	}
+	if w := e4.draftStart(id4, "bot-alice", "0100-check", stepMap4); w.Code != http.StatusOK {
+		t.Fatalf("start d 2: %d %s", w.Code, w.Body.String())
+	}
+	if w := e4.draftPost(id4, "bot-alice", map[string]any{"ev": "fail", "step": "0100-check", "why": "not run: the client stopped before connecting"}); w.Code != http.StatusOK {
+		t.Fatalf("fail not run d: %d %s", w.Code, w.Body.String())
+	}
+	if w := e4.draftStart(id4, "bot-alice", "0100-check", stepMap4); w.Code != http.StatusOK {
+		t.Fatalf("start d 3: %d %s", w.Code, w.Body.String())
+	}
+	if m := e4.mandateAsk("alice-builder", probe, id4, false); m["ok"] != true || m["once"] != "probe" {
+		t.Fatalf("the check after a later not-run fail: %v", m)
+	}
+	if m := e4.mandateAsk("alice-builder", probe, id4, true); m["ok"] != true || m["once"] != "probe" {
+		t.Fatalf("reserve after a later not-run fail: %v", m)
+	}
+	if n := draftCount(e4.draftEvents(id4), "permit", ""); n != 2 {
+		t.Fatalf("permits after a later not-run fail: %d", n)
+	}
+
+	// c: done closes the operation for good, even after the step is re-opened by a new revision
+	e3 := newTrigEnv(t)
+	steps3 := draftStepText("0100-check", "alice-builder", "`"+probe+"`", "`"+probe+"` returns host-a", "", "") + "\n\n" +
+		draftStepText("0200-more", "alice-builder", "`"+probe+"`", "`"+probe+"` returns host-a", "", "")
+	text3 := draftPlainText(steps3, "extra", "Once: probe\n")
+	e3.shareDraftPlain(text3)
+	e3.agreeLatest()
+	id3 := e3.requested("alice", nil)
+	e3.draftRun(id3, "carol")
+	step3 := draftStepMap(t, text3, "0100-check")
+	if w := e3.draftStart(id3, "bot-alice", "0100-check", step3); w.Code != http.StatusOK {
+		t.Fatalf("start c: %d %s", w.Code, w.Body.String())
+	}
+	if m := e3.mandateAsk("alice-builder", probe, id3, true); m["ok"] != true {
+		t.Fatalf("reserve c: %v", m)
+	}
+	if w := e3.draftPost(id3, "bot-alice", map[string]any{"ev": "done", "step": "0100-check", "proof": "ok"}); w.Code != http.StatusOK {
+		t.Fatalf("done c: %d %s", w.Code, w.Body.String())
+	}
+	reopened := draftCopyStep(step3)
+	reopened["done"] = "`" + probe + "` returns host-a 1"
+	if w := e3.draftRevision(id3, "bot-alice", "0100-check", reopened); w.Code != http.StatusOK {
+		t.Fatalf("revision c: %d %s", w.Code, w.Body.String())
+	}
+	if w := e3.draftStart(id3, "bot-alice", "0100-check", reopened); w.Code != http.StatusOK {
+		t.Fatalf("start c again: %d %s", w.Code, w.Body.String())
+	}
+	doneLine := "the operation «probe» is one-time: it is done (its permit was given to alice-builder at"
+	if m := e3.mandateAsk("alice-builder", probe, id3, false); m["ok"] != false || m["kind"] != "command" || !strings.Contains(m["why"].(string), doneLine) {
+		t.Fatalf("the check after done and a re-opened revision: %v", m)
+	}
+	if m := e3.mandateAsk("alice-builder", probe, id3, true); m["ok"] != false || m["kind"] != "command" || !strings.Contains(m["why"].(string), doneLine) {
+		t.Fatalf("a reserve after done and a re-opened revision: %v", m)
+	}
+	if n := draftCount(e3.draftEvents(id3), "permit", ""); n != 1 {
+		t.Fatalf("permits after done and a re-opened revision: %d", n)
+	}
+}
+
+func TestDraftFinishNeedsEveryEvidence(t *testing.T) {
+	e := newTrigEnv(t)
+	steps := draftStepText("0100-check", "alice-builder", draftCheckDo, draftCheckEnsure, "", "") + "\n\n" +
+		draftStepText("0200-more", "alice-builder", draftCheckDo, draftCheckEnsure, "0100-check", "")
+	text := draftPlainText(steps, "must", "Must: the output names host-a 200\nMust: the disk shows 40G free",
+		"extra", "Require: the host answers\n")
+	planObj, errs := ParsePlan(text)
+	if planObj == nil || len(errs) != 0 || len(planObj.Frame.Must) != 2 {
+		t.Fatalf("the two Must criteria: %v %v", errs, planObj)
+	}
+	e.shareDraftPlain(text)
+	e.agreeLatest()
+	id := e.requested("alice", nil)
+	e.draftRun(id, "carol")
+	if w := e.draftStart(id, "bot-alice", "0100-check", draftStepMap(t, text, "0100-check")); w.Code != http.StatusOK {
+		t.Fatalf("start: %d %s", w.Code, w.Body.String())
+	}
+	c1, c2 := planObj.Frame.Must[0], planObj.Frame.Must[1]
+	finish := func(user string, sid string, evs []map[string]any) *httptest.ResponseRecorder {
+		return e.do("POST", "/api/v1/runs/"+id+"/finish", user, map[string]any{"evidence": evs, "sid": sid})
+	}
+	// an open attempt blocks the completion
+	w := finish("bot-alice", "fin-1", []map[string]any{{"must": c1, "evidence": "192.0.2.1 answers"}, {"must": c2, "evidence": "free 40G"}})
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "step 0100-check is in its attempt 1; close it with fail or wait before finishing the draft") {
+		t.Fatalf("finish in an open attempt: %d %s", w.Code, w.Body.String())
+	}
+	if draftCount(e.draftEvents(id), "finish", "") != 0 {
+		t.Fatal("a refused finish was recorded")
+	}
+	if w := e.draftPost(id, "bot-alice", map[string]any{"ev": "done", "step": "0100-check", "proof": "ok"}); w.Code != http.StatusOK {
+		t.Fatalf("done: %d %s", w.Code, w.Body.String())
+	}
+	// a second step started and left waiting: the finished status comes from the completion record, not from all steps being done
+	if w := e.draftStart(id, "bot-alice", "0200-more", draftStepMap(t, text, "0200-more")); w.Code != http.StatusOK {
+		t.Fatalf("start 0200: %d %s", w.Code, w.Body.String())
+	}
+	if w := e.draftPost(id, "bot-alice", map[string]any{"ev": "wait", "step": "0200-more", "why": "require: not yet"}); w.Code != http.StatusOK {
+		t.Fatalf("wait 0200: %d %s", w.Code, w.Body.String())
+	}
+	cards := len(e.cards.order)
+	// the missing criterion is named and nothing is recorded
+	w = finish("bot-alice", "fin-1", []map[string]any{{"must": c1, "evidence": "192.0.2.1 answers"}})
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "the criterion «"+c2+"» has no evidence: a draft finish names one evidence for every Must: criterion") {
+		t.Fatalf("finish with a missing criterion: %d %s", w.Code, w.Body.String())
+	}
+	// an unknown criterion, a malformed item and a duplicate are refused
+	if w := finish("bot-alice", "fin-1", []map[string]any{{"must": "not a criterion", "evidence": "x"}}); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "the criterion «not a criterion» is not a Must: criterion of the frame") {
+		t.Fatalf("finish with an unknown criterion: %d %s", w.Code, w.Body.String())
+	}
+	if w := finish("bot-alice", "fin-1", []map[string]any{{"must": "", "evidence": "x"}}); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "a finish names the Must: criterion of every evidence") {
+		t.Fatalf("finish with an empty criterion: %d %s", w.Code, w.Body.String())
+	}
+	if w := finish("bot-alice", "fin-1", []map[string]any{{"must": c1, "evidence": "x"}, {"must": c1, "evidence": "y"}}); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "is given twice") {
+		t.Fatalf("finish with a duplicate criterion: %d %s", w.Code, w.Body.String())
+	}
+	if draftCount(e.draftEvents(id), "finish", "") != 0 {
+		t.Fatal("a refused finish wrote a finish record")
+	}
+	// only a session of the author or a performer finishes the draft
+	w = finish("bot-bob", "fin-1", []map[string]any{{"must": c1, "evidence": "192.0.2.1 answers"}, {"must": c2, "evidence": "free 40G"}})
+	if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "only a session of the author or a performer may finish the draft") {
+		t.Fatalf("a non-actor finish: %d %s", w.Code, w.Body.String())
+	}
+	// every criterion with its evidence: one transition, no card, no press
+	w = finish("bot-alice", "fin-1", []map[string]any{{"must": c1, "evidence": "192.0.2.1 answers"}, {"must": c2, "evidence": "free 40G"}})
+	if w.Code != http.StatusOK {
+		t.Fatalf("finish: %d %s", w.Code, w.Body.String())
+	}
+	ans := decode(t, w)
+	if ans["finished"] != true || ans["run"] != id || ans["dup"] != false {
+		t.Fatalf("the finish answer: %v", ans)
+	}
+	got := ans["event"].(map[string]any)
+	wantProof := c1 + ": 192.0.2.1 answers; " + c2 + ": free 40G"
+	if got["ev"] != "finish" || got["by"] != "alice-builder" || got["sid"] != "fin-1" || got["sha"] != e.digest ||
+		got["via"] != "api" || got["origin"] != OriginPlugin || got["proof"] != wantProof {
+		t.Fatalf("the finish record: %v", got)
+	}
+	if draftCount(e.draftEvents(id), "finish", "") != 1 {
+		t.Fatalf("finish records: %d", draftCount(e.draftEvents(id), "finish", ""))
+	}
+	if len(e.cards.order) != cards {
+		t.Fatalf("a finish ordered a card: %v", e.cards.order[cards:])
+	}
+	if r := e.run(id); r.Phase != "finished" {
+		t.Fatalf("the run phase after finish: %q", r.Phase)
+	}
+	if f := e.draftFold(id); !f.Finished || f.Status != "done" {
+		t.Fatalf("the fold after finish: finished=%v status=%q", f.Finished, f.Status)
+	}
+	v := decode(t, e.do("GET", "/api/v1/runs/"+id, "bob", nil))
+	if v["state"] != "done" || v["status"] != "done" || v["phase"] != "finished" {
+		t.Fatalf("the run page after finish: state=%v status=%v phase=%v", v["state"], v["status"], v["phase"])
+	}
+	// the same session repeats its finish: the record stands (dup), no second record
+	w = finish("bot-alice", "fin-1", []map[string]any{{"must": c1, "evidence": "192.0.2.1 answers"}, {"must": c2, "evidence": "free 40G"}})
+	if w.Code != http.StatusOK || decode(t, w)["dup"] != true || draftCount(e.draftEvents(id), "finish", "") != 1 {
+		t.Fatalf("a repeated finish of the same session: %d %s", w.Code, w.Body.String())
+	}
+	// another session's finish is refused: the draft run is already finished
+	w = finish("bot-alice", "fin-2", []map[string]any{{"must": c1, "evidence": "a"}, {"must": c2, "evidence": "b"}})
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "the draft run is already finished") {
+		t.Fatalf("a second finish: %d %s", w.Code, w.Body.String())
+	}
+	if draftCount(e.draftEvents(id), "finish", "") != 1 {
+		t.Fatal("a second finish recorded a record")
+	}
+}
+
+func TestDraftFinishRefusesFinalAndUnstartedRuns(t *testing.T) {
+	e := newTrigEnv(t)
+	text := draftPlainText(draftStepText("0100-check", "alice-builder", draftCheckDo, draftCheckEnsure, "", ""),
+		"extra", "Require: the host answers\n")
+	planObj, errs := ParsePlan(text)
+	if planObj == nil || len(errs) != 0 {
+		t.Fatalf("parse: %v", errs)
+	}
+	e.shareDraftPlain(text)
+	e.agreeLatest()
+	id := e.requested("alice", nil)
+	evs := []map[string]any{{"must": planObj.Frame.Must[0], "evidence": "192.0.2.1 answers"}}
+	finish := func(sid string) *httptest.ResponseRecorder {
+		return e.do("POST", "/api/v1/runs/"+id+"/finish", "bot-alice", map[string]any{"evidence": evs, "sid": sid})
+	}
+	setPhase := func(phase string) {
+		_, _, err := e.p.store.Transit(id, "", e.p.now().Unix(), func(tc TransitCtx) (Transition, error) {
+			next := tc.Run
+			next.Phase = phase
+			return Transition{Next: &next}, nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	// a run before its go takes no finish, whatever its not-started phase
+	for _, phase := range []string{PhaseRequested, PhaseQueued, PhaseLapsed, PhaseDeclined} {
+		setPhase(phase)
+		w := finish("fin-" + phase)
+		if w.Code != http.StatusConflict ||
+			!strings.Contains(w.Body.String(), "the run has not started (it is "+phase+"): no step is marked before its go") {
+			t.Fatalf("finish of a %s run: %d %s", phase, w.Code, w.Body.String())
+		}
+	}
+	// a cancelled run is final
+	setPhase(PhaseCancelled)
+	if w := finish("fin-cancelled"); w.Code != http.StatusConflict ||
+		!strings.Contains(w.Body.String(), "the run was cancelled: it takes no more marks") {
+		t.Fatalf("finish of a cancelled run: %d %s", w.Code, w.Body.String())
+	}
+	if draftCount(e.draftEvents(id), "finish", "") != 0 {
+		t.Fatal("a refused finish on an unstarted or cancelled run recorded a finish")
+	}
+
+	// a stopped run's fold status is final too
+	e2 := newTrigEnv(t)
+	e2.shareDraftPlain(text)
+	e2.agreeLatest()
+	id2 := e2.requested("alice", nil)
+	e2.draftRun(id2, "carol")
+	if w := e2.draftStart(id2, "bot-alice", "0100-check", draftStepMap(t, text, "0100-check")); w.Code != http.StatusOK {
+		t.Fatalf("start stopped run: %d %s", w.Code, w.Body.String())
+	}
+	if w := e2.draftPost(id2, "bot-alice", map[string]any{"ev": "stop", "step": "0100-check", "why": "a person stops it"}); w.Code != http.StatusOK {
+		t.Fatalf("stop: %d %s", w.Code, w.Body.String())
+	}
+	if f := e2.draftFold(id2); f.Status != "stopped" {
+		t.Fatalf("the fold after stop: %q", f.Status)
+	}
+	w := e2.do("POST", "/api/v1/runs/"+id2+"/finish", "bot-alice", map[string]any{
+		"evidence": []map[string]any{{"must": planObj.Frame.Must[0], "evidence": "ok"}}, "sid": "fin-stopped"})
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "the run is final (stopped): it takes no more marks") {
+		t.Fatalf("finish of a stopped run: %d %s", w.Code, w.Body.String())
+	}
+	if draftCount(e2.draftEvents(id2), "finish", "") != 0 {
+		t.Fatal("a refused finish on a stopped run recorded a finish")
+	}
+}
+
+func TestDraftFinishAcceptsALongCriterion(t *testing.T) {
+	e := newTrigEnv(t)
+	long := "the output names host-a 200 and " + strings.Repeat("x", maxRunField+20)
+	text := draftPlainText(draftStepText("0100-check", "alice-builder", draftCheckDo, draftCheckEnsure, "", ""),
+		"must", "Must: "+long, "extra", "Require: the host answers\n")
+	planObj, errs := ParsePlan(text)
+	if planObj == nil || len(errs) != 0 || len(planObj.Frame.Must) != 1 || planObj.Frame.Must[0] != long {
+		t.Fatalf("the long criterion: %v %v", errs, planObj)
+	}
+	e.shareDraftPlain(text)
+	e.agreeLatest()
+	id := e.requested("alice", nil)
+	e.draftRun(id, "carol")
+	if w := e.draftStart(id, "bot-alice", "0100-check", draftStepMap(t, text, "0100-check")); w.Code != http.StatusOK {
+		t.Fatalf("start: %d %s", w.Code, w.Body.String())
+	}
+	if w := e.draftPost(id, "bot-alice", map[string]any{"ev": "done", "step": "0100-check", "proof": "ok"}); w.Code != http.StatusOK {
+		t.Fatalf("done: %d %s", w.Code, w.Body.String())
+	}
+	finish := func(must, evidence string) *httptest.ResponseRecorder {
+		return e.do("POST", "/api/v1/runs/"+id+"/finish", "bot-alice", map[string]any{
+			"evidence": []map[string]any{{"must": must, "evidence": evidence}}, "sid": "fin-long"})
+	}
+	// malformed evidence names its own rule before the transition
+	if w := finish(long+"\x01", "ok"); w.Code != http.StatusBadRequest ||
+		!strings.Contains(w.Body.String(), "the Must: criterion of an evidence has a control character") {
+		t.Fatalf("a criterion with a control character: %d %s", w.Code, w.Body.String())
+	}
+	if w := finish(long, "ok\x01"); w.Code != http.StatusBadRequest ||
+		!strings.Contains(w.Body.String(), "has a control character") {
+		t.Fatalf("an evidence with a control character: %d %s", w.Code, w.Body.String())
+	}
+	w := finish(long, "printed host-a 200")
+	if w.Code != http.StatusOK {
+		t.Fatalf("finish with a criterion longer than the short field limit: %d %s", w.Code, w.Body.String())
+	}
+	if got := decode(t, w)["event"].(map[string]any); got["proof"] != long+": printed host-a 200" {
+		t.Fatalf("the proof of the long criterion: %v", got)
+	}
+}
+
+func TestDraftFinishProofBoundary(t *testing.T) {
+	crit := func(n int) string {
+		prefix := "the output names host-a 200 "
+		return prefix + strings.Repeat("x", n-len(prefix))
+	}
+	finish := func(criterion, evidence string) *httptest.ResponseRecorder {
+		e := newTrigEnv(t)
+		text := draftPlainText(draftStepText("0100-check", "alice-builder", draftCheckDo, draftCheckEnsure, "", ""),
+			"must", "Must: "+criterion, "extra", "Require: the host answers\n")
+		planObj, errs := ParsePlan(text)
+		if planObj == nil || len(errs) != 0 || len(planObj.Frame.Must) != 1 {
+			t.Fatalf("the boundary criterion of %d runes: %v %v", len(criterion), errs, planObj)
+		}
+		e.shareDraftPlain(text)
+		e.agreeLatest()
+		id := e.requested("alice", nil)
+		e.draftRun(id, "carol")
+		if w := e.draftStart(id, "bot-alice", "0100-check", draftStepMap(t, text, "0100-check")); w.Code != http.StatusOK {
+			t.Fatalf("start: %d %s", w.Code, w.Body.String())
+		}
+		if w := e.draftPost(id, "bot-alice", map[string]any{"ev": "done", "step": "0100-check", "proof": "ok"}); w.Code != http.StatusOK {
+			t.Fatalf("done: %d %s", w.Code, w.Body.String())
+		}
+		return e.do("POST", "/api/v1/runs/"+id+"/finish", "bot-alice", map[string]any{
+			"evidence": []map[string]any{{"must": criterion, "evidence": evidence}}, "sid": "fin-b"})
+	}
+	// the longest accepted criterion leaves ": " and one rune of evidence inside the 4000-rune proof
+	at := crit(maxFinishCriterion)
+	w := finish(at, "x")
+	if w.Code != http.StatusOK {
+		t.Fatalf("finish at the proof bound: %d %s", w.Code, w.Body.String())
+	}
+	if got := decode(t, w)["event"].(map[string]any); got["proof"] != at+": x" || len(got["proof"].(string)) != maxRunLong {
+		t.Fatalf("the proof at the bound: %v", got)
+	}
+	// one rune over the criterion bound is refused naming the criterion's limit
+	if w := finish(crit(maxFinishCriterion+1), "x"); w.Code != http.StatusBadRequest ||
+		!strings.Contains(w.Body.String(), "the Must: criterion of an evidence is too long") {
+		t.Fatalf("a criterion over its bound: %d %s", w.Code, w.Body.String())
+	}
+	// a criterion inside its bound whose evidence pushes the joined proof over is refused naming the proof limit
+	if w := finish(at, "ok"); w.Code != http.StatusBadRequest ||
+		!strings.Contains(w.Body.String(), "the finish proof is too long: the «criterion: evidence» parts joined by «; » must fit 4000 characters") {
+		t.Fatalf("a proof over its bound: %d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestDraftEndToEndSSHCheck(t *testing.T) {
+	e := newTrigEnv(t)
+	probe := "bin/dedic-ssh 19511041 hostname -s"
+	text := draftPlainText(draftStepText("0100-check", "alice-builder", "`"+probe+"`", "`"+probe+"` returns host-a 200", "", ""),
+		"extra", "Once: probe\nOrder: probe\n")
+	e.shareDraftPlain(text)
+	digest := e.digest
+	e.agreeLatest()
+	ags, _ := e.p.store.Agreements(e.name)
+	foundAg := false
+	for _, a := range ags {
+		if a.Digest == digest && a.EndedAt == 0 {
+			foundAg = true
+		}
+	}
+	if !foundAg {
+		t.Fatalf("the agreement is not keyed on the frame digest %s: %+v", digest, ags)
+	}
+	planObj, errs := ParsePlan(text)
+	if planObj == nil || len(errs) != 0 {
+		t.Fatalf("parse: %v", errs)
+	}
+	card := strings.Join(draftCardLines("en", planObj), "\n")
+	for _, needle := range []string{"draft", "One-time: probe", "check spends no permit; reserve is taken on launch; an unknown result blocks a repeat until reconciled"} {
+		if !strings.Contains(card, needle) {
+			t.Fatalf("the draft card lacks %q: %s", needle, card)
+		}
+	}
+	id := e.requested("alice", nil)
+	e.draftRun(id, "carol")
+	// the mandate check spends no permit
+	events := len(e.draftEvents(id))
+	if m := e.mandateAsk("alice-builder", probe, id, false); m["ok"] != false {
+		// no revision is recorded yet: no step is in hand for a work command
+		t.Fatalf("a check before a revision covers a command: %v", m)
+	}
+	if len(e.draftEvents(id)) != events {
+		t.Fatal("the refused check wrote an event")
+	}
+	step := draftStepMap(t, text, "0100-check")
+	// D14: the operations outside the allowance are refused, naming the operation; nothing is recorded
+	for _, bad := range []string{
+		"bin/dedic-bootstrap 19511041 hostname -s",
+		"ssh 19511041 hostname -s",
+		"qm 19511041 hostname -s",
+		"bin/dedic-ssh 19511041 hostname -s -v",
+		"bin/dedic-ssh 19511042 hostname -s",
+	} {
+		badStep := draftCopyStep(step)
+		badStep["do"] = "`" + bad + "`"
+		w := e.draftStart(id, "bot-alice", "0100-check", badStep)
+		if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "the operation «"+bad+"» is not an allowed operation of the frame") {
+			t.Fatalf("revision operation %q: %d %s", bad, w.Code, w.Body.String())
+		}
+	}
+	if draftCount(e.draftEvents(id), "revision", "") != 0 || draftCount(e.draftEvents(id), "start", "") != 0 {
+		t.Fatal("a refused revision was recorded")
+	}
+	// the author's start records the revision with the start, keeps the frame digest, orders no card and spends no permit
+	cards := len(e.cards.order)
+	w := e.draftStart(id, "bot-alice", "0100-check", step)
+	if w.Code != http.StatusOK {
+		t.Fatalf("author start: %d %s", w.Code, w.Body.String())
+	}
+	startEv := decode(t, w)["event"].(map[string]any)
+	if startEv["ev"] != "start" || startEv["rev"].(float64) != 1 || startEv["fp"] == "" {
+		t.Fatalf("the start record: %v", startEv)
+	}
+	if draftCount(e.draftEvents(id), "revision", "") != 1 || draftCount(e.draftEvents(id), "start", "") != 1 {
+		t.Fatalf("revision/start records: %d/%d", draftCount(e.draftEvents(id), "revision", ""), draftCount(e.draftEvents(id), "start", ""))
+	}
+	if len(e.cards.order) != cards {
+		t.Fatalf("a step start ordered a card: %v", e.cards.order[cards:])
+	}
+	if e.digest != digest {
+		t.Fatalf("a step revision changed the frame digest: %s -> %s", digest, e.digest)
+	}
+	if n := draftCount(e.draftEvents(id), "permit", ""); n != 0 {
+		t.Fatalf("the start or a check recorded %d permits", n)
+	}
+	if m := e.mandateAsk("alice-builder", probe, id, false); m["ok"] != true || m["once"] != "probe" ||
+		!strings.Contains(m["why"].(string), "step's command") {
+		t.Fatalf("the check of the fixed profile command: %v", m)
+	}
+	if n := draftCount(e.draftEvents(id), "permit", ""); n != 0 {
+		t.Fatalf("the check spent a permit: %d", n)
+	}
+	// two competing reserves: one permit, the other refused naming the holder
+	ans := e.mandateConcurrent("alice-builder", probe, id)
+	ok, refused := 0, 0
+	for _, m := range ans {
+		if m == nil {
+			t.Fatal("a concurrent reserve returned no answer")
+		}
+		if m["ok"] == true {
+			ok++
+		} else {
+			refused++
+			if m["kind"] != "command" || !strings.Contains(m["why"].(string), "the operation «probe» is one-time: its permit was given to alice-builder at") {
+				t.Fatalf("the losing reserve: %v", m)
+			}
+		}
+	}
+	if ok != 1 || refused != 1 || draftCount(e.draftEvents(id), "permit", "") != 1 {
+		t.Fatalf("two competing reserves: %d covered, %d refused, %d permits", ok, refused, draftCount(e.draftEvents(id), "permit", ""))
+	}
+	// a lost reply (the permit stands, the caller retries): the retry is refused naming the holder
+	if m := e.mandateAsk("alice-builder", probe, id, true); m["ok"] != false || m["kind"] != "command" ||
+		!strings.Contains(m["why"].(string), "its permit was given to alice-builder at") {
+		t.Fatalf("the retry after a lost reply: %v", m)
+	}
+	if draftCount(e.draftEvents(id), "permit", "") != 1 {
+		t.Fatal("a retry recorded a second permit")
+	}
+	// reconcile: the command ran, the step is done with its proof; the permit is closed for good
+	if w := e.draftPost(id, "bot-alice", map[string]any{"ev": "done", "step": "0100-check", "proof": probe + " printed host-a 200"}); w.Code != http.StatusOK {
+		t.Fatalf("done: %d %s", w.Code, w.Body.String())
+	}
+	if draftCount(e.draftEvents(id), "permit", "") != 1 {
+		t.Fatal("the done recorded a permit or a retry did")
+	}
+	// finish with the evidence of every criterion: no card, no press
+	cards = len(e.cards.order)
+	w = e.do("POST", "/api/v1/runs/"+id+"/finish", "bot-alice", map[string]any{"sid": "fin-e2e",
+		"evidence": []map[string]any{{"must": "the output names host-a 200", "evidence": probe + " printed host-a 200"}}})
+	if w.Code != http.StatusOK || decode(t, w)["finished"] != true {
+		t.Fatalf("finish e2e: %d %s", w.Code, w.Body.String())
+	}
+	if len(e.cards.order) != cards {
+		t.Fatalf("the finish ordered a card: %v", e.cards.order[cards:])
+	}
+	if r := e.run(id); r.Phase != "finished" {
+		t.Fatalf("the run phase: %q", r.Phase)
+	}
+	if f := e.draftFold(id); !f.Finished || f.Status != "done" {
+		t.Fatalf("the fold after finish: finished=%v status=%q", f.Finished, f.Status)
+	}
+	if draftCount(e.draftEvents(id), "finish", "") != 1 {
+		t.Fatalf("finish records: %d", draftCount(e.draftEvents(id), "finish", ""))
+	}
+}

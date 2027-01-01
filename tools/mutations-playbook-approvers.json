@@ -934,5 +934,11 @@
   "old": "    for nm, v in (s.get(\"variants\") or {}).items():",
   "new": "    for nm, v in {}.items():",
   "why": "the full text of a variant step leaves its variants out"
+ },
+ {
+  "file": "src/aipb/lang.py",
+  "old": "\"en\": \"check spends no permit; reserve is taken on launch; an unknown result blocks a repeat until reconciled\",",
+  "new": "\"en\": \"check takes the permit; reserve is taken on launch; an unknown result blocks a repeat until reconciled\",",
+  "why": "the English card rule misstates the one-time permit"
  }
 ]

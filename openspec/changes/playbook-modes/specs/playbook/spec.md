@@ -136,7 +136,7 @@ Test: NEW `tests/test_plan_modes.py` (Card.test_a_flexible_card_states_the_allow
 #### Scenario: a misleading note stays an explanation
 - **WHEN** a step's `note` opens with `Agreed: …` and carries a command
 - **THEN** the plan post shows it under the explanations label, the agreed part is unchanged, and the mandate covers nothing from it
-Test: NEW `tests/test_plan_modes.py` (Card.test_a_misleading_note_is_shown_as_an_explanation), `mattermost-plugin/server/modes_test.go` (TestModThePlanPostSeparatesAgreedAndExplanations)
+Test: NEW `tests/test_plan_modes.py` (Card.test_a_misleading_note_is_shown_as_an_explanation)
 
 #### Scenario: the grant card names flexible playbooks
 - **WHEN** a grant is asked for a set of a flexible and a strict playbook for one day

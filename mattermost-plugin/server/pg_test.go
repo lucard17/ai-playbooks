@@ -699,3 +699,73 @@ func TestSQLStoreRunEventRevisionRoundtrip(t *testing.T) {
 		t.Fatalf("the start line did not round-trip: %+v text %s", got[1], string(got[1].Text))
 	}
 }
+
+// TestSQLStoreDraftOnceConcurrentPermit: two concurrent reserves of one one-time operation on the SQL store leave one
+// permit (the permit event round-trips its op); the other decision sees the permit inside the run's lock and refuses.
+func TestSQLStoreDraftOnceConcurrentPermit(t *testing.T) {
+	db := openPG(t)
+	if err := Migrate(db); err != nil {
+		t.Fatal(err)
+	}
+	s := NewSQLStore(db)
+	if err := s.NewPluginRun("pb", "run-0123456789ab", 1, "alice", 100); err != nil {
+		t.Fatal(err)
+	}
+	taken := errors.New("the permit is taken")
+	type result struct {
+		wrote bool
+		err   error
+	}
+	out := make(chan result, 2)
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	for i := 0; i < 2; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			<-start
+			_, wrote, err := s.Transit("run-0123456789ab", "", 200+int64(i), func(tc TransitCtx) (Transition, error) {
+				for _, e := range tc.Events {
+					if e.Ev == "permit" && e.Op == "probe" {
+						return Transition{}, taken
+					}
+				}
+				return Transition{Events: []RunEvent{{Ev: "permit", Op: "probe", Step: "0100-check", Rev: 1, By: "alice-builder", TS: 200, Via: "api", Origin: OriginPlugin}}}, nil
+			})
+			out <- result{len(wrote) == 1 && err == nil, err}
+		}(i)
+	}
+	close(start)
+	wg.Wait()
+	close(out)
+	ok, refused := 0, 0
+	for r := range out {
+		switch {
+		case r.wrote && r.err == nil:
+			ok++
+		case errors.Is(r.err, taken):
+			refused++
+		default:
+			t.Fatalf("unexpected transit result: %+v", r)
+		}
+	}
+	if ok != 1 || refused != 1 {
+		t.Fatalf("concurrent reserves: %d wrote, %d refused", ok, refused)
+	}
+	evs, err := s.RunEvents("run-0123456789ab")
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for _, e := range evs {
+		if e.Ev == "permit" {
+			n++
+			if e.Op != "probe" || e.Step != "0100-check" || e.Rev != 1 || e.By != "alice-builder" {
+				t.Fatalf("the permit event round-trip: %+v", e)
+			}
+		}
+	}
+	if n != 1 {
+		t.Fatalf("permits in the journal: %d", n)
+	}
+}

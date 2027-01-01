@@ -39,8 +39,10 @@ type RunEvent struct {
 	Rev  int             `json:"rev,omitempty"`
 	Fp   string          `json:"fp,omitempty"`
 	Text json.RawMessage `json:"text,omitempty"`
-	What string          `json:"what"`
-	How  string          `json:"how"`
+	// Op is the Allow name of a `permit` record of a draft one-time operation (D14, D102).
+	Op   string `json:"op,omitempty"`
+	What string `json:"what"`
+	How  string `json:"how"`
 	// SentBy is the account that posted the line; the server sets it, a body never does, and it is not part of what makes two
 	// lines the same.
 	SentBy string `json:"sent_by"`
@@ -186,7 +188,7 @@ func badEvent(e RunEvent) string {
 		return "bad ts"
 	}
 	for name, v := range map[string]string{"t": e.T, "step": e.Step, "by": e.By, "sid": e.SID, "sha": e.SHA, "sfp": e.SFP, "via": e.Via,
-		"as": e.As, "value": e.Value, "what": e.What, "how": e.How} {
+		"as": e.As, "value": e.Value, "what": e.What, "how": e.How, "op": e.Op} {
 		if utf8.RuneCountInString(v) > maxRunField {
 			return name + " is too long"
 		}
@@ -257,6 +259,8 @@ type Fold struct {
 	Attempts    map[string]int    `json:"attempts,omitempty"`
 	Variants    map[string]string `json:"variant,omitempty"`
 	AttemptOpen map[string]bool   `json:"attempt_open,omitempty"`
+	// Finished says a draft run has its completion record under the current frame digest (D16).
+	Finished bool `json:"finished,omitempty"`
 	// Marked is who made, and when, the line that set each step's mark as the fold counted it; a line the fold passed by is not
 	// here. It is a reading of this port only (the tool's fold keeps no such thing), so the vectors do not hold it.
 	Marked map[string]Mark `json:"-"`
@@ -479,14 +483,19 @@ func FoldRunWith(steps []Step, recs []RunEvent, currentSHA string, keepDropped d
 	progressed := false          // a loop event moved its own step: a pass ran while the marks may be back to wait
 	dropped := map[string]bool{} // a loop whose body completion belongs to an edited step (dropped by its fingerprint)
 	var agreed *RunEvent
+	finished := false
 	for i := range recs {
 		if recs[i].Ev == "approve" {
 			agreed = &recs[i]
+		}
+		if recs[i].Ev == "finish" && recs[i].SHA == currentSHA {
+			finished = true
 		}
 	}
 	if agreed != nil {
 		f.Agreed, f.AgreedSHA = true, agreed.SHA
 		f.Current = agreed.SHA == currentSHA
+		f.Finished = finished
 		for _, r := range recs {
 			n, ev := r.Step, r.Ev
 			s, ok := byNum[n]
@@ -721,6 +730,8 @@ func FoldRunWith(steps []Step, recs []RunEvent, currentSHA string, keepDropped d
 		f.Status = "stopped"
 	case !f.Current:
 		f.Status = "changed"
+	case f.Finished:
+		f.Status = "done"
 	case allDone:
 		f.Status = "done"
 	case progressed || anyMark("run", "done", "rollback", "skip"):

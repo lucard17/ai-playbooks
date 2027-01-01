@@ -13,6 +13,7 @@ import os
 import re
 import sys
 import time
+import urllib.parse
 from typing import List, Optional, Tuple
 
 from . import bridge, plan_cards, plan_format, plan_guard, plan_links, plan_runs, state
@@ -20,6 +21,7 @@ from . import bridge, plan_cards, plan_format, plan_guard, plan_links, plan_runs
 RUN_ID = re.compile(r"run-[0-9a-f]{12}")  # the plugin's ids: `run-` and six random bytes in hex (server/request.go newRunID)
 ROUTE = "/api/v1/runs/%s"
 REVISION = "/api/v1/runs/%s/revision"
+FINISH = "/api/v1/runs/%s/finish"
 PAUSE = "/api/v1/runs/%s/pause"
 PAUSE_FOR = re.compile(r"([0-9]+)([mh])")
 PAUSE_MIN, PAUSE_MAX = 60, 14400  # 1m to 4h
@@ -397,6 +399,37 @@ def register_step(cfg: dict, run: str, step: str) -> int:
     return 0
 
 
+def finish(cfg: dict, run: str, specs: List[str]) -> int:
+    """`aipb playbook draft finish <run-id> --must <n>=<evidence> …`: the completion record of a plugin draft run through the
+    plugin's finish route (D16, D102). The plugin judges the evidence and the state again; a refusal is printed as it said it."""
+    from . import plan_draft
+    d, err = fetch(cfg, run)
+    if d is None:
+        return _fail(err)
+    if d.get("mode") != "draft" and not isinstance(d.get("frame"), dict):
+        return _fail("run %s is not a draft run: a draft finish is for Mode: draft" % run)
+    frame = d.get("frame") if isinstance(d.get("frame"), dict) else {}
+    crit = [str(c) for c in (frame.get("must") or [])]
+    evs, err = plan_draft.must_evidence(crit, specs)
+    if err:
+        return _fail(err)
+    body = {"evidence": [{"must": c, "evidence": e} for c, e in evs],
+            "sid": os.environ.get("CLAUDE_CODE_SESSION_ID", "")}
+    res = bridge.api(cfg, "POST", FINISH % run, json.dumps(body), timeout=plan_runs.TIMEOUT * 5, grace=plan_runs.GRACE)
+    if not res.ok:
+        return _fail("the plugin refuses: " + plan_runs._reason(res)) if res.kind == "client" else _fail(
+            "the plugin did not answer (%s): nothing was marked" % res.reason())
+    answer = res.json()
+    if not isinstance(answer, dict) or answer.get("finished") is not True:
+        return _fail("the plugin's answer is not understood: %.200s" % res.out.strip())
+    print("aipb playbook: draft %s finished with evidence for %d Must: criteria%s." % (
+        run, len(crit), " (already finished)" if answer.get("dup") else ""))
+    link = plan_links.run_link(plan_links.site(cfg), run)
+    if link:
+        print("link: " + link)
+    return 0
+
+
 def pause_seconds(for_: str) -> int:
     """The seconds of a pause's `--for`, or 0 when it is not a number and m or h from 1m to 4h."""
     m = PAUSE_FOR.fullmatch(for_ or "")
@@ -428,14 +461,35 @@ def pause(cfg: dict, run: str, step: str, why: str, for_: str) -> int:
     return 0
 
 
-def _version_text(cfg: dict, playbook: str, n: int) -> Tuple[Optional[str], str]:
+def _version(cfg: dict, playbook: str, n: int) -> Tuple[Optional[dict], str]:
+    """(the version view of the plugin, "") or (None, why not)."""
     res = bridge.api(cfg, "GET", "/api/v1/playbooks/%s/versions/%s" % (playbook, n))
     if not res.ok:
         return None, "version %s of %s: %s" % (n, playbook, res.reason())
     data = res.json()
-    if not isinstance(data, dict) or not isinstance(data.get("text"), str):
+    if not isinstance(data, dict):
+        return None, "version %s of %s: the server's answer is not understood" % (n, playbook)
+    return data, ""
+
+
+def _version_text(cfg: dict, playbook: str, n: int) -> Tuple[Optional[str], str]:
+    data, err = _version(cfg, playbook, n)
+    if data is None:
+        return None, err
+    if not isinstance(data.get("text"), str):
         return None, "version %s of %s: the server's answer is not understood" % (n, playbook)
     return data["text"], ""
+
+
+def _version_file(cfg: dict, playbook: str, n: int, key: str) -> Tuple[Optional[str], str]:
+    """(the text of one file of the version, "") or (None, why not)."""
+    res = bridge.api(cfg, "GET", "/api/v1/playbooks/%s/versions/%s/file?key=%s" % (
+        playbook, n, urllib.parse.quote(key, safe="")))
+    if not res.ok:
+        return None, "file %s of version %s of %s: %s" % (key, n, playbook, res.reason())
+    if not isinstance(res.out, str):
+        return None, "file %s of version %s of %s: the server's answer is not understood" % (key, n, playbook)
+    return res.out, ""
 
 
 def _explanation_diff(old_text: str, new_text: str) -> List[str]:
@@ -479,6 +533,10 @@ def show(cfg: dict, run: str, explanations: bool = False) -> int:
         print("Mode: flexible — %d variants in %d steps" % (n, m))
     elif d.get("mode") == "draft":
         print("Mode: draft")
+        fin = next((e for e in reversed(d.get("events") or [])
+                    if isinstance(e, dict) and e.get("ev") == "finish" and e.get("sha") == (d.get("digest") or "")), None)
+        if fin:
+            print("draft finished by %s: %s" % (fin.get("by") or "?", fin.get("proof") or ""))
     for s in d["steps"]:
         vs = [str(x) for x in (s.get("variants") or []) if isinstance(x, str)]
         print("  step %s «%s» — %s — %s%s%s%s%s" % (plan_cards.name(s), plan_cards.spoken(s), s.get("who") or "?", s.get("mark") or "wait",

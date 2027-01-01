@@ -87,6 +87,9 @@ T = {
     "draft.card_frame": {"en": "Author: %s; Performers: %s", "ru": "Автор: %s; исполнители: %s"},
     "draft.card_allow": {"en": "Allowed: %s", "ru": "Разрешено: %s"},
     "draft.card_once": {"en": "One-time: %s", "ru": "Однократно: %s"},
+    "draft.card_once_rule": {
+        "en": "check spends no permit; reserve is taken on launch; an unknown result blocks a repeat until reconciled",
+        "ru": "проверка не тратит пропуск; пропуск берётся при старте; неизвестный исход блокирует повтор до разбора"},
     "draft.card_require": {"en": "Require: %s", "ru": "Требуется: %s"},
     "draft.card_must": {"en": "Must: %s", "ru": "Критерии: %s"},
     "draft.card_order": {"en": "Order: %s", "ru": "Порядок: %s"},

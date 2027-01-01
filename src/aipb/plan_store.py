@@ -1018,6 +1018,7 @@ def fold(plan: dict, recs: List[dict], current_sha: str, parts: Optional[dict] =
     for r in recs:
         if r.get("ev") == "approve":
             agreed = r
+    finished = agreed is not None and any(r.get("ev") == "finish" and r.get("sha") == current_sha for r in recs)
     progressed = False  # a loop event moved its own step: a pass ran while the marks may be back to wait
     dropped = set()  # a loop whose body completion belongs to an edited step (dropped by its fingerprint)
 
@@ -1252,6 +1253,8 @@ def fold(plan: dict, recs: List[dict], current_sha: str, parts: Optional[dict] =
         status = "stopped"
     elif not current:
         status = "changed"
+    elif finished:
+        status = "done"
     elif marks and all(m in DONE + ("off",) for m in marks.values()):
         status = "done"
     elif progressed or any(m in ("run", "done", "rollback", "skip") for m in marks.values()):
@@ -1266,6 +1269,8 @@ def fold(plan: dict, recs: List[dict], current_sha: str, parts: Optional[dict] =
         out["attempt_open"] = attempt_open
     if loops:
         out["loops"] = loops
+    if finished:
+        out["finished"] = True
     if pending is not None:
         out["pending"] = pending
         out["agreements"] = held
