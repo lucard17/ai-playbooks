@@ -85,8 +85,8 @@
  },
  {
   "file": "src/aipb/plan_run_marks.py",
-  "old": "answer.get(\"dup\")",
-  "new": "False",
+  "old": "\" (already marked)\" if answer.get(\"dup\") else \"\"",
+  "new": "\"\"",
   "why": "an already-marked answer is not said"
  },
  {
@@ -334,5 +334,35 @@
   "old": "        if answer.get(\"recorded\"):\n            d, err = fetch(cfg, run)\n            if d is None:\n                return _fail(err)\n",
   "new": "        if False:\n            d, err = fetch(cfg, run)\n            if d is None:\n                return _fail(err)\n",
   "why": "after recording the candidate revision the CLI does not read the run again, so an old go still looks current"
+ },
+ {
+  "file": "src/aipb/plan_run_marks.py",
+  "old": "FINISH = \"/api/v1/runs/%s/finish\"",
+  "new": "FINISH = \"/api/v1/runs/%s/finishx\"",
+  "why": "the draft finish calls a wrong route"
+ },
+ {
+  "file": "src/aipb/plan_run_marks.py",
+  "old": "if d.get(\"mode\") != \"draft\" and not isinstance(d.get(\"frame\"), dict):\n        return _fail(\"run %s is not a draft run: a draft finish is for Mode: draft\" % run)",
+  "new": "if False:\n        return _fail(\"run %s is not a draft run: a draft finish is for Mode: draft\" % run)",
+  "why": "a non-draft plugin run may finish as a draft"
+ },
+ {
+  "file": "src/aipb/plan_run_marks.py",
+  "old": "if not res.ok:\n        return _fail(\"the plugin refuses: \" + plan_runs._reason(res)) if res.kind == \"client\" else _fail(\n            \"the plugin did not answer (%s): nothing was marked\" % res.reason())",
+  "new": "if False:\n        return _fail(\"the plugin refuses: \" + plan_runs._reason(res)) if res.kind == \"client\" else _fail(\n            \"the plugin did not answer (%s): nothing was marked\" % res.reason())",
+  "why": "a plugin refusal on finish is not printed as the plugin said it"
+ },
+ {
+  "file": "src/aipb/plan_run_marks.py",
+  "old": "\" (already finished)\" if answer.get(\"dup\") else \"\"",
+  "new": "\"\"",
+  "why": "an already-finished answer is not said"
+ },
+ {
+  "file": "src/aipb/plan_run_marks.py",
+  "old": "if fin:\n            print(\"draft finished by %s: %s\" % (fin.get(\"by\") or \"?\", fin.get(\"proof\") or \"\"))",
+  "new": "if False:\n            print(\"draft finished by %s: %s\" % (fin.get(\"by\") or \"?\", fin.get(\"proof\") or \"\"))",
+  "why": "show hides the draft finish record"
  }
 ]

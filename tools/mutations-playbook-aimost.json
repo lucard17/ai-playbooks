@@ -19,44 +19,44 @@
  },
  {
   "file": "contrib/aimost/playbooks.py",
-  "old": "if not 200 <= status < 300:\n            return None",
-  "new": "if False:\n            return None",
+  "old": "    if not 200 <= status < 300:\n        return None",
+  "new": "    if False:\n        return None",
   "why": "an error status of the route is read as an answer"
  },
  {
   "file": "contrib/aimost/playbooks.py",
-  "old": "if not isinstance(why, str) or not why.strip():\n            return None",
-  "new": "if False:\n            return None",
+  "old": "    if not isinstance(why, str) or not why.strip():\n        return None",
+  "new": "    if False:\n        return None",
   "why": "an ok answer without a why gives a grant"
  },
  {
   "file": "contrib/aimost/playbooks.py",
-  "old": "return \"ai-playbooks: \" + why",
+  "old": "return \"ai-playbooks: \" + data[\"why\"]",
   "new": "return \"ai-playbooks: \"",
   "why": "the reason of the plugin is left out of the grant's line"
  },
  {
   "file": "contrib/aimost/playbooks.py",
-  "old": "return no_grant(_one_line(why)[:300])",
-  "new": "return no_grant(_one_line(why))",
+  "old": "return no_grant(_one_line(data[\"why\"])[:300])",
+  "new": "return no_grant(_one_line(data[\"why\"]))",
   "why": "the reason of a refusal is not cut to 300 characters"
  },
  {
   "file": "contrib/aimost/playbooks.py",
-  "old": "return no_grant(_one_line(why)[:300])",
-  "new": "return no_grant(why[:300])",
+  "old": "return no_grant(_one_line(data[\"why\"])[:300])",
+  "new": "return no_grant(data[\"why\"][:300])",
   "why": "the reason of a refusal keeps its line breaks and format characters"
  },
  {
   "file": "contrib/aimost/playbooks.py",
-  "old": "return no_grant(_one_line(why)[:300])",
-  "new": "return \"ai-playbooks: \" + why",
+  "old": "return no_grant(_one_line(data[\"why\"])[:300])",
+  "new": "return \"ai-playbooks: \" + data[\"why\"]",
   "why": "a refusal comes back as a grant line instead of the falsy object that carries the reason"
  },
  {
   "file": "contrib/aimost/playbooks.py",
-  "old": "if data.get(\"kind\") != \"command\":\n                return None",
-  "new": "if False:\n                return None",
+  "old": "        if data.get(\"kind\") != \"command\":",
+  "new": "        if False:",
   "why": "a general refusal speaks up with a reason"
  },
  {
@@ -82,5 +82,41 @@
   "old": "(?:start|done|fail|wait|stop|decide|choose)",
   "new": "(?:start|done|fail|wait|stop|decide)",
   "why": "a choose mark names no run"
+ },
+ {
+  "file": "contrib/aimost/playbooks.py",
+  "old": "VERSION = \"0.6.0\"",
+  "new": "VERSION = \"0.5.0\"",
+  "why": "the hook version is not raised for the reserve call"
+ },
+ {
+  "file": "contrib/aimost/playbooks.py",
+  "old": "if data.get(\"ok\") is True and isinstance(data.get(\"once\"), str) and data.get(\"once\"):",
+  "new": "if False:",
+  "why": "a one-time operation is granted on the check alone without reserving its permit"
+ },
+ {
+  "file": "contrib/aimost/playbooks.py",
+  "old": "if data.get(\"ok\") is True and isinstance(data.get(\"once\"), str) and data.get(\"once\"):",
+  "new": "if data.get(\"ok\") is True and isinstance(data.get(\"once\"), str):",
+  "why": "an empty once field makes a plain command reserve"
+ },
+ {
+  "file": "contrib/aimost/playbooks.py",
+  "old": "data = _answer(cli_api, role, query + \"&reserve=1\")",
+  "new": "data = _answer(cli_api, role, query)",
+  "why": "the reserve call repeats the check without reserve=1 and takes no permit"
+ },
+ {
+  "file": "contrib/aimost/playbooks.py",
+  "old": "            data = _answer(cli_api, role, query + \"&reserve=1\")\n            if data is None:\n                return None",
+  "new": "            data = _answer(cli_api, role, query + \"&reserve=1\")\n            if data is None:\n                data = _answer(cli_api, role, query)",
+  "why": "a failed reserve falls back to the check and retries"
+ },
+ {
+  "file": "contrib/aimost/playbooks.py",
+  "old": "        no_grant = getattr(confirm, \"NoGrant\", None)\n        if no_grant is None:\n            return None",
+  "new": "        no_grant = getattr(confirm, \"NoGrant\", None)\n        if no_grant is not None:\n            return None",
+  "why": "a refused reserve loses its NoGrant reason"
  }
 ]

@@ -442,5 +442,143 @@
   "old": "    recs = list(plan_store.journal(name))\n    if changed:\n        recs.append({\"ev\": \"revision\", \"step\": str(s[\"num\"]), \"rev\": rev, \"text\": s, \"fp\": fp, \"sha\": sha})",
   "new": "    recs = list(plan_store.journal(name))\n    if False:\n        recs.append({\"ev\": \"revision\", \"step\": str(s[\"num\"]), \"rev\": rev, \"text\": s, \"fp\": fp, \"sha\": sha})",
   "why": "a changed draft start checks and guards the old revision"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "if cmd == \"draft\":",
+  "new": "if cmd == \"draftx\":",
+  "why": "the draft subcommands are not dispatched"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "if plan.get(\"mode\") == \"draft\":\n        fin = next((r for r in reversed(plan_store.journal(name)) if r.get(\"ev\") == \"finish\" and r.get(\"sha\") == sha), None)\n        if fin:\n            print(\"draft finished by %s: %s\" % (fin.get(\"by\") or \"?\", fin.get(\"proof\") or \"\"))",
+  "new": "if plan.get(\"mode\") == \"draft\":\n        fin = None\n        if fin:\n            print(\"draft finished by %s: %s\" % (fin.get(\"by\") or \"?\", fin.get(\"proof\") or \"\"))",
+  "why": "show hides the draft finish record"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "if (plan.get(\"mode\") or \"\") != \"draft\":\n            return _fail(\"%s is not a draft playbook: a draft finish is for Mode: draft\" % arg)",
+  "new": "if False:\n            return _fail(\"%s is not a draft playbook: a draft finish is for Mode: draft\" % arg)",
+  "why": "a non-draft playbook may be finished as a draft"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "if not (_draft_author(frame, name_c, role_c) or name_c in perfs or role_c in perfs):",
+  "new": "if not (_draft_author(frame, name_c, role_c) or True):",
+  "why": "any session may finish the draft"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "if st.get(\"finished\") or any(isinstance(r, dict) and r.get(\"ev\") == \"finish\" and r.get(\"sha\") == sha for r in raw):",
+  "new": "if False:",
+  "why": "a finished draft accepts a second finish"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "if st[\"marks\"].get(num) in (\"run\", \"rollback\"):\n                return _fail(\"step %s is in its attempt %d; close it with fail or wait before finishing the draft\" % (",
+  "new": "if False:\n                return _fail(\"step %s is in its attempt %d; close it with fail or wait before finishing the draft\" % (",
+  "why": "a draft finish is accepted with a step in an open attempt"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "proof = \"; \".join(\"%s: %s\" % (c, e) for c, e in evs)",
+  "new": "proof = \", \".join(\"%s: %s\" % (c, e) for c, e in evs)",
+  "why": "the finish proof joins criteria with the wrong separator"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "plan_store.append(arg, {\"ev\": \"finish\", \"by\": name_c, \"sid\": sid, \"sha\": sha, \"proof\": proof, \"via\": \"cli\"})",
+  "new": "plan_store.append(arg, {\"ev\": \"finish\", \"by\": \"\", \"sid\": sid, \"sha\": sha, \"proof\": proof, \"via\": \"cli\"})",
+  "why": "the finish record loses its actor"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "plan_store.append(arg, {\"ev\": \"finish\", \"by\": name_c, \"sid\": sid, \"sha\": sha, \"proof\": proof, \"via\": \"cli\"})",
+  "new": "plan_store.append(arg, {\"ev\": \"fin\", \"by\": name_c, \"sid\": sid, \"sha\": sha, \"proof\": proof, \"via\": \"cli\"})",
+  "why": "the finish record has the wrong event name"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "if d.get(\"mode\") != \"draft\" and not isinstance(d.get(\"frame\"), dict):\n            return _fail(\"run %s is not a draft run: a draft export is for Mode: draft\" % arg)",
+  "new": "if False:\n            return _fail(\"run %s is not a draft run: a draft export is for Mode: draft\" % arg)",
+  "why": "a non-draft plugin run may be exported"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "if (lplan.get(\"mode\") or \"\") != \"draft\":\n            return _fail(\"%s is not a draft playbook: a draft export is for Mode: draft\" % arg)",
+  "new": "if False:\n            return _fail(\"%s is not a draft playbook: a draft export is for Mode: draft\" % arg)",
+  "why": "a non-draft local playbook may be exported"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "if not revs:\n        return _fail(\"the draft run has no step revisions to export\")",
+  "new": "if False:\n        return _fail(\"the draft run has no step revisions to export\")",
+  "why": "a draft with no revisions is exported"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "mode = \"flexible\" if any(str(s.get(\"note\") or \"\").strip() for s in steps) else \"strict\"",
+  "new": "mode = \"strict\"",
+  "why": "a note step does not make the export default to flexible"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "if mode == \"strict\":\n        for s in steps:",
+  "new": "if False:\n        for s in steps:",
+  "why": "a strict export accepts a note"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "combined = \"; \".join(m for m in musts if m.strip())",
+  "new": "combined = \", \".join(m for m in musts if m.strip())",
+  "why": "the exported ensure joins the Must: criteria with the wrong separator"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "_export_step_lines(s, combined if i == len(steps) - 1 else \"\")",
+  "new": "_export_step_lines(s, combined if i == 0 else \"\")",
+  "why": "the Must: criteria go to the first step instead of the last"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "out.append(\"Mode: \" + mode)",
+  "new": "out.append(\"Mode: strict\")",
+  "why": "the exported mode is always written strict"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "out.append(\"Mode: \" + mode)\n    return out",
+  "new": "out.append(\"Author: x\")\n    out.append(\"Mode: \" + mode)\n    return out",
+  "why": "the export carries a frame header"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "if inline_values:",
+  "new": "if False:",
+  "why": "--inline-values still writes a values.env and leaves placeholders"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "vals[\"PLAN\"] = name",
+  "new": "vals[\"PLAN\"] = \"draft\"",
+  "why": "the inline export binds PLAN to the wrong name"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "needed = sorted(set(plan_source.PLACEHOLDER.findall(concept_text)) - {\"PLAN\"})",
+  "new": "needed = sorted(set(plan_source.PLACEHOLDER.findall(concept_text)))",
+  "why": "the exported values file asks for PLAN which is not a playbook value"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "if raw_source:\n            vals = dict(values)\n            vals[\"PLAN\"] = name",
+  "new": "if False:\n            vals = dict(values)\n            vals[\"PLAN\"] = name",
+  "why": "the inline export of a raw concept leaves its placeholders unexpanded"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "if plugin:\n        d, err = plan_run_marks.fetch(cfg, arg)",
+  "new": "if False:\n        d, err = plan_run_marks.fetch(cfg, arg)",
+  "why": "a plugin run export is read as a local playbook"
  }
 ]

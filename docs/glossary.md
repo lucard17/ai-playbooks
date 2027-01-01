@@ -13,6 +13,18 @@ The person's approval of the exact content of a playbook, recorded as the digest
 For a concept with the values of a run it is two, of the concept and of the values, and an edit withdraws only the part it touches.
 Defined in: [`openspec/specs/playbook/spec.md`](../openspec/specs/playbook/spec.md).
 
+### mode
+The kind of agreement a block playbook asks: strict, binding its exact bytes; flexible, binding its contract while its explanations (`say:`) and `note` may change without a new agreement; or draft, binding a frame once while its steps are recorded as revisions.
+Defined in: [`openspec/specs/playbook/spec.md`](../openspec/specs/playbook/spec.md).
+
+### contract
+The executable part of a flexible playbook (and, as a frame, of a draft) that the agreement and every right bind: the steps' object, operations and criteria, their checkable bounds, and for a draft the frame headers; explanations (`say:`) and `note` stay outside it and may change without a new agreement.
+Defined in: [`openspec/specs/playbook/spec.md`](../openspec/specs/playbook/spec.md).
+
+### variant
+One of two or more named ways a step of a flexible playbook says how to do its work, each with its own `do` and `ensure`; the step's actor chooses one for the attempt.
+Defined in: [`openspec/specs/playbook/spec.md`](../openspec/specs/playbook/spec.md).
+
 ### run folder
 A folder that holds the values of one run of a concept (`values.env`) and its README, before and after the [run](#run) is made; the agreement covers every file in it.
 `--run <dir>` names it.

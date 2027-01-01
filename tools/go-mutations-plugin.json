@@ -5611,7 +5611,7 @@
  },
  {
   "file": "mattermost-plugin/server/mandate.go",
-  "old": "if p.now().Unix()-run.GoAt > mandateGoFresh {",
+  "old": "if now-run.GoAt > mandateGoFresh {",
   "new": "if false {",
   "why": "a go older than two hours still covers the command"
  },
@@ -5647,8 +5647,8 @@
  },
  {
   "file": "mattermost-plugin/server/mandate.go",
-  "old": "recoveryRun := recovery && isIn(run.Phase, PhaseRunning, \"stopped\") && isIn(d.State, \"running\", \"stopped\", \"failed\")",
-  "new": "recoveryRun := recovery && false",
+  "old": "\trecoveryRun := recovery && isIn(run.Phase, PhaseRunning, \"stopped\") && isIn(d.State, \"running\", \"stopped\", \"failed\")\n\tif !inHand && !recoveryRun {\n\t\tword := run.Phase\n\t\tif word == \"\" || run.Phase == PhaseRunning {\n\t\t\tword = d.State\n\t\t}\n\t\treturn no(\"the run is not running: \"+word, d.Current)\n\t}\n\t// D63:",
+  "new": "\trecoveryRun := recovery && false\n\tif !inHand && !recoveryRun {\n\t\tword := run.Phase\n\t\tif word == \"\" || run.Phase == PhaseRunning {\n\t\t\tword = d.State\n\t\t}\n\t\treturn no(\"the run is not running: \"+word, d.Current)\n\t}\n\t// D63:",
   "why": "a recovery step of a failed run is not covered by the mandate"
  },
  {
@@ -6073,8 +6073,8 @@
  },
  {
   "file": "mattermost-plugin/server/mandate.go",
-  "old": "\tif standingRun && run.GrantID > 0 && run.StandingID == 0 {",
-  "new": "\tif false && standingRun && run.GrantID > 0 && run.StandingID == 0 {",
+  "old": "\tif standingRun && run.GrantID > 0 && run.StandingID == 0 {\n\t\tgs := env.grants",
+  "new": "\tif false && standingRun && run.GrantID > 0 && run.StandingID == 0 {\n\t\tgs := env.grants",
   "why": "a go: none run under a grant gets no mandate"
  },
  {
@@ -6691,8 +6691,8 @@
  },
  {
   "file": "mattermost-plugin/server/mandate.go",
-  "old": "if p.now().Unix() >= end {",
-  "new": "if p.now().Unix() > end {",
+  "old": "if now >= end {",
+  "new": "if now > end {",
   "why": "the mandate of a go-none step still covers the command at the very moment its cap ends"
  },
  {
@@ -7033,8 +7033,8 @@
  },
  {
   "file": "mattermost-plugin/server/mandate.go",
-  "old": "\t\t\tif what != \"\" {\n\t\t\t\twhy += \": \" + what\n\t\t\t}\n\t\t\treturn mandateAnswer{Why: mandateCut(why, mandateWhyMax), Run: run.ID, Step: d.Current, Kind: \"command\"}, nil",
-  "new": "\t\t\tif what != \"\" {\n\t\t\t\twhy += \": \" + what\n\t\t\t}\n\t\t\treturn mandateAnswer{Why: mandateCut(why, mandateWhyMax), Run: run.ID, Step: d.Current}, nil",
+  "old": "\t\t\twhy := \"the command is not of step \" + d.Current + \" of run \" + run.ID\n\t\t\tif what != \"\" {\n\t\t\t\twhy += \": \" + what\n\t\t\t}\n\t\t\treturn mandateAnswer{Why: mandateCut(why, mandateWhyMax), Run: run.ID, Step: d.Current, Kind: \"command\"}, mandateInfo{}, nil",
+  "new": "\t\t\twhy := \"the command is not of step \" + d.Current + \" of run \" + run.ID\n\t\t\tif what != \"\" {\n\t\t\t\twhy += \": \" + what\n\t\t\t}\n\t\t\treturn mandateAnswer{Why: mandateCut(why, mandateWhyMax), Run: run.ID, Step: d.Current}, mandateInfo{}, nil",
   "why": "a command refusal does not say it is about the command"
  },
  {
@@ -9084,5 +9084,230 @@
   "old": "\tif ifn, ok := step[\"if_not\"].(map[string]any); ok {\n\t\tfor _, k := range []string{\"text\", \"do\", \"require\", \"ensure\"} {\n\t\t\ttexts = append(texts, asString(ifn[k]))\n\t\t}\n\t}\n",
   "new": "\tif ifn, ok := step[\"if_not\"].(map[string]any); ok && false {\n\t\tfor _, k := range []string{\"text\", \"do\", \"require\", \"ensure\"} {\n\t\t\ttexts = append(texts, asString(ifn[k]))\n\t\t}\n\t}\n",
   "why": "the Allow check does not see operations written in the if_not texts"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate.go",
+  "old": "if q.Has(\"reserve\") && q.Get(\"reserve\") != \"1\" {",
+  "new": "if false && q.Has(\"reserve\") && q.Get(\"reserve\") != \"1\" {",
+  "why": "a reserve query value other than 1 is accepted"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate.go",
+  "old": "reserve := q.Get(\"reserve\") == \"1\"",
+  "new": "reserve := false",
+  "why": "the reserve=1 query is read as the plain check"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate.go",
+  "old": "if !reserve || !ans.OK || !info.once {",
+  "new": "if !reserve || !ans.OK || !info.once || true {",
+  "why": "a covered one-time command never takes its permit on reserve"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate.go",
+  "old": "if !inf.open {",
+  "new": "if false && !inf.open {",
+  "why": "a reserve without an open attempt takes a permit"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate.go",
+  "old": "ev := RunEvent{Ev: \"permit\", Op: inf.op, Step: a.Step, Rev: inf.rev, By: role, TS: float64(now),",
+  "new": "ev := RunEvent{Ev: \"permit\", Op: \"\", Step: a.Step, Rev: inf.rev, By: role, TS: float64(now),",
+  "why": "the permit record loses its one-time operation name"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate.go",
+  "old": "if !a.OK {\n\t\t\tfinal = a\n\t\t\treturn Transition{}, errReserveStop\n\t\t}",
+  "new": "if false && !a.OK {\n\t\t\tfinal = a\n\t\t\treturn Transition{}, errReserveStop\n\t\t}",
+  "why": "a reserve inside the lock ignores the fresh judgement refusal"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate.go",
+  "old": "if prob := draftOrderProblem(planObj.Frame, strings.Join(fields, \" \"), matched, env.dvals, draftDoneSteps(revs, fold)); prob != \"\" {",
+  "new": "if prob := \"\"; prob != \"\" {",
+  "why": "the Order bound is not judged at the mandate"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate.go",
+  "old": "if prob := draftOnceRevisionProblem(planObj.Frame, cur, env.dvals); prob != \"\" {",
+  "new": "if prob := \"\"; prob != \"\" {",
+  "why": "a revision with two one-time operations is not refused at the mandate"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate.go",
+  "old": "reason = draftPermitWhy(matched, st, holder)",
+  "new": "reason = \"\"",
+  "why": "the check of a standing permit does not refuse"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate.go",
+  "old": "if isOnce {\n\t\t\t\tonceOut = matched\n\t\t\t}",
+  "new": "if false && isOnce {\n\t\t\t\tonceOut = matched\n\t\t\t}",
+  "why": "a covered one-time operation is not named in the answer for the reserve call"
+ },
+ {
+  "file": "mattermost-plugin/server/draft.go",
+  "old": "if !proved {",
+  "new": "if false && !proved {",
+  "why": "an operation before an earlier Order Allow is not refused"
+ },
+ {
+  "file": "mattermost-plugin/server/draft.go",
+  "old": "if len(hit) < 2 {",
+  "new": "if len(hit) < 3 {",
+  "why": "a revision matching two distinct Once names is accepted"
+ },
+ {
+  "file": "mattermost-plugin/server/draft.go",
+  "old": "if e.Ev == \"done\" {\n\t\t\treturn draftPermitDone, p\n\t\t}",
+  "new": "if false && e.Ev == \"done\" {\n\t\t\treturn draftPermitDone, p\n\t\t}",
+  "why": "a done step does not close its one-time permit for good"
+ },
+ {
+  "file": "mattermost-plugin/server/draft.go",
+  "old": "if isIn(first.Ev, \"fail\", \"wait\") && draftNotRunEvidence(*first) {",
+  "new": "if false && isIn(first.Ev, \"fail\", \"wait\") && draftNotRunEvidence(*first) {",
+  "why": "a fail or wait saying not run does not free the permit"
+ },
+ {
+  "file": "mattermost-plugin/server/draft.go",
+  "old": "if isIn(first.Ev, \"fail\", \"wait\") && draftNotRunEvidence(*first) {",
+  "new": "if isIn(first.Ev, \"fail\", \"wait\") {",
+  "why": "any fail or wait frees the permit even when the operation may have run"
+ },
+ {
+  "file": "mattermost-plugin/server/draft.go",
+  "old": "return draftPermitUnknown, p",
+  "new": "return draftPermitFree, p",
+  "why": "an unknown outcome leaves the permit free to reserve again"
+ },
+ {
+  "file": "mattermost-plugin/server/draft.go",
+  "old": "if state == draftPermitDone {",
+  "new": "if false {",
+  "why": "a permit of a done operation is refused without saying it is done"
+ },
+ {
+  "file": "mattermost-plugin/server/draft.go",
+  "old": "if f.Marks[k] == \"done\" {\n\t\t\tout = append(out, revs[k].Text)\n\t\t}",
+  "new": "if false && f.Marks[k] == \"done\" {\n\t\t\tout = append(out, revs[k].Text)\n\t\t}",
+  "why": "no completed step ever proves an Order bound done"
+ },
+ {
+  "file": "mattermost-plugin/server/draft.go",
+  "old": "items = append(items, trIn(lang, \"draft.card_once_rule\"))",
+  "new": "items = items",
+  "why": "the card of a one-time operation drops the short rule"
+ },
+ {
+  "file": "mattermost-plugin/server/draft.go",
+  "old": "if _, dup := evByMust[m]; dup {",
+  "new": "if _, dup := evByMust[m]; dup && false {",
+  "why": "a duplicate criterion evidence is accepted"
+ },
+ {
+  "file": "mattermost-plugin/server/draft.go",
+  "old": "if !p.draftActorOK(uid, owner, frame) {",
+  "new": "if false && !p.draftActorOK(uid, owner, frame) {",
+  "why": "a session that is not an actor may finish the draft"
+ },
+ {
+  "file": "mattermost-plugin/server/draft.go",
+  "old": "if f.Finished {\n\t\t\treturn Transition{}, refuseMark(http.StatusConflict, \"state\", \"\", \"the draft run is already finished\")\n\t\t}",
+  "new": "if false && f.Finished {\n\t\t\treturn Transition{}, refuseMark(http.StatusConflict, \"state\", \"\", \"the draft run is already finished\")\n\t\t}",
+  "why": "a finished draft run accepts a second completion record"
+ },
+ {
+  "file": "mattermost-plugin/server/draft.go",
+  "old": "if isIn(f.Marks[n], \"run\", \"rollback\") {\n\t\t\t\treturn Transition{}, refuseMark(http.StatusConflict, \"state\", n, \"step %s is in its attempt %d; close it with fail or wait before finishing the draft\", n, draftStartCount(tc.Events, n))\n\t\t\t}",
+  "new": "if false && isIn(f.Marks[n], \"run\", \"rollback\") {\n\t\t\t\treturn Transition{}, refuseMark(http.StatusConflict, \"state\", n, \"step %s is in its attempt %d; close it with fail or wait before finishing the draft\", n, draftStartCount(tc.Events, n))\n\t\t\t}",
+  "why": "a draft finish is accepted while a step is in an open attempt"
+ },
+ {
+  "file": "mattermost-plugin/server/draft.go",
+  "old": "if !want[m] {",
+  "new": "if false && !want[m] {",
+  "why": "a draft finish accepts a criterion that is not in the frame"
+ },
+ {
+  "file": "mattermost-plugin/server/draft.go",
+  "old": "if v == \"\" {",
+  "new": "if false && v == \"\" {",
+  "why": "a draft finish accepts an empty evidence for a Must: criterion"
+ },
+ {
+  "file": "mattermost-plugin/server/draft.go",
+  "old": "proof := strings.Join(parts, \"; \")",
+  "new": "proof := strings.Join(parts, \", \")",
+  "why": "the finish proof joins the evidences with the wrong separator"
+ },
+ {
+  "file": "mattermost-plugin/server/draft.go",
+  "old": "ev := RunEvent{Ev: \"finish\", By: by, SID: req.SID, SHA: digest, TS: float64(now),",
+  "new": "ev := RunEvent{Ev: \"fin\", By: by, SID: req.SID, SHA: digest, TS: float64(now),",
+  "why": "the completion record has the wrong event name"
+ },
+ {
+  "file": "mattermost-plugin/server/draft.go",
+  "old": "next.Phase = \"finished\"",
+  "new": "next.Phase = \"done\"",
+  "why": "the run is not left in the finished phase after its completion record"
+ },
+ {
+  "file": "mattermost-plugin/server/draft.go",
+  "old": "writeJSON(w, http.StatusOK, map[string]any{\"run\": id, \"finished\": true, \"event\": got, \"dup\": true, \"page\": runPage(id)})",
+  "new": "writeJSON(w, http.StatusOK, map[string]any{\"run\": id, \"finished\": true, \"event\": got, \"dup\": false, \"page\": runPage(id)})",
+  "why": "a repeated finish of the same session is not flagged as duplicate"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "if recs[i].Ev == \"finish\" && recs[i].SHA == currentSHA {",
+  "new": "if false && recs[i].Ev == \"finish\" && recs[i].SHA == currentSHA {",
+  "why": "a finish record does not finish the fold"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "f.Finished = finished",
+  "new": "f.Finished = finished && false",
+  "why": "the fold forgets the finish record"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "case f.Finished:\n\t\tf.Status = \"done\"",
+  "new": "case f.Finished && false:\n\t\tf.Status = \"done\"",
+  "why": "a finished draft run is not shown with status done"
+ },
+ {
+  "file": "mattermost-plugin/server/api.go",
+  "old": "m.HandleFunc(\"POST /api/v1/runs/{run}/finish\", p.runFinish)",
+  "new": "m.HandleFunc(\"POST /api/v1/runs/{run}/finis\", p.runFinish)",
+  "why": "the finish route is not registered at its address"
+ },
+ {
+  "file": "mattermost-plugin/server/lang.go",
+  "old": "\"check spends no permit; reserve is taken on launch; an unknown result blocks a repeat until reconciled\"",
+  "new": "\"check takes the permit; reserve is taken on launch; an unknown result blocks a repeat until reconciled\"",
+  "why": "the English card rule misstates the one-time permit"
+ },
+ {
+  "file": "mattermost-plugin/server/sqlstore.go",
+  "old": "e.Origin, e.ClientAt, e.Late, e.Record, e.Attempt, e.Round, e.Rev, e.Fp, text, e.Op}",
+  "new": "e.Origin, e.ClientAt, e.Late, e.Record, e.Attempt, e.Round, e.Rev, e.Fp, text, \"\"}",
+  "why": "the SQL store does not write the permit's operation name",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/sqlstore.go",
+  "old": "&e.Origin, &e.ClientAt, &e.Late, &e.Record, &e.Attempt, &e.Round, &e.Rev, &e.Fp, &text, &e.Op)\n\tif err == nil && text != \"\" {",
+  "new": "&e.Origin, &e.ClientAt, &e.Late, &e.Record, &e.Attempt, &e.Round, &e.Rev, &e.Fp, &text, new(string))\n\tif err == nil && text != \"\" {",
+  "why": "the SQL store does not read the permit's operation name",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/migrations.go",
+  "old": "ALTER TABLE aipb_run_event ADD COLUMN IF NOT EXISTS op TEXT NOT NULL DEFAULT '';",
+  "new": "ALTER TABLE aipb_run_event ADD COLUMN IF NOT EXISTS o p TEXT NOT NULL DEFAULT '';",
+  "why": "the migration does not add the permit operation column",
+  "pg": true
  }
 ]
