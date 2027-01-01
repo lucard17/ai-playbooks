@@ -317,6 +317,74 @@ An expiry or withdrawal of the run's own digest keeps the ordinary `agreement-en
 A run with `go: none` under a standing agreement (or a grant) follows the same rule, with one difference to know: its [mandate](glossary.md#mandate) comes from the current standing agreement (or grant) of its version's digest **whose id is the run's `standing_id` (or `grant_id`)**; with no current agreement in force the answer is `ok: false` with its reason (`the run has no current standing agreement of <name>`, `… has expired (term …)` or `… was withdrawn`), and with another agreement in force it says `the run was begun under standing agreement #N; the standing agreement in force is #M`; its marks pass again as soon as a current standing agreement of the same digest stands.
 An edit of a concept, an include or a file withdraws a standing agreement (and a grant) at once; a run under it keeps standing at its next mark with `409 agreement-ended` until the right is given again, and a new standing agreement does not change a run's `standing_id`.
 
+### A draft: the frame is agreed once, the steps are revisions
+
+A block playbook may carry `Mode: draft`.
+The person agrees not a fixed list of steps but a **frame**; the author then writes and edits the steps inside it, and each step is recorded as a **revision** in the run with no card or press of its own.
+
+```
+# Playbook: check the host
+Goal: the host answers its name
+Mode: draft
+Author: builder
+Performers: builder, devops
+Allow probe: bin/dedic-ssh 19511041 hostname -s
+Order: probe
+Require: the host is reachable
+Must: the output names host-a 200
+Attempts: 3
+```
+
+- `Author:` — the one role or person who writes the step revisions (`aipb playbook step` and `aipb playbook start` with the step text).
+- `Performers:` — who may run the steps; every step's `who:` is one of these.
+- `Allow <name>: <words>` — one or more named operations, one per line.
+  A pattern is exact words with single spaces; `*` stands for exactly one whole word and only at word 4 or later, never part of a word, the program, the target, the subcommand or the value of an option (`-s`, `-p` and the like stay literal).
+  A `*` word may only be a concrete value of the concept's values file or a literal word of the same pattern; a subcommand, target or profile written as a literal is therefore never replaced by another, and an extra option or a stray program (`ssh`, `qm`, `bin/dedic-bootstrap`) matches no pattern and is refused.
+  A command matching two `Allow` names is ambiguous and refused.
+- `Order:` (optional) — an `Allow` later in the order may be used only after the operations before it were proved done: the `done` marks of completed steps' current revisions, by the `do` command of their step; a command in `require`, `ensure` or `else` is a check and does not count.
+- `Once:`, `Require:` and `Attempts:` — one-time operations (checked by the mandate), mandatory conditions printed at every start, and the limit of attempts for the whole draft: each `start` of any step is one attempt, a new step id does not reset it, repeated commands inside one attempt are not new attempts, and a renewal of the right does not reset it either.
+  `Require:` is optional and may repeat: every line is printed at each start, and a step with no own `require` may wait when the frame has one.
+- `Must:` (one or more lines) — the acceptance criteria of the draft, each checkable as a step's `ensure`; a frame edit adding, removing or weakening one needs the person's decision again.
+- `variant` is not used in a draft; write one step per way.
+
+A step's **operations** are every backticked span in `do`, `require`, `ensure`, `else` and the text fields of `if_not` (`text`, `do`, `require`, `ensure`) except a lone URL or a lone integer: prose outside backticks is an instruction to the actor and matches no `Allow` pattern.
+The check fails closed: a shell assignment, a quoted command or a substitution in backticks is an operation and matches no pattern unless allowed word for word; write such examples in prose outside backticks.
+
+The frame digest is `sha256("draft v1\n" + the concept text with every line inside the ```playbook block dropped)`; an `include:` entry is hashed the same way (its text with its block lines dropped), and the concept's values, README and files are digested as usual.
+A **step edit** changes no frame digest — the author's file may be edited and published as an allowed edit (a git agreement press accepts an earlier version of the same frame, and the thread note says only step revisions changed); a **frame edit** (anything outside the block: a header, the goal, prose, a value, a file, `Allow`, `Order`, `Require`, `Must`, `Attempts`) is a contract edit: the agreement ends, a standing agreement and a grant are withdrawn, and a running run is offered the re-agreement card.
+A mark of an older frame is carried only when the values its template reads (the revision text is already expanded; the template is the spliced concept before expansion) and the files its text names are unchanged between the old and the new frame; a changed value or file drops that step and its transitive `after` dependents, every earlier digest is compared with its own old version, and a missing old copy or old version drops every mark of that digest.
+A relative include of the old concept (such as `../shared/steps.md`) is resolved by the paths the old agreement recorded, as the normal build resolves it, not by its spelling alone, so its steps stay in the old template and their marks survive an unrelated frame edit.
+Switching a playbook between strict, flexible and draft is also a new digest.
+
+The two starts:
+- the **author's start with the text**: a session of `Author:` runs `aipb playbook start <name|run-id> <step>`; the CLI reads the step from the author's local draft file and sends its text with the start; the plugin checks the text against the frame (bounds below), records it as revision `rev` (1, then +1 for each changed text) when the step has no revision or its text changed, and starts that revision in one transition; a repeat of the same text records nothing.
+  `aipb playbook step <name|run-id> <step>` records or changes a revision without starting;
+- a **performer's start of the fixed revision**: a session of a `Performers:` name runs `aipb playbook start <name|run-id> <step> --rev <n>`; it sends no text, and any text sent with `--rev` is refused.
+  Without `--rev` the latest revision of the step is taken (there must be one; the rule is the same for a performer and for an author who wants a fixed start).
+  `--rev` naming an older revision is refused `the step is at revision <N>; rev <M> is not current`; the author records the new revision first.
+  Only the author records a revision or starts with text (`the author of the draft is <name>`).
+  For a Confirm step the author's CLI records the candidate revision first (through the `step` route), so the go card binds that revision: a fresh press starts the changed revision, while a go of an earlier revision is not used and the CLI asks for a new card; the candidate revision stays recorded if the go is declined (no go and no start), whereas the local path leaves no new revision when the person declines.
+  If the go is accepted and the start is then refused by a guard (for example a `not_before` window), the go stays bound to the unchanged revision and a later start may use it without a new card — intended, because the person gave the go for that exact revision of that frame and every guard is checked again at the later start; a changed revision or frame makes the go inapplicable.
+
+A revision is refused while the step has an open attempt (`the step is in its attempt <N>; close it with fail or wait`), and so is the author's start with changed text at that time.
+Every revision is checked against the frame: `who:` within `Performers`; it is a step (not `if`/`while`) with no `variants`; every operation matches one `Allow`; `Order:` holds; the attempt limit is not spent; `ensure` is checkable.
+A revision text from a client has the parsed step shape: `after` a list of strings; `who`, `do`, `ensure`, `done`, `require`, `num`, `group`, `not_before`, `not_after`, `within`, `say`, `note` strings; `confirm` yes or no or empty; `kind` step; `if_not` an object with `kind`, `text`, `run`, `do`, `require`, `ensure` strings and `n` a whole number; a malformed field is refused, never dropped silently.
+The same checks run for every start — the author's with changed or unchanged text, `aipb playbook step`, and a fixed revision — with the person's go checked for the candidate revision and the full start guard checked before the start is written: a start refused by a check writes no start and consumes no go, and a same-text start is refused when `Order:` no longer holds or the attempts are spent.
+A Confirm step's CLI records the candidate revision before asking the go, so a declined go leaves that revision recorded without a go or a start; the local path stays stricter and leaves no new revision when the person declines.
+A refusal names the operation or the rule (`the operation «ssh …» is not an allowed operation of the frame`).
+There is no publication per step: an edit of the file and its start record the revision by the ordinary mark path — no agreement card, no share.
+
+A revision is immutable; a later edit is a new revision of the same step and a changed revision re-opens the step and the steps that depend on it (its transitive `after` closure — their marks are dropped and proved again; independent marks stay).
+Every mark carries the revision it was made under (`rev` and `fp`); old revisions and their marks stay in the journal.
+
+The right is the ordinary one — a go card, a standing agreement or a grant — keyed on the frame digest (for a concept with values that includes the values, README and files).
+A standing agreement or grant of a draft lists its frame digest, so a step revision keeps it; a frame edit withdraws it as a contract edit does.
+When the right ends by its term or withdrawal, marks are refused naming the right to renew and the history stays; the author may keep editing the local file, and a revision sent before the renewal is refused.
+A new standing agreement or grant of the same frame digest re-binds the same run at its next accepted mark (the run's `standing_id` or `grant_id` becomes the new right's id), with the same steps, marks and the same attempt count.
+The card of a draft says in words that it is a draft and shows the frame (author, performers, allowed operations with their parameters, `Once`, `Require`, `Must`, `Order`, `Attempts`), packed into at most four lines of at most 200 characters per frame; the whole card stays within ai-most's seven steps including the flexible lines, and the playbook's name before a frame's first line counts in the 200 characters.
+When several frames share the budget the longest are cut first, each frame keeps at least one line and the rest end with an ellipsis; the ask card keeps the same four-line frame budget and the full frame is on the playbook's and the run's page.
+Card-command characters are cleared on both sides alike (`&&` becomes `and then`, `$(` becomes `$ (`, a backtick around a step's code name such as `0100-check` is kept and any other backtick becomes the apostrophe, `;` a comma, `|` a slash), a value starting like a command is prefixed `Task: `, and option-looking words appear with a non-breaking hyphen so they do not read as commands; a cut ends at a word and never inside a link or a code span.
+
 ## The person's agreement
 
 The person agrees to the exact content, recorded as its digest: the tool's digest over the agreed parts (a plain playbook is one `plan.md` entry; a concept with values covers the concept, its includes, the values, the README and the other agreed files with their repository-relative paths, script bytes and executable bit); `aipb playbook show` and `render` print it (the first 12 hex digits are what `/playbook agree … digest <12 hex>` names), and for a shared playbook the server's digest of the version is used.

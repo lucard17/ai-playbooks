@@ -63,11 +63,49 @@
         return centreHref("", m[1].replace(/^\//, "")) + str(search) + str(hash);
     }
 
+    // The frame of a draft playbook as plain strings and lists (a field of another shape cannot reach the page as an object); null
+    // when there is no frame.
+    function frameRows(f) {
+        if (!f || typeof f !== "object" || Array.isArray(f)) return null;
+        const text = (v) => (typeof v === "string" ? v : typeof v === "number" ? String(v) : "");
+        const list = (x) => (Array.isArray(x) ? x.map(text).filter(Boolean) : []);
+        const allow = f.allow && typeof f.allow === "object" && !Array.isArray(f.allow)
+            ? Object.keys(f.allow).filter((k) => typeof k === "string").sort().map((k) => ({k, words: list(f.allow[k])}))
+                .filter((x) => x.words.length > 0).map((x) => x.k + ": " + x.words.join(" ")).join("; ") : "";
+        const out = {
+            author: text(f.author), performers: list(f.performers).join(", "), allow,
+            order: list(f.order).join(", "), once: list(f.once).join(", "), require: list(f.require), must: list(f.must),
+            attempts: f.attempts === undefined || f.attempts === null ? "" : text(f.attempts),
+        };
+        return out.author || out.performers || out.allow || out.order || out.once || out.require.length || out.must.length || out.attempts ? out : null;
+    }
+
+    // The frame of a draft playbook on a page: author, performers, the allowed operations, order, one-time operations, require,
+    // must and attempts.
+    function FrameView(h, f, title) {
+        // Rows from stepRows are already plain strings and lists; a raw frame from the API is made plain here.
+        const plain = (v) => (typeof v === "string" ? v : "");
+        const normalized = f && typeof f === "object" && !Array.isArray(f) && typeof f.author === "string" &&
+            typeof f.performers === "string" && typeof f.allow === "string" && typeof f.order === "string" &&
+            typeof f.once === "string" && typeof f.attempts === "string" && Array.isArray(f.require) && Array.isArray(f.must);
+        const fr = normalized ? {author: plain(f.author), performers: plain(f.performers), allow: plain(f.allow), order: plain(f.order),
+            once: plain(f.once), require: f.require.map(plain).filter(Boolean), must: f.must.map(plain).filter(Boolean),
+            attempts: plain(f.attempts)} : frameRows(f);
+        if (!fr || (!fr.author && !fr.performers && !fr.allow && !fr.order && !fr.once && !fr.require.length && !fr.must.length && !fr.attempts)) return null;
+        const rows = [["Author", fr.author], ["Performers", fr.performers], ["Allowed", fr.allow], ["Order", fr.order],
+            ["One-time", fr.once], ["Must", fr.must.join("; ")], ["Attempts", fr.attempts]].filter((x) => x[1]);
+        return h("div", {style: S.box, "aria-label": str(title) || "draft frame"}, [
+            h("strong", {key: "ft"}, str(title) || "Frame (Mode: draft)"),
+            ...rows.map((x, i) => h("div", {key: "f" + i}, h("span", {style: S.muted}, x[0] + ": "), x[1])),
+            ...fr.require.map((r, i) => h("div", {key: "rq" + i}, h("span", {style: S.muted}, "Require: "), r)),
+        ]);
+    }
+
     // The plan the plugin parsed from the text itself (`plan` of a version) as rows for the page; null when it is not usable. Only
     // strings and numbers are taken, so a field of another shape cannot reach the page as an object.
     function stepRows(p, order) {
         if (!p || typeof p !== "object" || !Array.isArray(p.steps)) return null;
-        return {title: str(p.title), goal: str(p.goal), mode: str(p.mode), steps: p.steps.filter((s) => s && typeof s === "object").map((s) => {
+        return {title: str(p.title), goal: str(p.goal), mode: str(p.mode), frame: frameRows(p.frame), steps: p.steps.filter((s) => s && typeof s === "object").map((s) => {
             const keys = s.variants && typeof s.variants === "object" && !Array.isArray(s.variants) ? Object.keys(s.variants).filter((k) => typeof k === "string") : [];
             const listed = order && typeof order === "object" && Array.isArray(order[str(s.num)]) ? order[str(s.num)].map(str).filter((k) => keys.includes(k)) : [];
             const names = listed.concat(keys.filter((k) => !listed.includes(k)));
@@ -229,7 +267,8 @@
     function StepsView(h, rows, errors) {
         if (!rows) return h("div", {}, Note(h, "The steps could not be read from the playbook text; the text below is complete."),
             (errors || []).map((e, i) => h("div", {key: i, style: S.warn}, str(e))));
-        return h("div", {}, h("div", {style: S.muted}, "Steps as read by the plugin from the playbook text" + (rows.mode === "flexible" ? " · Mode: flexible" : "")),
+        return h("div", {}, h("div", {style: S.muted}, "Steps as read by the plugin from the playbook text" + (rows.mode === "flexible" ? " · Mode: flexible" : rows.mode === "draft" ? " · Mode: draft" : "")),
+            rows.frame ? FrameView(h, rows.frame, "Frame (Mode: draft)") : null,
             rows.steps.length === 0 ? Note(h, "The playbook has no steps.") : rows.steps.map((s, i) => h("div", {key: i, style: S.box},
                 h("div", {}, h("strong", {}, "Step " + s.num), " — ", stepLabel(s.num, s.what).text || s.what),
                 h("div", {style: S.muted}, "who: " + s.who + (s.after ? " · after: " + s.after : "") + (s.within ? " · within: " + s.within : "") + (s.confirm ? " · confirm: " + s.confirm : "")),
@@ -1258,7 +1297,7 @@
             h("div", {key: "m", style: S.muted}, joinDot([RunId(h, x.id, o), `started by ${o.account(d.started_by)}`,
                 Time(h, d.started_at, now, "started "), x.duration >= 0 ? (x.finished ? "took " : "going for ") + clock(x.duration) : "", Time(h, d.last_at, now, "last activity ")])),
             h("div", {key: "vd", style: S.bar}, h("span", {style: S.muted}, `version ${x.version}`),
-                str(d.mode) === "flexible" ? h("span", {style: S.muted}, "mode flexible") : null,
+                str(d.mode) === "flexible" ? h("span", {style: S.muted}, "mode flexible") : str(d.mode) === "draft" ? h("span", {style: S.muted}, "mode draft") : null,
                 d.digest ? h("span", {style: S.muted, title: str(d.digest)}, "digest ", h("code", {}, shortHash(d.digest))) : null, copyBtn(d.digest, "digest"),
                 Link(h, href(encodeURIComponent(x.playbook)), "the playbook", () => nav(encodeURIComponent(x.playbook)))),
             str(d.current_variant) && Number(d.current_attempt) > 0 ? h("div", {key: "cv", style: S.muted}, "chosen variant: " + str(d.current_variant) +
@@ -1267,6 +1306,7 @@
                 Link(h, href("permission/" + encodeURIComponent(d.standing_id)), "standing agreement #" + str(d.standing_id), () => nav("permission/" + encodeURIComponent(d.standing_id)))) : null,
             d.grant_id ? h("div", {key: "gr", style: S.muted}, "under the ",
                 Link(h, href("grant/" + encodeURIComponent(d.grant_id)), "grant #" + str(d.grant_id), () => nav("grant/" + encodeURIComponent(d.grant_id)))) : null,
+            d.frame ? h("div", {key: "fr"}, FrameView(h, d.frame, "Frame (Mode: draft)")) : null,
             ChatLinks(h, d, o),
             h("div", {key: "rf", style: S.bar}, typeof o.onRefresh === "function" ? h("button", {style: S.chip, onClick: o.onRefresh}, "↻ Refresh") : null,
                 h("span", {style: S.muted}, x.finished ? "This run is finished; the page does not refresh by itself." : `The page refreshes every ${REFRESH_SECONDS} s while this run goes on and the tab is shown.`),
@@ -1586,7 +1626,7 @@
     }
 
     // ── the stateful shell ───────────────────────────────────────────────────────────────────────────────────────
-    const lib = {WithdrawAskView, centreHref, oldAddress, askRequest, askLabel, askTitle, askRefusedCard, batchOf, batchRequest, BatchAskView, BatchPanel, BATCH_LABEL, shareUrl, SHARE_MS, AskView, ASK_WHY_MAX, copyAddress, ShareView, playbooksPath, archiveNote, cancelHint, ArchiveView, rangeBad, dayTime, runsFiltered, viewOf, permissionIdOf, PermissionView, grantIdOf, GrantView, StandingView, TabBar, plainClick, Link, permalink, valueRows, shortHash, keepData, shouldPoll, waitsStamp, waitsAfter, waitsForced, COUNTS_PATH, countOf, proofLabel, endingOf, cardLink, askedOf, askedAll, waitsLabel, waitsPath, askedWhat, runTitle, runViewState, filterTimeline, NavLink, AskedView, EndingView, RunCrumbs, ChatLinks, ValuesTable, settled, scopeState, needsClamp, joinDot, visiblePlaybooks, localTime, agoWords, stepLabel, shortId, actorOf, doOf, badgeOf, queryOf, listState, queryString, pageOf, runsPath, waitsPage, RunsPanel, RunRowView, RunTabs, RUN_TABS, SortHeads, sortOf, sortClick, openSections, openAfter, OPEN_KEYS, playbookBadges, PlaybookPageView, Fold, WAIT_WORDS, ORDER_WORDS, FilterBar, filterTokens, parseFilter, PageFrame, Segment, StepStrip, stepJobs, selectedStep, Pipeline, JobLog, stepStateOf, stripOf, STEP_STATES, runDuration, clock, CSS, Badge, Time, Chips, isFinished, contrast, readable, filterPlaybooks, sortPlaybooks, categoryOf, PlaybookCard, PlaybooksPanel, parseValuesText, startValuesText, threadIdOf, runRequestBody, makePost, StartView, makeAccounts, makeGet, splitReadme, tooBig, themeOf, pickTheme, OWN_DARK, nameOf, runIdOf, runRow, timeline, ago, runGroups, categoryGroups, SourceView, GroupedRunsView, WaitsView, stateWord, RunsView, RunPageView, stepRows, humanSize, fileView, when, ClocksView, ClocksLine, StepsView, AgreementView, DiffView, VersionsView, FileBody, Note, S, TEXT_LIMIT};
+    const lib = {WithdrawAskView, centreHref, oldAddress, askRequest, askLabel, askTitle, askRefusedCard, batchOf, batchRequest, BatchAskView, BatchPanel, BATCH_LABEL, shareUrl, SHARE_MS, AskView, ASK_WHY_MAX, copyAddress, ShareView, playbooksPath, archiveNote, cancelHint, ArchiveView, rangeBad, dayTime, runsFiltered, viewOf, permissionIdOf, PermissionView, grantIdOf, GrantView, StandingView, TabBar, plainClick, Link, permalink, valueRows, shortHash, keepData, shouldPoll, waitsStamp, waitsAfter, waitsForced, COUNTS_PATH, countOf, proofLabel, endingOf, cardLink, askedOf, askedAll, waitsLabel, waitsPath, askedWhat, runTitle, runViewState, filterTimeline, NavLink, AskedView, EndingView, RunCrumbs, ChatLinks, ValuesTable, settled, scopeState, needsClamp, joinDot, visiblePlaybooks, localTime, agoWords, stepLabel, shortId, actorOf, doOf, badgeOf, queryOf, listState, queryString, pageOf, runsPath, waitsPage, RunsPanel, RunRowView, RunTabs, RUN_TABS, SortHeads, sortOf, sortClick, openSections, openAfter, OPEN_KEYS, playbookBadges, PlaybookPageView, Fold, WAIT_WORDS, ORDER_WORDS, FilterBar, filterTokens, parseFilter, PageFrame, Segment, StepStrip, stepJobs, selectedStep, Pipeline, JobLog, stepStateOf, stripOf, STEP_STATES, runDuration, clock, CSS, Badge, Time, Chips, isFinished, contrast, readable, filterPlaybooks, sortPlaybooks, categoryOf, PlaybookCard, PlaybooksPanel, parseValuesText, startValuesText, threadIdOf, runRequestBody, makePost, StartView, makeAccounts, makeGet, splitReadme, tooBig, themeOf, pickTheme, OWN_DARK, nameOf, runIdOf, runRow, timeline, ago, runGroups, categoryGroups, SourceView, GroupedRunsView, WaitsView, stateWord, RunsView, RunPageView, stepRows, frameRows, FrameView, humanSize, fileView, when, ClocksView, ClocksLine, StepsView, AgreementView, DiffView, VersionsView, FileBody, Note, S, TEXT_LIMIT};
     if (typeof window === "undefined" || !window.registerPlugin) {
         if (typeof module !== "undefined") module.exports = lib;   // the Node tests
         return;

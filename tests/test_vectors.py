@@ -108,6 +108,64 @@ class FlexibleContract(unittest.TestCase):
             self.assertEqual(plan_source.digest_of_entries(entries), v["digest"], v["name"])
 
 
+class ParseDraft(unittest.TestCase):
+    """tests/vectors/parse-draft.json: the draft frame headers parsed by both parsers (the Go parser reads the same cases)."""
+
+    def test_vectors(self):
+        from aipb import plan_store
+        with open(os.path.join(ROOT, "tests", "vectors", "parse-draft.json"), encoding="utf-8") as f:
+            vectors = json.load(f)
+        self.assertGreaterEqual(len(vectors), 2)
+        for v in vectors:
+            plan, errors = plan_format.parse(v["text"])
+            self.assertEqual(errors, v["errors"], v["name"])
+            if v["errors"]:
+                self.assertIsNone(plan, v["name"])
+                self.assertEqual(v["plan"], None, v["name"])
+                self.assertEqual(v["fingerprints"], {}, v["name"])
+                continue
+            self.assertIsNotNone(plan, v["name"])
+            self.assertEqual(json.loads(json.dumps(plan)), v["plan"], v["name"])
+            self.assertEqual({str(s["num"]): plan_store.step_fp(s, "draft") for s in plan["steps"]}, v["fingerprints"], v["name"])
+
+
+class DraftContract(unittest.TestCase):
+    """tests/vectors/draft-contract.json: the frame text, its sha, the entry list digest and that a step edit keeps the
+    digest while a frame edit changes it — the Go digest code reads the same cases."""
+
+    def test_vectors(self):
+        from aipb import plan_source
+        with open(os.path.join(ROOT, "tests", "vectors", "draft-contract.json"), encoding="utf-8") as f:
+            vectors = json.load(f)
+        self.assertGreaterEqual(len(vectors), 4)
+        by = {}
+        for v in vectors:
+            by[v["name"]] = v
+            got = plan_source.contract_shas(v["concept"], v["includes"], plan_key=v["key"])
+            self.assertIsNotNone(got, v["name"])
+            masked, shas = got
+            for k, text in v["frames"].items():
+                self.assertEqual(masked.get(k), text, (v["name"], k))
+            self.assertEqual(shas, v["shas"], v["name"])
+            entries = []
+            for e in v["files"]:
+                # a plan-carrying entry takes its frame sha; any other entry keeps its raw sha
+                sha = v["shas"][e["key"]] if e["key"] in v["shas"] else e["sha256"]
+                entries.append({"key": e["key"], "path": e["path"], "sha256": sha, "exec": False})
+            self.assertEqual(plan_source.digest_of_entries(entries), v["digest"], v["name"])
+        self.assertEqual(by["draft-plan"]["digest"], by["draft-plan-step-edit"]["digest"])
+        self.assertNotEqual(by["draft-plan"]["digest"], by["draft-plan-frame-edit"]["digest"])
+        self.assertNotEqual(by["draft-plan"]["shas"]["plan"], by["draft-plan-frame-edit"]["shas"]["plan"])
+        # the frame of an include inside the block only is masked: an edit inside it keeps the digest
+        self.assertEqual(by["draft-concept-include"]["digest"], by["draft-include-inside-edit"]["digest"])
+        self.assertEqual(by["draft-concept-include"]["shas"]["include:lib/steps.md"],
+                         by["draft-include-inside-edit"]["shas"]["include:lib/steps.md"])
+        # the same include inside the block and outside it: the outside lines are the frame, so its edit changes the digest
+        self.assertNotEqual(by["draft-include-both-edit"]["digest"], by["draft-include-both"]["digest"])
+        self.assertNotEqual(by["draft-include-both-edit"]["shas"]["include:lib/steps.md"],
+                            by["draft-include-both"]["shas"]["include:lib/steps.md"])
+
+
 class VariantsRounds(unittest.TestCase):
     """tests/vectors/variants-rounds.json: the round and attempt of a step derived from a run's events — the plugin's Go
     `roundAttemptOf` gives the same (mattermost-plugin/server/modes_test.go)."""

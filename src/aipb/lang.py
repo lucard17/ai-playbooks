@@ -81,6 +81,16 @@ T = {
     "ask.mode_flexible": {
         "en": "Mode: flexible — explanations (say, note) and the choice of a step's variant may change without a new agreement; the object, the operations and the criteria are agreed as written.",
         "ru": "Режим: гибкий — пояснения (say, note) и выбор варианта шага могут измениться без нового согласия; объект, операции и критерии согласованы как написано."},
+    "draft.card_intro": {
+        "en": "Mode: draft — the frame is agreed; step revisions inside the frame need no further press.",
+        "ru": "Режим: черновик — согласована рамка; правки шагов внутри рамки не требуют нового нажатия."},
+    "draft.card_frame": {"en": "Author: %s; Performers: %s", "ru": "Автор: %s; исполнители: %s"},
+    "draft.card_allow": {"en": "Allowed: %s", "ru": "Разрешено: %s"},
+    "draft.card_once": {"en": "One-time: %s", "ru": "Однократно: %s"},
+    "draft.card_require": {"en": "Require: %s", "ru": "Требуется: %s"},
+    "draft.card_must": {"en": "Must: %s", "ru": "Критерии: %s"},
+    "draft.card_order": {"en": "Order: %s", "ru": "Порядок: %s"},
+    "draft.card_attempts": {"en": "Attempts: %s", "ru": "Попыток: %s"},
     # --- the agreement card (ask) ---
     "ask.do": {"en": "agree to playbook %s @%s: %s", "ru": "Согласовать playbook %s @%s: %s"},
     "ask.step": {"en": "%s %s — %s", "ru": "%s %s — за %s"},

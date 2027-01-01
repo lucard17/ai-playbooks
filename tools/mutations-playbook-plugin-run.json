@@ -187,8 +187,8 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "            if go_given(name, s[\"num\"], sha) or group_go(plan, name, s, sha):  # one go, one start",
-  "new": "            if False:  # one go, one start",
+  "old": "            if go_given(name, s[\"num\"], sha, plan) or group_go(plan, name, s, sha):  # one go, one start: a second press adds no line",
+  "new": "            if False:  # one go, one start: a second press adds no line",
   "why": "the go of a Confirm step is written twice"
  },
  {
@@ -205,8 +205,8 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "\"sid\": _edge_sid(\"chat\", who, record)}",
-  "new": "\"sid\": \"\"}",
+  "old": "                                  \"sid\": _edge_sid(\"chat\", by, record), **_draft_mark_extra(plan, name, s)},",
+  "new": "                                  \"sid\": \"\", **_draft_mark_extra(plan, name, s)},",
   "why": "the go of a Confirm step is sent with no sid"
  },
  {
@@ -643,8 +643,8 @@
  },
  {
   "file": "src/aipb/plan_guard.py",
-  "old": "    if ev == \"wait\":\n        if is_cond or not (s.get(\"require\") or \"\").strip():\n            return \"state\"\n        return allowed(\"wait\", \"run\") or holder()",
-  "new": "    if ev == \"wait\":\n        if False:\n            return \"state\"\n        return allowed(\"wait\", \"run\") or holder()",
+  "old": "    if ev == \"wait\":\n        frame_require = bool(((plan or {}).get(\"frame\") or {}).get(\"require\"))\n        if is_cond or not ((s.get(\"require\") or \"\").strip() or frame_require):\n            return \"state\"",
+  "new": "    if ev == \"wait\":\n        frame_require = bool(((plan or {}).get(\"frame\") or {}).get(\"require\"))\n        if False:\n            return \"state\"",
   "why": "a condition or a step without require text takes a wait"
  },
  {
@@ -712,5 +712,11 @@
   "old": "        link = answer.get(\"link\") if isinstance(answer.get(\"link\"), str) else \"\"",
   "new": "        link = \"\"",
   "why": "D88: the CLI does not link the open card"
+ },
+ {
+  "file": "src/aipb/plan_guard.py",
+  "old": "        if draft:\n            cur = revs.get(str(r.get(\"step\"))) or {}\n            if not cur or r.get(\"rev\") != cur.get(\"rev\") or (r.get(\"fp\") or \"\") != cur.get(\"fp\"):\n                continue",
+  "new": "        if draft:\n            cur = revs.get(str(r.get(\"step\"))) or {}\n            if False:\n                continue",
+  "why": "a draft go of an old revision still counts"
  }
 ]

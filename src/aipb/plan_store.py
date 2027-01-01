@@ -98,7 +98,7 @@ def plan_digest(text: str) -> str:
         if res is not None:
             sha = res[1]["plan"]
         elif plan_source._has_nonstrict_mode(normalized):
-            raise ValueError("the flexible playbook has no contract sha: plan.md as written does not parse")
+            raise ValueError("the playbook has no contract sha: plan.md as written does not parse")
     return plan_source.digest_of_entries([{"key": plan_source.PLAN, "path": "plan.md", "sha256": sha}])
 
 
@@ -313,9 +313,9 @@ def journal(name: str) -> List[dict]:
 
 def step_fp(step: dict, mode: str = "strict") -> str:
     """The fingerprint of one step's content — what a mark carries across an edit of the rest of the plan. The line `say` is for
-    the person: fixing a typo in it does not reset the marks of a step. In a flexible playbook the `note` and the step's line
+    the person: fixing a typo in it does not reset the marks of a step. In a flexible or draft playbook the `note` and the step's line
     number are left out too (design.md, D4)."""
-    skip = ("say", "note", "line") if mode == "flexible" else ("say",)
+    skip = ("say", "note", "line") if mode in ("flexible", "draft") else ("say",)
     return plan_format.sha(json.dumps({k: v for k, v in step.items() if k not in skip}, sort_keys=True, ensure_ascii=False))
 
 
@@ -540,7 +540,7 @@ def carry_dropped(old: dict, cur: dict) -> set:
 
 
 def flex_carry(name: str, plan: dict, recs: List[dict], agreed: dict, carry: Optional[dict] = None) -> Optional[dict]:
-    """{(old digest, step): kept} for a flexible playbook: a mark of an earlier agreement is carried to the plan being folded
+    """{(old digest, step): kept} for a flexible or draft playbook: a mark of an earlier agreement is carried to the plan being folded
     only when its step, every step in its transitive `after` closure, the values it reads (including `when:`) and the files
     its resolved text names (values substituted) are unchanged between the two versions (design.md, D6). None when the plan
     is not flexible; {} (every old mark dropped) when the current texts or the plan's template cannot be compared —
@@ -653,6 +653,210 @@ def variant_kept(r: dict, digest: str, fp: str, carry: Optional[dict] = None, dr
     if carry is not None:
         return bool(carry.get((r.get("sha"), str(num)), False))
     return True
+
+
+def draft_revisions(recs: List[dict]) -> dict:
+    """{step: {"rev", "text", "fp"}} of the latest revision record of every step of a draft run (D13)."""
+    out = {}
+    for r in recs or []:
+        if not isinstance(r, dict) or r.get("ev") != "revision":
+            continue
+        st = str(r.get("step"))
+        rev = r.get("rev")
+        text = r.get("text")
+        if not isinstance(rev, int) or isinstance(rev, bool) or rev < 1 or not isinstance(text, dict):
+            continue
+        prev = out.get(st)
+        if prev is not None and prev["rev"] > rev:
+            continue
+        text = dict(text)
+        text["num"] = st
+        out[st] = {"rev": rev, "text": text, "fp": r.get("fp") or step_fp(text, "draft")}
+    return out
+
+
+def draft_steps(revs: dict) -> List[dict]:
+    """The steps of a draft run from its revisions, in the order of their ids (D13)."""
+    return [dict(revs[k]["text"]) for k in sorted(revs)]
+
+
+def draft_plan(plan: dict, recs: List[dict]) -> dict:
+    """The plan of a draft run: the frame of the playbook with the steps its journal's revisions hold (D13)."""
+    if (plan or {}).get("mode") != "draft":
+        return plan
+    out = dict(plan)
+    out["steps"] = draft_steps(draft_revisions(recs))
+    return out
+
+
+def draft_filter(recs: List[dict]) -> List[dict]:
+    """The records a draft run's fold reads (D13, D14): revision records are dropped; a mark counts only under its step's
+    current revision, and only after the last revision change that drops its step (its own new revision, or an ancestor's
+    change through the transitive `after` closure). The old records stay in the journal for the history."""
+    finals, live, cuts = {}, {}, {}
+    for i, r in enumerate(recs or []):
+        if not isinstance(r, dict) or r.get("ev") != "revision":
+            continue
+        st = str(r.get("step"))
+        rev, text = r.get("rev"), r.get("text")
+        if not isinstance(rev, int) or isinstance(rev, bool) or not isinstance(text, dict):
+            continue
+        t = dict(text)
+        t["num"] = st
+        live[st] = t
+        finals[st] = {"rev": rev, "fp": r.get("fp") or step_fp(t, "draft")}
+        changed, frontier = {st}, [st]
+        while frontier:
+            x = frontier.pop()
+            for s2, t2 in live.items():
+                if x in (t2.get("after") or []) and s2 not in changed:
+                    changed.add(s2)
+                    frontier.append(s2)
+        for d in changed:
+            cuts[d] = max(cuts.get(d, -1), i)
+    out = []
+    for i, r in enumerate(recs or []):
+        if not isinstance(r, dict):
+            continue
+        ev = r.get("ev")
+        if ev == "revision":
+            continue
+        if ev in MARK_EVS:
+            st = str(r.get("step"))
+            fin = finals.get(st)
+            if fin is None or i <= cuts.get(st, -1):
+                continue
+            if r.get("rev") != fin["rev"] or r.get("fp") != fin["fp"]:
+                continue
+        out.append(r)
+    return out
+
+
+def draft_starts(recs: List[dict], step: Optional[str] = None) -> int:
+    """How many `start` records a draft run has (D14: the whole run's attempts, every step and every digest of it)."""
+    return sum(1 for r in recs or [] if isinstance(r, dict) and r.get("ev") == "start"
+               and (step is None or str(r.get("step")) == str(step)))
+
+
+def _draft_defs(text: Optional[str], name: str) -> dict:
+    from . import plan_source
+    vals, _ = plan_source.parse_values(text or "")
+    if name:
+        vals = dict(vals, PLAN=name)
+    return vals
+
+
+def _draft_template_steps(texts: dict, src: Optional[dict] = None, files: Optional[dict] = None,
+                          holder: Optional[str] = None) -> Optional[dict]:
+    """{step num: step} of a draft frame's template (the spliced concept with its `${NAME}` placeholders in place), or None
+    when the template cannot be read. The revision text in the journal is already expanded, so which values a step reads
+    is read from its template, not from the revision. An include relative to the concept (`../shared/steps.md`) is found by
+    the paths the agreement recorded, resolved as the normal build resolves it (from the repository root inside git, else
+    from `holder`'s directory), not by its spelling alone."""
+    from . import plan_source
+    concept = texts.get("concept")
+    if not isinstance(concept, str):
+        return None
+
+    def include_key(rel: str) -> Optional[str]:
+        if rel.startswith("/"):
+            return None
+        norm = posixpath.normpath(rel)
+        if src and src.get("concept"):
+            p = plan_source.resolve(src["concept"], rel)
+            key = next((k for k in texts if k.startswith(plan_source.INCLUDE) and src.get(k) == p), None)
+            if key is not None:
+                return key
+        cpath = ""
+        if isinstance(files, dict):
+            c = files.get("concept")
+            if isinstance(c, dict):
+                cpath = c.get("path") or ""
+            elif isinstance(c, str):
+                cpath = c
+        if cpath:
+            targets = []
+            if holder:
+                targets.append(posixpath.normpath(plan_source.repo_path(plan_source.resolve(holder, rel))))
+            targets.append(posixpath.normpath(posixpath.join(posixpath.dirname(cpath), rel)))
+            for target in targets:
+                key = next((k for k in texts if k.startswith(plan_source.INCLUDE) and
+                            isinstance(files.get(k), dict) and files[k].get("path") and
+                            posixpath.normpath(files[k]["path"]) == target), None)
+                if key is not None:
+                    return key
+        return next((k for k in texts if k.startswith(plan_source.INCLUDE) and
+                     (k[len(plan_source.INCLUDE):] == norm or k.endswith("/" + norm))), None)
+
+    includes = {}
+    for rel in plan_source.INCLUDE_LINE.findall(concept):
+        norm = posixpath.normpath(rel)
+        key = include_key(rel)
+        if key is not None:
+            includes[norm] = texts[key]
+    spliced, _ = plan_source.assemble_splice(concept, includes)
+    p, errs = plan_format.parse(spliced)
+    if p is None or errs:
+        return None
+    return {str(s["num"]): s for s in p.get("steps") or [] if isinstance(s, dict) and "num" in s}
+
+
+def draft_carry_drops(name: str, steps: List[dict], old_sha: str, new_sha: str) -> set:
+    """The draft steps whose marks of the frame digest `old_sha` are not carried to `new_sha` (D12, D6): the installed
+    revision text is unchanged (revisions live in the journal), and the values its template reads and the files its text
+    names are compared between the two frames (the old agreed copy and the source now); a changed value or file drops the
+    step and its transitive `after` dependents. A plan-only draft has no values or files to compare (no drop); a missing
+    old copy of a concept, or a template that cannot be read, fails closed (every step drops)."""
+    from . import plan_source
+    ids = {str(s["num"]) for s in steps}
+    if not name or not source(name):
+        return set()
+    cur = current_carry_source(name)
+    if cur is None:
+        return set(ids)
+    kept, shas = kept_at(name, old_sha)
+    if not kept or shas is None:
+        return set(ids)
+    now = source(name) or {}
+    old_tpl = _draft_template_steps(kept, files=shas, holder=now.get("concept"))
+    new_tpl = _draft_template_steps(cur.get("texts") or {}, now)
+    if old_tpl is None or new_tpl is None:
+        return set(ids)
+    old_defs = _draft_defs(kept.get("values"), name)
+    new_defs = _draft_defs((cur.get("texts") or {}).get("values"), name)
+    old_files = _norm_carry_files(shas)
+    new_files = _norm_carry_files(cur.get("files") or {})
+    by = {str(s["num"]): s for s in steps}
+    changed = {}
+    for n, st in by.items():
+        ots, nts = old_tpl.get(n), new_tpl.get(n)
+        if ots is None or nts is None or not _values_same(ots, nts, old_defs, new_defs) or \
+                not _files_same(st, st, old_files, new_files):
+            changed[n] = True
+    memo = {}
+
+    def dropped(n):
+        if n in memo:
+            return memo[n]
+        if changed.get(n, False) or n not in by:
+            memo[n] = True
+            return True
+        deps = [str(a) for a in (by[n].get("after") or [])]
+        memo[n] = any(a not in by or dropped(a) for a in deps)
+        return memo[n]
+
+    return {n for n in by if dropped(n)}
+
+
+def _draft_drops_for_fold(name: Optional[str], recs: List[dict], current_sha: str) -> dict:
+    """{old frame digest: set of dropped steps} for the marks of a draft fold."""
+    if not name:
+        return {}
+    rev_steps = draft_steps(draft_revisions(recs))
+    shas = sorted({r.get("sha") for r in recs or []
+                   if isinstance(r, dict) and r.get("ev") in MARK_EVS and isinstance(r.get("sha"), str)
+                   and r.get("sha") and r.get("sha") != current_sha})
+    return {sh: draft_carry_drops(name, rev_steps, sh, current_sha) for sh in shas}
 
 
 def round_attempt(plan: dict, recs: List[dict], digest: str, num: str, name: Optional[str] = None,
@@ -782,11 +986,14 @@ def fold(plan: dict, recs: List[dict], current_sha: str, parts: Optional[dict] =
     """{"agreed": the last approve or None, "current": it is of the current content, "marks": {num: mark},
     "rounds": {num: failed fix rounds}, "why": {num: last reason/proof}, "status": draft|changed|agreed|running|stopped|done}.
     A record counts under the agreement of its sha; after the plan was edited and agreed again, a record of a step
-    whose text the edit did not touch counts too — by the step's fingerprint (``sfp``), and in a flexible playbook only
-    when the step, its transitive `after` closure, the values it reads and the files it names are unchanged (``flex_carry``).
+    whose text the edit did not touch counts too — by the step's fingerprint (``sfp``), and in a flexible or draft playbook
+    only when the step, its transitive `after` closure, the values it reads and the files it names are unchanged (``flex_carry``).
     A plan with loops also holds "loops": {condition: {"iter", "phase"}}."""
-    steps = {s["num"]: s for s in plan["steps"]}
     mode = plan.get("mode") or "strict"
+    draft_drops = _draft_drops_for_fold(name, recs, current_sha) if mode == "draft" else {}
+    if mode == "draft":
+        recs = draft_filter(recs)
+    steps = {s["num"]: s for s in plan["steps"]}
     fps = {n: step_fp(s, mode) for n, s in steps.items()}
     var_steps = {n for n, s in steps.items() if s.get("variants")}
     attempts = {n: 0 for n in var_steps}
@@ -894,7 +1101,10 @@ def fold(plan: dict, recs: List[dict], current_sha: str, parts: Optional[dict] =
                 continue
             if n in var_steps and ev == "start":
                 all_starts[n] += 1
-            other = not variant_kept(r, agreed.get("sha"), fps.get(n), carry=carry, num=n)
+            if mode == "draft":
+                other = bool(r.get("sha") != current_sha and str(n) in draft_drops.get(r.get("sha"), set()))
+            else:
+                other = not variant_kept(r, agreed.get("sha"), fps.get(n), carry=carry, num=n)
             if other:
                 if n in var_steps and ev == "start" and not attempt_open[n]:
                     attempts[n] = all_starts[n]

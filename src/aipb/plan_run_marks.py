@@ -19,6 +19,7 @@ from . import bridge, plan_cards, plan_format, plan_guard, plan_links, plan_runs
 
 RUN_ID = re.compile(r"run-[0-9a-f]{12}")  # the plugin's ids: `run-` and six random bytes in hex (server/request.go newRunID)
 ROUTE = "/api/v1/runs/%s"
+REVISION = "/api/v1/runs/%s/revision"
 PAUSE = "/api/v1/runs/%s/pause"
 PAUSE_FOR = re.compile(r"([0-9]+)([mh])")
 PAUSE_MIN, PAUSE_MAX = 60, 14400  # 1m to 4h
@@ -94,8 +95,10 @@ def _check(cfg: dict, d: dict, step: str, ev: str) -> Tuple[Optional[dict], str,
     if ev != "decide":
         mark = s.get("mark") or "wait"
         st = {"marks": {s["num"]: mark}, "holder": {s["num"]: {"as": s.get("by")}} if s.get("by") and mark in READY else {}}
+        frame_req = "\n".join(d.get("frame", {}).get("require") or []) if isinstance(d.get("frame"), dict) else ""
         why = plan_guard.state_refusal(st, {"num": s["num"], "who": s.get("who") or "", "kind": "step",
-                                            "require": s.get("require") or "", "confirm": s.get("confirm") or ""}, ev, me)
+                                            "require": s.get("require") or frame_req, "confirm": s.get("confirm") or ""}, ev, me,
+                                       plan={"frame": d.get("frame") or {}} if isinstance(d.get("frame"), dict) else None)
         if why == "taken":
             if ev == "wait":
                 return None, "", "step %s is held by %s: only its holder may mark it wait" % (s["num"], s.get("by"))
@@ -134,10 +137,22 @@ def go_given(d: dict, s: dict) -> bool:
     if group:
         members |= {str(x.get("num")) for x in d.get("steps") or [] if (x.get("group") or "") == group}
     digest = d.get("digest") or ""
+    draft = d.get("mode") == "draft" or isinstance(d.get("frame"), dict)
+    revs = {}
+    if draft:
+        for e in d.get("events") or []:
+            if isinstance(e, dict) and e.get("ev") == "revision":
+                rv = e.get("rev")
+                if isinstance(rv, int) and rv >= 1:
+                    revs[str(e.get("step"))] = (rv, e.get("fp") or "")
     given = False
     for e in d.get("events") or []:
         if not isinstance(e, dict) or str(e.get("step")) not in members or e.get("sha") != digest:
             continue
+        if draft:
+            cur = revs.get(str(e.get("step")))
+            if not cur or e.get("rev") != cur[0] or (e.get("fp") or "") != cur[1]:
+                continue
         if e.get("ev") == "go":
             given = True
         elif e.get("ev") == "take" or (not group and e.get("ev") == "start"):
@@ -237,18 +252,75 @@ def ask_go(cfg: dict, run: str, d: dict, s: dict) -> Tuple[Optional[dict], str]:
         return {"record": record, "by": presser}, ""
 
 
-def mark(cfg: dict, ev: str, run: str, step: str, proof: str = "", why: str = "", value: str = "", attempt: int = 0) -> int:
+def _post_revision(cfg: dict, run: str, local_step: dict) -> Tuple[Optional[dict], str]:
+    """(the plugin's answer to the revision of the author's step, "") or (None, why)."""
+    body = {"step": str(local_step.get("num")), "text": local_step, "sid": os.environ.get("CLAUDE_CODE_SESSION_ID", "")}
+    res = bridge.api(cfg, "POST", REVISION % run, json.dumps(body), timeout=plan_runs.TIMEOUT * 5, grace=plan_runs.GRACE)
+    if not res.ok:
+        return None, ("the plugin refuses: " + plan_runs._reason(res)) if res.kind == "client" else (
+            "the plugin did not answer (%s): nothing was recorded" % res.reason())
+    answer = res.json()
+    if not isinstance(answer, dict) or not isinstance(answer.get("rev"), int):
+        return None, "the plugin's answer is not understood: %.200s" % res.out.strip()
+    return answer, ""
+
+
+def _local_draft_step(cfg: dict, d: dict, step: str):
+    """(the parsed step, the step's playbook) of the caller's local draft file of the run's playbook, or (None, why)."""
+    from . import plan_store
+    playbook = d.get("playbook") or ""
+    if not playbook:
+        return None, "the run names no playbook to read the author's step text from"
+    _text, fplan, ferrs = plan_store.read(playbook)
+    if fplan is None:
+        return None, "the local draft playbook %s cannot be read: %s" % (playbook, "; ".join(ferrs) or "missing")
+    if fplan.get("mode") != "draft":
+        return None, "the local playbook %s is not a draft playbook" % playbook
+    st = next((x for x in fplan.get("steps") or [] if str(x.get("num")) == str(step)), None)
+    if st is None:
+        return None, "no step %s in the local draft playbook %s" % (step, playbook)
+    return st, ""
+
+
+def mark(cfg: dict, ev: str, run: str, step: str, proof: str = "", why: str = "", value: str = "", attempt: int = 0,
+         rev: int = 0) -> int:
     """One mark of a plugin run by the caller; exit 0 when the plugin took it, 1 when it (or the check before it) refused."""
     d, err = fetch(cfg, run)
     if d is None:
         return _fail(err)
-    s, me, err = _check(cfg, d, step, ev)
-    if s is None:
-        return _fail(err)
+    draft = d.get("mode") == "draft" or isinstance(d.get("frame"), dict)
+    local_step = None
+    author_start = False
+    if draft and ev == "start" and not rev:
+        frame = d.get("frame") or {}
+        names, _called, _bot = _identity(cfg)
+        if frame.get("author") and frame.get("author") in names:
+            author_start = True
+            local_step, err = _local_draft_step(cfg, d, step)
+            if local_step is None:
+                return _fail(err)
+    if author_start:
+        state = d.get("state") or d.get("phase") or ""
+        if state not in ("running", "stood"):
+            return _fail("run %s is %s, not running: no step of it takes a mark now" % (d.get("id"), state or "not begun"))
+        s = {"num": str(local_step.get("num")), "what": local_step.get("what", ""), "who": local_step.get("who", ""),
+             "mark": "wait", "require": local_step.get("require", "") or "", "confirm": local_step.get("confirm", "") or ""}
+    else:
+        s, me, err = _check(cfg, d, step, ev)
+        if s is None:
+            return _fail(err)
     if ev in ("start", "done", "fail", "rolled-back", "wait") and attempt and not s.get("variants"):
         return _fail("step %s has no variants: --attempt and --variant are for a step with variants" % s["num"])
     if ev in ("start", "done", "fail", "rolled-back", "wait") and value and not s.get("variants"):
         return _fail("step %s has no variants: --attempt and --variant are for a step with variants" % s["num"])
+    if author_start and ev == "start" and s.get("confirm") == "yes":
+        answer, err = _post_revision(cfg, run, local_step)
+        if answer is None:
+            return _fail(err)
+        if answer.get("recorded"):
+            d, err = fetch(cfg, run)
+            if d is None:
+                return _fail(err)
     if ev == "start" and s.get("confirm") == "yes" and not go_given(d, s):
         go, err = ask_go(cfg, run, d, s)
         if go is None:
@@ -265,6 +337,10 @@ def mark(cfg: dict, ev: str, run: str, step: str, proof: str = "", why: str = ""
            "proof": proof.strip(), "why": why.strip()}
     if attempt:
         rec["attempt"] = attempt
+    if rev:
+        rec["rev"] = rev
+    if author_start and local_step is not None:
+        rec["text"] = local_step
     res = bridge.api(cfg, "POST", plan_runs.MARKS % run, json.dumps(plan_runs._mark_body(rec)), timeout=plan_runs.TIMEOUT * 5, grace=plan_runs.GRACE)
     if not res.ok:
         return _fail("the plugin refuses: " + plan_runs._reason(res)) if res.kind == "client" else _fail("the plugin did not answer (%s): nothing was marked" % res.reason())
@@ -274,12 +350,17 @@ def mark(cfg: dict, ev: str, run: str, step: str, proof: str = "", why: str = ""
     say = {"start": "started", "done": "done", "fail": "failed", "rolled-back": "rolled back", "stop": "stopped the run at", "take": "taken over",
            "decide": "answered %s" % value, "wait": "waits for its condition", "skip": "skipped", "variant": "chose variant %s" % value}.get(ev, ev)
     att = answer.get("attempt")
+    ev_ans = answer.get("event") if isinstance(answer.get("event"), dict) else {}
+    rv = ev_ans.get("rev") if isinstance(ev_ans, dict) else None
     print("aipb playbook: step %s «%s» %s%s. %s" % (
         plan_cards.name(s), plan_cards.spoken(s), say, " (already marked)" if answer.get("dup") else "",
-        ("attempt %d. " % att if isinstance(att, int) and att > 0 else "") + _next(d, answer["fold"])))
+        ("attempt %d. " % att if isinstance(att, int) and att > 0 else "")
+        + ("revision %d. " % rv if isinstance(rv, int) and rv > 0 else "") + _next(d, answer["fold"])))
     if ev == "start":
         if s.get("require"):
             print(require_hint(run, s["num"], s["require"]))
+        for rq in answer.get("require") or [] if isinstance(answer.get("require"), list) else []:
+            print(require_hint(run, s["num"], rq))
         if s.get("variants"):
             print("done when it is done: aipb playbook done %s %s --attempt %s --variant %s --proof \"…\"" % (
                 run, s["num"], att if isinstance(att, int) and att > 0 else "<n>",
@@ -287,11 +368,32 @@ def mark(cfg: dict, ev: str, run: str, step: str, proof: str = "", why: str = ""
         else:
             print("done when it is done: aipb playbook done %s %s --proof \"…\"" % (run, s["num"]))
     elif ev == "wait":
+        fr = d.get("frame") if isinstance(d.get("frame"), dict) else {}
+        cond = "; ".join([x for x in [s.get("require") or ""] + list(fr.get("require") or []) if x])
         print("waits for: %s — repeat aipb playbook start %s %s when it holds." % (
-            (s.get("require") or "").replace("\n", "; "), run, s["num"]))
+            cond.replace("\n", "; "), run, s["num"]))
     link = plan_links.run_link(plan_links.site(cfg), run)
     if link:
         print("link: " + link)
+    return 0
+
+
+def register_step(cfg: dict, run: str, step: str) -> int:
+    """`aipb playbook step <run-id> <step>`: the author registers or changes a step revision of a plugin draft run from
+    the local draft file, without starting it (D13, D14)."""
+    d, err = fetch(cfg, run)
+    if d is None:
+        return _fail(err)
+    if d.get("mode") != "draft" and not isinstance(d.get("frame"), dict):
+        return _fail("run %s is not a draft run: a step revision is for a draft playbook" % run)
+    local_step, err = _local_draft_step(cfg, d, step)
+    if local_step is None:
+        return _fail(err)
+    answer, err = _post_revision(cfg, run, local_step)
+    if answer is None:
+        return _fail(err)
+    print("aipb playbook: step %s is at revision %d%s" % (answer.get("step") or step, answer["rev"],
+                                                         "" if answer.get("recorded") else " (unchanged)"))
     return 0
 
 
@@ -375,6 +477,8 @@ def show(cfg: dict, run: str, explanations: bool = False) -> int:
         n = sum(len(s.get("variants") or []) for s in d["steps"] if isinstance(s, dict))
         m = sum(1 for s in d["steps"] if isinstance(s, dict) and s.get("variants"))
         print("Mode: flexible — %d variants in %d steps" % (n, m))
+    elif d.get("mode") == "draft":
+        print("Mode: draft")
     for s in d["steps"]:
         vs = [str(x) for x in (s.get("variants") or []) if isinstance(x, str)]
         print("  step %s «%s» — %s — %s%s%s%s%s" % (plan_cards.name(s), plan_cards.spoken(s), s.get("who") or "?", s.get("mark") or "wait",
@@ -388,7 +492,8 @@ def show(cfg: dict, run: str, explanations: bool = False) -> int:
     ev = d.get("explanations_version")
     if isinstance(ev, int) and ev > 0:
         if not explanations:
-            line = "explanations: version %d has the same contract; say and note differ — aipb playbook show %s --explanations" % (ev, run)
+            line = "explanations: version %d has the same %s; say and note differ — aipb playbook show %s --explanations" % (
+                ev, "frame" if d.get("mode") == "draft" else "contract", run)
             if d.get("playbook_link"):
                 line += " — " + str(d["playbook_link"])
             print(line)
@@ -399,11 +504,14 @@ def show(cfg: dict, run: str, explanations: bool = False) -> int:
             new_text, err = _version_text(cfg, str(d.get("playbook") or ""), ev)
             if new_text is None:
                 return _fail(err)
-            print("explanations: version %d has the same contract; say and note differ (the object, operations and criteria are unchanged)" % ev)
+            print("explanations: version %d has the same %s; say and note differ (%s)" % (
+                ev, "frame" if d.get("mode") == "draft" else "contract",
+                "the frame is unchanged, the steps are revisions inside it" if d.get("mode") == "draft"
+                else "the object, operations and criteria are unchanged"))
             for line in _explanation_diff(old_text, new_text):
                 print(line)
     elif explanations:
-        print("explanations: no newer version of this contract with other explanations")
+        print("explanations: no newer version of this %s with other explanations" % ("frame" if d.get("mode") == "draft" else "contract"))
     link = plan_links.run_link(plan_links.site(cfg), run)
     if link:
         print("link: " + link)

@@ -182,11 +182,16 @@ func (e *trigEnv) pressReagree(card, user, answer string) *model.Post {
 // giveStepGo gives the person's go for a Confirm step of the run: an approver's press on the act's card, sent as the actor's bot.
 func (e *trigEnv) giveStepGo(id, step string) {
 	e.t.Helper()
+	e.giveStepGoSID(id, step, "g1")
+}
+
+func (e *trigEnv) giveStepGoSID(id, step, sid string) {
+	e.t.Helper()
 	line := markLine(id, step, "go")
 	text := e.headed("bot-alice", nil, "🛡 **Confirm: do the step"+markTitleSuffix(id, step)+"**\nRead the playbook\n\n**Commands:**\n```\n"+line+"\n```")
 	card := e.card(cardOpts{text: text, block: line})
 	rec := e.press(card, pressOpts{user: "alice", block: []any{line}})
-	w := e.do("POST", "/api/v1/runs/"+id+"/marks", "bot-alice", map[string]any{"ev": "go", "step": step, "sid": "g1", "record": rec.Id})
+	w := e.do("POST", "/api/v1/runs/"+id+"/marks", "bot-alice", map[string]any{"ev": "go", "step": step, "sid": sid, "record": rec.Id})
 	if w.Code != http.StatusOK {
 		e.t.Fatalf("the go of step %s: %d %s", step, w.Code, w.Body.String())
 	}
@@ -1022,8 +1027,9 @@ func reagreeStoreContract(t *testing.T, s Store) {
 // entry is kept, and overwriting an existing key at the cap evicts nothing.
 func TestReagreeDropCacheKeepsItsBound(t *testing.T) {
 	p := &Plugin{}
+	entry := func(step string) dropsBySHA { return dropsBySHA{"old": {step: true}} }
 	for i := 0; i <= maxReagreeDrops; i++ {
-		p.reagreeDropPut(fmt.Sprintf("k%d", i), map[string]bool{"0100-a": true})
+		p.reagreeDropPut(fmt.Sprintf("k%d", i), entry("0100-a"))
 	}
 	p.reagreeDropsMu.Lock()
 	size := len(p.reagreeDrops)
@@ -1033,17 +1039,17 @@ func TestReagreeDropCacheKeepsItsBound(t *testing.T) {
 	}
 	last := fmt.Sprintf("k%d", maxReagreeDrops)
 	got, ok := p.reagreeDropGet(last)
-	if !ok || !got["0100-a"] {
+	if !ok || !got["old"]["0100-a"] {
 		t.Fatalf("the most recent entry is missing: %v %v", got, ok)
 	}
-	p.reagreeDropPut(last, map[string]bool{"0200-b": true})
+	p.reagreeDropPut(last, entry("0200-b"))
 	p.reagreeDropsMu.Lock()
 	size = len(p.reagreeDrops)
 	p.reagreeDropsMu.Unlock()
 	if size != maxReagreeDrops {
 		t.Fatalf("overwrite at the cap: cache size %d, want %d", size, maxReagreeDrops)
 	}
-	if got, ok := p.reagreeDropGet(last); !ok || !got["0200-b"] {
+	if got, ok := p.reagreeDropGet(last); !ok || !got["old"]["0200-b"] {
 		t.Fatalf("the overwritten entry is missing: %v %v", got, ok)
 	}
 }

@@ -48,7 +48,7 @@ type clockEnv struct {
 	shown     func(who, sep string) string // how the performers of a step are written in a notice (actors.go, foldActors); nil: as written
 	iters     map[string]int               // loop condition -> pass, as the last reconcile read it
 	lang      string                       // the plugin setting Lang (D66): the language of the notices this clock env says
-	dropped   map[string]bool              // the steps whose marks of an earlier digest a re-agreement drops (D6)
+	dropped   dropsBySHA                   // the steps whose marks of each earlier digest a re-agreement drops (D6)
 }
 
 // tr is one phrase of the clock env in the configured language.
@@ -451,7 +451,11 @@ func (e *clockEnv) readyNotice(run Run, nums []string) *Notice {
 	if len(lines) == 0 {
 		return nil
 	}
-	return &Notice{Way: "say", Msg: e.tr("clock.ready", run.ID, run.Playbook, strings.Join(lines, "\n- "), startHintFor(e.lang, run, anyVariants))}
+	msg := e.tr("clock.ready", run.ID, run.Playbook, strings.Join(lines, "\n- "), startHintFor(e.lang, run, anyVariants))
+	if e.plan != nil && e.plan.Mode == "draft" && e.plan.Frame != nil && len(e.plan.Frame.Require) > 0 {
+		msg += "\n" + trIn(e.lang, "draft.card_require", strings.Join(e.plan.Frame.Require, "; "))
+	}
+	return &Notice{Way: "say", Msg: msg}
 }
 
 var pluginRunID = regexp.MustCompile(`^run-[0-9a-f]{12}$`) // the id `newRunID` makes; the tool reads only this shape as a run of the plugin

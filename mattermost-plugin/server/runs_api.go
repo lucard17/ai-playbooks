@@ -261,16 +261,21 @@ func (rr *runReader) detail(run Run, evs []RunEvent) RunDetail {
 	rp := rr.plan(run.Playbook, run.Version)
 	agreed := rr.agreedFor(run)
 	steps := rp.steps
-	if run.Values != nil { // a run asked for with values reads the plan its values make
-		s, _, err := rr.p.runPlan(run)
+	var frame map[string]any
+	if run.Values != nil || rp.mode == "draft" { // a run asked for with values reads the plan its values make; a draft run reads its revisions
+		planObj, _, err := rr.p.runPlanOf(run)
 		switch {
 		case err == nil:
-			steps = s
+			steps = planObj.Steps
+			if planObj.Mode == "draft" && planObj.Frame != nil {
+				frame = planObj.Frame.Canon()
+			}
 		case !errors.Is(err, errUnreadablePlan): // the store failed: the steps are the plan's without the values, and no fold made of them is kept
 			rr.failed = true
 		}
 	}
 	d := deriveWith(run, steps, evs, rp.digest, agreed, rr.p.reagreeDropped(run), rp.mode)
+	d.Frame = frame
 	d.Values = maskSecrets(run.Values) // the page of a run is read by every account: the value of a secret is not shown
 	hide := secretHider(run.Values)
 	d.CurrentWhat = hide(d.CurrentWhat)

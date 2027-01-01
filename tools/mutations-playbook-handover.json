@@ -55,7 +55,7 @@
  },
  {
   "file": "src/aipb/plan_handover.py",
-  "old": "            if s.get(\"confirm\") == \"yes\" and go and plan.go_given(name, n, sha):",
+  "old": "            if s.get(\"confirm\") == \"yes\" and go and plan.go_given(name, n, sha, p):",
   "new": "            if False:",
   "why": "the go does not wake the actor"
  },
@@ -106,5 +106,11 @@
   "old": "            if s.get(\"variants\"):\n                msg = tr(cfg, \"n.step_variant\", name, plan_cards.name(s), plan_cards.spoken(s), name, n, \", \".join(s[\"variants\"]))",
   "new": "            if False:\n                msg = tr(cfg, \"n.step_variant\", name, plan_cards.name(s), plan_cards.spoken(s), name, n, \", \".join(s[\"variants\"]))",
   "why": "the ready notice of a variant step leaves the variants and the variant start hint out"
+ },
+ {
+  "file": "src/aipb/plan_handover.py",
+  "old": "            if s.get(\"confirm\") == \"yes\" and go and plan.go_given(name, n, sha, p):",
+  "new": "            if s.get(\"confirm\") == \"yes\" and go and plan.go_given(name, n, sha):",
+  "why": "the handover go notice counts an old revision's go"
  }
 ]

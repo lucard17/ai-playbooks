@@ -2,6 +2,7 @@ package main
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"os"
 	"strconv"
@@ -666,4 +667,35 @@ func TestSQLStoreArchiveBatch(t *testing.T) {
 		t.Fatal(err)
 	}
 	archiveBatchContract(t, NewSQLStore(db))
+}
+
+func TestSQLStoreRunEventRevisionRoundtrip(t *testing.T) {
+	db := openPG(t)
+	if err := Migrate(db); err != nil {
+		t.Fatal(err)
+	}
+	s := NewSQLStore(db)
+	text := `{"num":"0100-check","who":"alice-builder","do":"bin/dedic-ssh 19511041 hostname -s","done":"host answers 200","require":"the host ${VMID} answers"}`
+	rev := RunEvent{Seq: 0, T: "2027-01-01T00:00:00+0000", TS: 100, Ev: "revision", Step: "0100-check", By: "alice-builder",
+		SID: "rev-1", SHA: strings.Repeat("a", 64), Rev: 1, Fp: strings.Repeat("b", 64),
+		Text: json.RawMessage(text), Via: "api", Origin: OriginMirror}
+	start := RunEvent{Seq: 1, T: "2027-01-01T00:00:01+0000", TS: 101, Ev: "start", Step: "0100-check", By: "alice-builder",
+		SID: "start-1", SHA: strings.Repeat("a", 64), Rev: 1, Fp: strings.Repeat("b", 64), Via: "api", Origin: OriginMirror}
+	if _, err := s.AddRunEvents("pb", "run-rev1", 1, "u1", 100, []RunEvent{rev, start}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.RunEvents("run-rev1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("events: %d", len(got))
+	}
+	if got[0].Ev != "revision" || got[0].Step != "0100-check" || got[0].Rev != 1 || got[0].Fp != rev.Fp ||
+		string(got[0].Text) != text || got[0].By != "alice-builder" || got[0].SID != "rev-1" {
+		t.Fatalf("the revision line did not round-trip: %+v text %s", got[0], string(got[0].Text))
+	}
+	if got[1].Ev != "start" || got[1].Rev != 1 || got[1].Fp != start.Fp || len(got[1].Text) != 0 {
+		t.Fatalf("the start line did not round-trip: %+v text %s", got[1], string(got[1].Text))
+	}
 }

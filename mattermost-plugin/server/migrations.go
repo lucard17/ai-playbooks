@@ -292,6 +292,12 @@ CREATE INDEX IF NOT EXISTS aipb_run_grant ON aipb_run (grant_id) WHERE grant_id 
 	{Version: 18, SQL: `
 ALTER TABLE aipb_run_event ADD COLUMN IF NOT EXISTS attempt INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE aipb_run_event ADD COLUMN IF NOT EXISTS round INTEGER NOT NULL DEFAULT 0;`},
+	// playbook-modes, slice 5 (D101): a draft step revision record's text, its revision number and fingerprint, and the
+	// revision/fingerprint a mark was made under.
+	{Version: 19, SQL: `
+ALTER TABLE aipb_run_event ADD COLUMN IF NOT EXISTS rev INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE aipb_run_event ADD COLUMN IF NOT EXISTS fp TEXT NOT NULL DEFAULT '';
+ALTER TABLE aipb_run_event ADD COLUMN IF NOT EXISTS text_json TEXT NOT NULL DEFAULT '';`},
 }
 
 // Migrate applies the steps not yet applied, all in one transaction (so a failed step leaves nothing half done), and records

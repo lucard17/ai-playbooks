@@ -571,6 +571,22 @@ def say_problem(say: str) -> str:
     return ""
 
 
+def block_body_lines(text: str) -> Optional[set]:
+    """The 0-based line indexes of the lines inside the ```playbook fence of `text` (the block's statements, blank lines
+    included), or None when a block is opened and never closed; an empty set when the text has no block."""
+    from . import plan_when
+    out, inside, opened = set(), False, False
+    for i, (body, _) in enumerate(plan_when.split_lines(text or "")):
+        if not inside:
+            if FENCE.match(body):
+                inside, opened = True, True
+            continue
+        if re.strip(body).startswith("```"):
+            return out
+        out.add(i)
+    return None if opened else set()
+
+
 def say_note_spans(text: str) -> Optional[List[dict]]:
     """The line spans of the `say:` lines and `note` blocks of the ```playbook block of `text` (1-based line numbers in
     `text`): [{"kind": "say", "line"}, {"kind": "note", "start", "end"}]. None when the block does not read."""
@@ -601,13 +617,13 @@ def note_problem(where: str, note: str) -> str:
 def note_problems(plan: dict) -> List[str]:
     """A `note` is only in a flexible playbook, and holds no invisible or control character."""
     out: List[str] = []
-    flexible = plan.get("mode") == "flexible"
+    ok_mode = plan.get("mode") in ("flexible", "draft")
     for s in plan["steps"]:
         if "note" not in s:
             continue
         note = s.get("note")
         line = "line %d: " % s["line"] if s.get("line") else ""
-        if not flexible:
+        if not ok_mode:
             out.append("%sstep %s: note is only for a flexible playbook — add Mode: flexible to the playbook" % (line, s["num"]))
             continue
         problem = note_problem("step %s" % s["num"], note or "")
@@ -655,6 +671,9 @@ def variant_problems(plan: dict, people=()) -> List[str]:
         if s.get("kind") in ("if", "while"):
             out.append("%s%s: variant is only for a step or a recovery — a condition takes no variant" % (line, s["num"]))
             continue
+        if plan.get("mode") == "draft":
+            out.append("%sstep %s: variant is not allowed in a draft playbook — write one step per variant" % (line, s["num"]))
+            continue
         if not flexible:
             out.append("%sstep %s: variant is only for a flexible playbook — add Mode: flexible to the playbook" % (line, s["num"]))
             continue
@@ -679,11 +698,13 @@ def variant_problems(plan: dict, people=()) -> List[str]:
     return out
 
 
-def check(plan: dict, people) -> List[str]:
+def check(plan: dict, people, words=()) -> List[str]:
     """What the table check does not know: run targets, recovery use, noreturn, if conditions, leftover ${…}, a `when:` that
     was not evaluated from the values of a case."""
     from .plan_format import checkable  # noqa: F401 — the words come from the caller's check
     out = id_problems(plan) + say_problems(plan) + note_problems(plan) + variant_problems(plan, people)
+    from . import plan_draft
+    out += plan_draft.check_frame(plan, words)
     if not plan.get("source_problems"):  # an expanded case already named what is wrong with a `when:` left in it
         from . import plan_when
         for s in plan["steps"]:

@@ -50,7 +50,7 @@ BUDGET = 1 << 20          # bytes of one request's body (the plugin takes 2 MiB)
 BACKOFF = 30              # seconds after a failure during which an append does not try again (watch and share always try)
 SHORT, LONG = 200, 4000   # the plugin's limits of a short field and of a proof or a reason
 CONTROL = re.compile("[\x00-\x08\x0b-\x1f\x7f]")
-FIELDS = ("ev", "step", "by", "sid", "sha", "sfp", "via", "as", "value", "proof", "why", "what", "how", "t")
+FIELDS = ("ev", "step", "by", "sid", "sha", "sfp", "fp", "via", "as", "value", "proof", "why", "what", "how", "t")
 
 
 _mono = time.monotonic  # the clock of the deadline of an append (a test moves it)
@@ -80,10 +80,12 @@ def wire(seq: int, rec: dict) -> dict:
         v = "" if v is None else v if isinstance(v, str) else str(v)
         v = CONTROL.sub("", v)  # the plugin refuses a control character other than a line feed or a tab
         out[k] = v[:LONG] if k in ("proof", "why") else v[:SHORT]
-    for k in ("attempt", "round"):
+    for k in ("attempt", "round", "rev"):
         n = rec.get(k)
         if isinstance(n, int) and not isinstance(n, bool) and n > 0:
             out[k] = n
+    if isinstance(rec.get("text"), dict):
+        out["text"] = rec["text"]
     return out
 
 
@@ -304,6 +306,10 @@ def _mark_body(rec: dict, late: bool = False) -> dict:
             out[k] = CONTROL.sub("", str(rec[k]))[:LONG if k in ("proof", "why") else SHORT]
     if rec.get("attempt") not in (None, ""):
         out["attempt"] = int(rec["attempt"])
+    if rec.get("rev") not in (None, ""):
+        out["rev"] = int(rec["rev"])
+    if isinstance(rec.get("text"), dict):
+        out["text"] = rec["text"]
     if late:
         out["late"] = True
     return out

@@ -95,20 +95,27 @@ func StepNum(s Step) string {
 	return ""
 }
 
-// planMode is the mode of a parsed plan: "flexible" or "" (strict).
+// planMode is the mode of a parsed plan: "flexible", "draft" or "" (strict).
 func planMode(p *Plan) string {
-	if p != nil && p.Mode == "flexible" {
-		return "flexible"
+	if p == nil {
+		return ""
+	}
+	if p.Mode == "flexible" || p.Mode == "draft" {
+		return p.Mode
 	}
 	return ""
 }
 
+// nonStrict says the mode is flexible or draft: the modes whose contract is a digest of a masked text and whose
+// fingerprint ignores say, note and the step's line.
+func nonStrict(mode string) bool { return mode == "flexible" || mode == "draft" }
+
 // Fingerprint is plan_store.step_fp: the sha256 of the step's content, what a mark carries across an edit of the rest of the
-// plan. The server computes it; a request never carries one. In a flexible playbook the `note` and the line number are left out
+// plan. The server computes it; a request never carries one. In a flexible or draft playbook the `note` and the line number are left out
 // too (D4); strict keeps today's fingerprint.
 func Fingerprint(s Step, mode ...string) string {
 	// the line `say` is for the person: fixing a typo in it must not reset the marks of a step
-	flexible := len(mode) > 0 && mode[0] == "flexible"
+	flexible := len(mode) > 0 && nonStrict(mode[0])
 	own := Step{}
 	for k, v := range s {
 		if k == "say" || k == "_variants_order" || (flexible && (k == "note" || k == "line")) {

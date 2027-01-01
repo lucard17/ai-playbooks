@@ -563,9 +563,87 @@ func d6Carry(oldVi, newVi *verInfo, run Run) (dropped map[string]bool, reasons m
 	return dropped, reasons, true
 }
 
-// reagreeDropped is the steps whose marks of an earlier digest a re-agreement of a flexible playbook drops (D6): nil when the
-// run was not re-agreed over a flexible playbook, or when there is nothing to compare.
-func (p *Plugin) reagreeDropped(run Run) map[string]bool {
+// draftCarry is the dependency carry of a draft frame edit between the run's version and a newer one: the revisions are
+// unchanged (they live in the journal), and a mark is carried only when the values its text reads and the files its text
+// names are unchanged between the old and the new frame (D12, D6); a changed value or file drops the step and its
+// transitive `after` dependents. ok is false when a comparison cannot be made (the caller drops every mark).
+func draftCarry(oldVi, newVi *verInfo, run Run, steps []Step) (dropped map[string]bool, reasons map[string]string, ok bool) {
+	if oldVi == nil || newVi == nil {
+		return nil, nil, false
+	}
+	oldTpl, newTpl := d6TemplatePlan(oldVi), d6TemplatePlan(newVi)
+	if oldTpl == nil || newTpl == nil {
+		return nil, nil, false
+	}
+	oldTpls, newTpls := map[string]Step{}, map[string]Step{}
+	for _, s := range oldTpl.Steps {
+		oldTpls[StepNum(s)] = s
+	}
+	for _, s := range newTpl.Steps {
+		newTpls[StepNum(s)] = s
+	}
+	oldDefs, newDefs := d6Defs(oldVi, run), d6Defs(newVi, run)
+	oldFiles, newFiles := d6Files(oldVi.v), d6Files(newVi.v)
+	by := map[string]Step{}
+	for _, s := range steps {
+		by[StepNum(s)] = s
+	}
+	changed := map[string]string{}
+	for n, s := range by {
+		ots, oOk := oldTpls[n]
+		nts, nOk := newTpls[n]
+		switch {
+		case !oOk || !nOk:
+			changed[n] = "reagree.why_step"
+		case !d6ValuesSame(ots, nts, oldDefs, newDefs):
+			changed[n] = "reagree.why_value"
+		case d6NamedFiles(s, oldFiles) != d6NamedFiles(s, newFiles):
+			changed[n] = "reagree.why_file"
+		}
+	}
+	memo := map[string]string{}
+	var reason func(n string, stack map[string]bool) string
+	reason = func(n string, stack map[string]bool) string {
+		if r, ok := memo[n]; ok {
+			return r
+		}
+		if r, ok := changed[n]; ok {
+			memo[n] = r
+			return r
+		}
+		if stack[n] {
+			return ""
+		}
+		stack[n] = true
+		res := ""
+		if s, ok := by[n]; ok {
+			after, _ := s["after"].([]any)
+			for _, a := range after {
+				d := anyStr(a)
+				if _, has := by[d]; !has || reason(d, stack) != "" {
+					res = "reagree.why_ancestor"
+					break
+				}
+			}
+		}
+		delete(stack, n)
+		memo[n] = res
+		return res
+	}
+	dropped, reasons = map[string]bool{}, map[string]string{}
+	for n := range by {
+		if r := reason(n, map[string]bool{}); r != "" {
+			dropped[n] = true
+			reasons[n] = r
+		}
+	}
+	return dropped, reasons, true
+}
+
+// reagreeDropped is the steps whose marks of each earlier digest a re-agreement of a flexible or draft playbook drops (D6,
+// D101): nil when the run was not re-agreed over one of them, or when there is nothing to compare. Each earlier digest is
+// compared with the version it names; a digest with no old version left fails closed (every step drops).
+func (p *Plugin) reagreeDropped(run Run) dropsBySHA {
 	if run.Reagreed == "" || run.Authority != AuthorityPlugin {
 		return nil
 	}
@@ -574,9 +652,10 @@ func (p *Plugin) reagreeDropped(run Run) map[string]bool {
 		return got
 	}
 	viNew, err := p.versionInfoOf(run.Playbook, run.Version)
-	if err != nil || viNew.plan == nil || planMode(viNew.plan) != "flexible" {
+	if err != nil || viNew.plan == nil || (planMode(viNew.plan) != "flexible" && planMode(viNew.plan) != "draft") {
 		return nil
 	}
+	draft := planMode(viNew.plan) == "draft"
 	evs, err := p.store.RunEvents(run.ID)
 	if err != nil {
 		return nil
@@ -594,7 +673,7 @@ func (p *Plugin) reagreeDropped(run Run) map[string]bool {
 	if err != nil {
 		return nil
 	}
-	var oldVi *verInfo
+	oldVis := map[string]*verInfo{}
 	for i := len(vs) - 1; i >= 0; i-- {
 		if vs[i].N >= run.Version {
 			continue
@@ -604,44 +683,74 @@ func (p *Plugin) reagreeDropped(run Run) map[string]bool {
 			continue
 		}
 		if oldDigests[vi.digest] {
-			oldVi = vi
-			break
-		}
-	}
-	if oldVi == nil {
-		return nil
-	}
-	dropped, _, ok := d6Carry(oldVi, viNew, run)
-	if !ok {
-		dropped = map[string]bool{}
-		if plan, _, perr := p.runPlanOf(run); perr == nil {
-			for _, s := range plan.Steps {
-				dropped[StepNum(s)] = true
+			if _, has := oldVis[vi.digest]; !has {
+				oldVis[vi.digest] = vi
 			}
 		}
 	}
-	if dropped == nil {
-		dropped = map[string]bool{}
+	var steps []Step
+	if draft {
+		steps = draftStepsOf(draftRevisions(evs))
+	} else if plan, _, perr := p.runPlanOf(run); perr == nil {
+		steps = plan.Steps
+	} else if viNew.plan != nil {
+		steps = viNew.plan.Steps
 	}
-	p.reagreeDropPut(key, dropped)
-	return dropped
+	dropAll := func() map[string]bool {
+		dropped := map[string]bool{}
+		for _, s := range steps {
+			dropped[StepNum(s)] = true
+		}
+		return dropped
+	}
+	drops := dropsBySHA{}
+	for sha := range oldDigests {
+		oldVi := oldVis[sha]
+		if oldVi == nil {
+			drops[sha] = dropAll()
+			if len(steps) == 0 {
+				drops[sha] = nil
+			}
+			continue
+		}
+		var dropped map[string]bool
+		var ok bool
+		if draft {
+			dropped, _, ok = draftCarry(oldVi, viNew, run, steps)
+		} else {
+			dropped, _, ok = d6Carry(oldVi, viNew, run)
+		}
+		if !ok {
+			dropped = dropAll()
+			if len(steps) == 0 {
+				drops[sha] = nil
+				continue
+			}
+		}
+		if dropped == nil {
+			dropped = map[string]bool{}
+		}
+		drops[sha] = dropped
+	}
+	p.reagreeDropPut(key, drops)
+	return drops
 }
 
 // maxReagreeDrops bounds the per-run cache of dropped steps (a small cap; the oldest arbitrary entry is evicted).
 const maxReagreeDrops = 512
 
-func (p *Plugin) reagreeDropGet(key string) (map[string]bool, bool) {
+func (p *Plugin) reagreeDropGet(key string) (dropsBySHA, bool) {
 	p.reagreeDropsMu.Lock()
 	defer p.reagreeDropsMu.Unlock()
 	v, ok := p.reagreeDrops[key]
 	return v, ok
 }
 
-func (p *Plugin) reagreeDropPut(key string, v map[string]bool) {
+func (p *Plugin) reagreeDropPut(key string, v dropsBySHA) {
 	p.reagreeDropsMu.Lock()
 	defer p.reagreeDropsMu.Unlock()
 	if p.reagreeDrops == nil {
-		p.reagreeDrops = map[string]map[string]bool{}
+		p.reagreeDrops = map[string]dropsBySHA{}
 	}
 	if _, ok := p.reagreeDrops[key]; !ok && len(p.reagreeDrops) >= maxReagreeDrops {
 		for k := range p.reagreeDrops {
@@ -688,6 +797,52 @@ func (p *Plugin) reagreeFit(run Run, version int) (kept, changed []string, plan 
 		return nil, nil, nil, perr.msg, nil, nil
 	} else if msg != "" {
 		return nil, nil, nil, msg, nil, nil
+	}
+	if oldPlan != nil && oldPlan.Mode == "draft" && newPlan.Mode == "draft" {
+		// a draft frame edit follows D6 over the revision texts: a step reading a changed value or naming a changed
+		// file, and its transitive after dependents, lose their marks; independent marks stay
+		evs, err := p.store.RunEvents(run.ID)
+		if err != nil {
+			return nil, nil, nil, "", nil, err
+		}
+		touched := map[string]bool{}
+		for _, e := range evs {
+			if e.Step != "" && isIn(e.Ev, markEvs...) {
+				touched[e.Step] = true
+			}
+		}
+		d := derive(run, oldPlan.Steps, evs, oldDigest, oldDigest, planMode(oldPlan))
+		if d.Current != "" {
+			touched[d.Current] = true
+		}
+		viOld, verr := p.versionInfoOf(run.Playbook, run.Version)
+		if verr != nil {
+			return nil, nil, nil, "", nil, verr
+		}
+		drops, rs, ok := draftCarry(viOld, vi, run, oldPlan.Steps)
+		if !ok {
+			drops, rs = map[string]bool{}, map[string]string{}
+			for _, s := range oldPlan.Steps {
+				drops[StepNum(s)] = true
+			}
+		}
+		reasons = rs
+		for _, s := range oldPlan.Steps {
+			num := StepNum(s)
+			if !touched[num] {
+				continue
+			}
+			if drops[num] {
+				changed = append(changed, num)
+			} else {
+				kept = append(kept, num)
+			}
+			delete(touched, num)
+		}
+		if len(touched) > 0 {
+			return nil, nil, nil, "a step marked in the run is not among the steps of its version", nil, nil
+		}
+		return kept, changed, oldPlan, "", reasons, nil
 	}
 	evs, err := p.store.RunEvents(run.ID)
 	if err != nil {

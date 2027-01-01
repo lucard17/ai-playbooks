@@ -1,0 +1,265 @@
+[
+ {
+  "name": "draft-plan",
+  "text": "# Playbook: draft probe\nGoal: check the host\nMode: draft\nAuthor: builder\nPerformers: builder, ai-most\nAllow probe: bin/dedic-ssh 19511041 hostname -s\nMust: the output names host-a 200\nAttempts: 2\n\n## Proposal\n**Why.** a\n**What changes.** b\n**What does not change.** c\n**Risks.** d\n**Rollback.** e\n\n```playbook\nstep 0100-check\n  who:     builder\n  say:     Check the host\n  do      `bin/dedic-ssh 19511041 hostname -s`\n  ensure  `bin/dedic-ssh 19511041 hostname -s` returns host-a\n  else    stop\n\n```\n",
+  "errors": [],
+  "plan": {
+   "title": "draft probe",
+   "goal": "check the host",
+   "curator": "",
+   "approvers": [],
+   "tags": [],
+   "modes": {},
+   "format": "blocks",
+   "steps": [
+    {
+     "num": "0100-check",
+     "who": "builder",
+     "within": "",
+     "branch": null,
+     "line": 18,
+     "group": "",
+     "say": "Check the host",
+     "what": "0100-check: `bin/dedic-ssh 19511041 hostname -s`",
+     "done": "`bin/dedic-ssh 19511041 hostname -s` returns host-a",
+     "kind": "step",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "`bin/dedic-ssh 19511041 hostname -s`",
+     "after": []
+    }
+   ],
+   "noreturn": [],
+   "proposal": [],
+   "mode": "draft",
+   "frame": {
+    "author": "builder",
+    "performers": [
+     "builder",
+     "ai-most"
+    ],
+    "allow": {
+     "probe": [
+      "bin/dedic-ssh",
+      "19511041",
+      "hostname",
+      "-s"
+     ]
+    },
+    "must": [
+     "the output names host-a 200"
+    ],
+    "attempts": 2
+   }
+  },
+  "fingerprints": {
+   "0100-check": "7f448bf3ce323605d51bfb578e60282ad8b39b98d622db8ff6704632cefcd7ed"
+  }
+ },
+ {
+  "name": "draft-two-steps",
+  "text": "# Playbook: draft probe\nGoal: check the host\nMode: draft\nAuthor: builder\nPerformers: builder, ai-most\nAllow probe: bin/dedic-ssh 19511041 hostname -s\nMust: the output names host-a 200\nAttempts: 2\n\n## Proposal\n**Why.** a\n**What changes.** b\n**What does not change.** c\n**Risks.** d\n**Rollback.** e\n\n```playbook\nstep 0100-check\n  who:     builder\n  say:     Check the host\n  do      `bin/dedic-ssh 19511041 hostname -s`\n  ensure  `bin/dedic-ssh 19511041 hostname -s` returns host-a\n  else    stop\n\nstep 0300-other\n  who:     ai-most\n  say:     Do the other thing\n  do      other work\n  ensure  2 things\n  else    stop\n```\n",
+  "errors": [],
+  "plan": {
+   "title": "draft probe",
+   "goal": "check the host",
+   "curator": "",
+   "approvers": [],
+   "tags": [],
+   "modes": {},
+   "format": "blocks",
+   "steps": [
+    {
+     "num": "0100-check",
+     "who": "builder",
+     "within": "",
+     "branch": null,
+     "line": 18,
+     "group": "",
+     "say": "Check the host",
+     "what": "0100-check: `bin/dedic-ssh 19511041 hostname -s`",
+     "done": "`bin/dedic-ssh 19511041 hostname -s` returns host-a",
+     "kind": "step",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "`bin/dedic-ssh 19511041 hostname -s`",
+     "after": []
+    },
+    {
+     "num": "0300-other",
+     "who": "ai-most",
+     "within": "",
+     "branch": null,
+     "line": 25,
+     "group": "",
+     "say": "Do the other thing",
+     "what": "0300-other: other work",
+     "done": "2 things",
+     "kind": "step",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "other work",
+     "after": []
+    }
+   ],
+   "noreturn": [],
+   "proposal": [],
+   "mode": "draft",
+   "frame": {
+    "author": "builder",
+    "performers": [
+     "builder",
+     "ai-most"
+    ],
+    "allow": {
+     "probe": [
+      "bin/dedic-ssh",
+      "19511041",
+      "hostname",
+      "-s"
+     ]
+    },
+    "must": [
+     "the output names host-a 200"
+    ],
+    "attempts": 2
+   }
+  },
+  "fingerprints": {
+   "0100-check": "7f448bf3ce323605d51bfb578e60282ad8b39b98d622db8ff6704632cefcd7ed",
+   "0300-other": "6b1ff52168931ddac4d3467457d803cd688cbe57a28e874932a9a2f66a5349d3"
+  }
+ },
+ {
+  "name": "draft-frame-full",
+  "text": "# Playbook: draft frame\nGoal: the whole frame\nMode: draft\nAuthor: builder\nPerformers: builder, ai-most\nAllow probe: bin/dedic-ssh 19511041 hostname -s\nAllow deploy: bin/deploy\nOrder: probe, deploy\nOnce: probe\nRequire: the host answers\nRequire: the disk has room\nMust: the output names host-a 200\nMust: 2 things\nAttempts: 5\n\n## Proposal\n**Why.** a\n**What changes.** b\n**What does not change.** c\n**Risks.** d\n**Rollback.** e\n\n```playbook\nstep 0100-check\n  who:     builder\n  say:     Check the host\n  do      `bin/dedic-ssh 19511041 hostname -s`\n  ensure  `bin/dedic-ssh 19511041 hostname -s` returns host-a\n  else    stop\n```\n",
+  "errors": [],
+  "plan": {
+   "title": "draft frame",
+   "goal": "the whole frame",
+   "curator": "",
+   "approvers": [],
+   "tags": [],
+   "modes": {},
+   "format": "blocks",
+   "steps": [
+    {
+     "num": "0100-check",
+     "who": "builder",
+     "within": "",
+     "branch": null,
+     "line": 24,
+     "group": "",
+     "say": "Check the host",
+     "what": "0100-check: `bin/dedic-ssh 19511041 hostname -s`",
+     "done": "`bin/dedic-ssh 19511041 hostname -s` returns host-a",
+     "kind": "step",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "`bin/dedic-ssh 19511041 hostname -s`",
+     "after": []
+    }
+   ],
+   "noreturn": [],
+   "proposal": [],
+   "mode": "draft",
+   "frame": {
+    "author": "builder",
+    "performers": [
+     "builder",
+     "ai-most"
+    ],
+    "allow": {
+     "probe": [
+      "bin/dedic-ssh",
+      "19511041",
+      "hostname",
+      "-s"
+     ],
+     "deploy": [
+      "bin/deploy"
+     ]
+    },
+    "order": [
+     "probe",
+     "deploy"
+    ],
+    "once": [
+     "probe"
+    ],
+    "require": [
+     "the host answers",
+     "the disk has room"
+    ],
+    "must": [
+     "the output names host-a 200",
+     "2 things"
+    ],
+    "attempts": 5
+   }
+  },
+  "fingerprints": {
+   "0100-check": "7f448bf3ce323605d51bfb578e60282ad8b39b98d622db8ff6704632cefcd7ed"
+  }
+ },
+ {
+  "name": "draft-error-dup-author",
+  "text": "# Playbook: draft probe\nGoal: check the host\nMode: draft\nAuthor: builder\nAuthor: builder\nPerformers: builder, ai-most\nAllow probe: bin/dedic-ssh 19511041 hostname -s\nMust: the output names host-a 200\nAttempts: 2\n\n## Proposal\n**Why.** a\n**What changes.** b\n**What does not change.** c\n**Risks.** d\n**Rollback.** e\n\n```playbook\nstep 0100-check\n  who:     builder\n  say:     Check the host\n  do      `bin/dedic-ssh 19511041 hostname -s`\n  ensure  `bin/dedic-ssh 19511041 hostname -s` returns host-a\n  else    stop\n```\n",
+  "errors": [
+   "Author: given twice"
+  ],
+  "plan": null,
+  "fingerprints": {}
+ },
+ {
+  "name": "draft-error-dup-allow",
+  "text": "# Playbook: draft probe\nGoal: check the host\nMode: draft\nAuthor: builder\nPerformers: builder, ai-most\nAllow probe: bin/x 1 y\nAllow probe: bin/dedic-ssh 19511041 hostname -s\nMust: the output names host-a 200\nAttempts: 2\n\n## Proposal\n**Why.** a\n**What changes.** b\n**What does not change.** c\n**Risks.** d\n**Rollback.** e\n\n```playbook\nstep 0100-check\n  who:     builder\n  say:     Check the host\n  do      `bin/dedic-ssh 19511041 hostname -s`\n  ensure  `bin/dedic-ssh 19511041 hostname -s` returns host-a\n  else    stop\n```\n",
+  "errors": [
+   "Allow probe: the name is given twice"
+  ],
+  "plan": null,
+  "fingerprints": {}
+ },
+ {
+  "name": "draft-error-bad-pattern",
+  "text": "# Playbook: draft probe\nGoal: check the host\nMode: draft\nAuthor: builder\nPerformers: builder, ai-most\nAllow probe: bin/dedic-ssh 19511041 \"hostname\" -s\nMust: the output names host-a 200\nAttempts: 2\n\n## Proposal\n**Why.** a\n**What changes.** b\n**What does not change.** c\n**Risks.** d\n**Rollback.** e\n\n```playbook\nstep 0100-check\n  who:     builder\n  say:     Check the host\n  do      `bin/dedic-ssh 19511041 hostname -s`\n  ensure  `bin/dedic-ssh 19511041 hostname -s` returns host-a\n  else    stop\n```\n",
+  "errors": [
+   "Allow probe: a pattern is words separated by single spaces: 'bin/dedic-ssh 19511041 \"hostname\" -s'"
+  ],
+  "plan": null,
+  "fingerprints": {}
+ },
+ {
+  "name": "draft-error-frame-outside-draft",
+  "text": "# Playbook: draft probe\nGoal: check the host\nAuthor: builder\nPerformers: builder, ai-most\nAllow probe: bin/dedic-ssh 19511041 hostname -s\nMust: the output names host-a 200\nAttempts: 2\n\n## Proposal\n**Why.** a\n**What changes.** b\n**What does not change.** c\n**Risks.** d\n**Rollback.** e\n\n```playbook\nstep 0100-check\n  who:     builder\n  say:     Check the host\n  do      `bin/dedic-ssh 19511041 hostname -s`\n  ensure  `bin/dedic-ssh 19511041 hostname -s` returns host-a\n  else    stop\n```\n",
+  "errors": [
+   "Author: is a frame header of a draft playbook — add Mode: draft"
+  ],
+  "plan": null,
+  "fingerprints": {}
+ }
+]

@@ -17,14 +17,35 @@ from typing import List
 from . import plan_format
 
 
+def _draft_rev(recs: List[dict], step: str) -> dict:
+    """The current revision of step `step` from the journal's revision records."""
+    cur = None
+    for r in recs:
+        if not isinstance(r, dict) or r.get("ev") != "revision" or str(r.get("step")) != str(step):
+            continue
+        rev = r.get("rev")
+        if not isinstance(rev, int) or isinstance(rev, bool):
+            continue
+        if cur is None or rev >= cur["rev"]:
+            cur = {"rev": rev, "fp": r.get("fp") or ""}
+    return cur or {}
+
+
 def go_given(plan: dict, recs: List[dict], digest: str, s: dict) -> bool:
-    """The person's go for the step (or its loop's group) given after its last start or take — one go, one start."""
+    """The person's go for the step (or its loop's group) given after its last start or take — one go, one start. In a
+    draft playbook a go counts only for the step's current revision (its rev and fp), like every other mark."""
     group = s.get("group") or ""
     members = {s["num"]} | ({x["num"] for x in plan["steps"] if x.get("group") == group} if group else set())
+    draft = (plan or {}).get("mode") == "draft"
+    revs = {str(m): _draft_rev(recs, str(m)) for m in members} if draft else {}
     given = False
     for r in recs:
         if r.get("step") not in members or r.get("sha") != digest:
             continue
+        if draft:
+            cur = revs.get(str(r.get("step"))) or {}
+            if not cur or r.get("rev") != cur.get("rev") or (r.get("fp") or "") != cur.get("fp"):
+                continue
         if r.get("ev") == "go":
             given = True
         elif r.get("ev") == "take" or (not group and r.get("ev") == "start"):
@@ -70,7 +91,8 @@ def state_refusal(st: dict, s: dict, ev: str, as_: str = "", person: bool = Fals
     if ev == "stop":
         return allowed("wait", "run", "rollback") or holder()
     if ev == "wait":
-        if is_cond or not (s.get("require") or "").strip():
+        frame_require = bool(((plan or {}).get("frame") or {}).get("require"))
+        if is_cond or not ((s.get("require") or "").strip() or frame_require):
             return "state"
         return allowed("wait", "run") or holder()
     if ev == "take":

@@ -286,7 +286,7 @@
   "name": "bad-mode",
   "text": "# Playbook: flexible move\nGoal: the app moves\nMode: fast\nActors: builder=auto\nCurator: builder\n\n```playbook\nstep 0100-check\n  who:     builder\n  say:     Check the host\n  note    first line of the note\n    second line with a link https://example.test/run\n  do      check the host\n  ensure  `check` exits 0\n  else    stop\n\nif 0200-gate: `gate` exits 0\n  who:     builder\n  say:     Decide whether to go on\n  note    one-line note on the condition\n  then\n    step 0210-yes\n      who:     builder\n      say:     Go on\n      do      go on\n      ensure  `gate` exits 0\n      else    stop\n  otherwise\n    step 0220-no\n      who:     builder\n      say:     Stop here\n      note    note after say\n      do      stop here\n      ensure  `gate` exits 0\n      else    stop\n\ndo 0300-loop: `more` exits 0\n  max:     2\n  say:     Repeat the pass\n  body\n    step 0310-pass\n      who:     builder\n      say:     Do a pass\n      do      do a pass\n      ensure  `pass` exits 0\n      else    stop\n  else    stop\n\nstep 0400-switch\n  who:     builder\n  note    before the say block is fine\n  say:     Switch over\n  after:   0100-check\n  do      switch over\n  ensure  `switch` exits 0\n  else    run 0500-back\n\nrecovery 0500-back\n  who:     builder\n  say:     Switch back\n  note    rollback note\n    second rollback line\n  do      switch back\n  ensure  `back` exits 0\n```\n",
   "errors": [
-   "Mode: 'fast' — use strict or flexible"
+   "Mode: 'fast' — use strict, flexible or draft"
   ],
   "plan": null,
   "fingerprints": {},

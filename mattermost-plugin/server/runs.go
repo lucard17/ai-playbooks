@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
@@ -32,10 +33,14 @@ type RunEvent struct {
 	Proof string  `json:"proof"`
 	Why   string  `json:"why"`
 	// Attempt and Round are the attempt a mark names and the round it was made in (a step with variants); 0 when absent.
-	Attempt int    `json:"attempt,omitempty"`
-	Round   int    `json:"round,omitempty"`
-	What    string `json:"what"`
-	How     string `json:"how"`
+	Attempt int `json:"attempt,omitempty"`
+	Round   int `json:"round,omitempty"`
+	// Rev and Fp are the revision a mark of a draft step was made under; Text is the step of a `revision` record (D13).
+	Rev  int             `json:"rev,omitempty"`
+	Fp   string          `json:"fp,omitempty"`
+	Text json.RawMessage `json:"text,omitempty"`
+	What string          `json:"what"`
+	How  string          `json:"how"`
 	// SentBy is the account that posted the line; the server sets it, a body never does, and it is not part of what makes two
 	// lines the same.
 	SentBy string `json:"sent_by"`
@@ -320,9 +325,14 @@ func FoldRun(steps []Step, recs []RunEvent, currentSHA string, mode ...string) F
 	return FoldRunWith(steps, recs, currentSHA, nil, mode...)
 }
 
-// FoldRunWith is FoldRun with the steps whose marks of an earlier digest a re-agreement of a flexible playbook dropped
+// FoldRunWith is FoldRun with the steps whose marks of an earlier digest a re-agreement of a flexible or draft playbook dropped
 // (design.md, D6): a record of another digest is not kept for such a step. dropped nil — none (strict, or never re-agreed).
-func FoldRunWith(steps []Step, recs []RunEvent, currentSHA string, keepDropped map[string]bool, mode ...string) Fold {
+// In mode draft the records are first filtered by the step revisions (D13, D14): a mark counts only under its step's
+// current revision and after a revision change that dropped the step.
+func FoldRunWith(steps []Step, recs []RunEvent, currentSHA string, keepDropped dropsBySHA, mode ...string) Fold {
+	if len(mode) > 0 && mode[0] == "draft" {
+		recs = draftFilterRecs(recs)
+	}
 	byNum := map[string]Step{}
 	fps := map[string]string{}
 	varSteps := map[string]bool{}
@@ -962,6 +972,8 @@ type RunDetail struct {
 	CurrentVariant string `json:"current_variant,omitempty"`
 	CurrentAttempt int    `json:"current_attempt,omitempty"`
 	CurrentChoice  string `json:"current_choice,omitempty"`
+	// Frame is the frame of a Mode: draft playbook (D12), as the version carries it.
+	Frame map[string]any `json:"frame,omitempty"`
 }
 
 // foldRecords are the lines a fold reads: the server's agreement stands in for the local approve records, which are left out.
@@ -986,7 +998,7 @@ func derive(r Run, steps []Step, evs []RunEvent, digest, agreement string, mode 
 }
 
 // deriveWith is derive with the steps a re-agreement dropped the marks of (design.md, D6).
-func deriveWith(r Run, steps []Step, evs []RunEvent, digest, agreement string, dropped map[string]bool, mode ...string) RunDetail {
+func deriveWith(r Run, steps []Step, evs []RunEvent, digest, agreement string, dropped dropsBySHA, mode ...string) RunDetail {
 	recs := foldRecords(evs, agreement)
 	f := FoldRunWith(steps, recs, digest, dropped, mode...)
 	md := ""

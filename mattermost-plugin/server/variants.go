@@ -83,9 +83,25 @@ type RoundState struct {
 	RollbackVariant string
 }
 
+// dropsBySHA is the steps whose marks of each earlier digest a re-agreement of a flexible or draft playbook drops (D6,
+// D101): earlier digest -> step -> dropped. A digest with a nil set drops every step; a digest absent for a record of that
+// digest fails closed as dropped.
+type dropsBySHA map[string]map[string]bool
+
+func (d dropsBySHA) dropped(sha, num string) bool {
+	if d == nil {
+		return false
+	}
+	set, ok := d[sha]
+	if !ok || set == nil {
+		return true
+	}
+	return set[num]
+}
+
 // recKept is the one rule the fold and the round/attempt derivation use for a record of step num: a record of the current
 // digest stays; a record of another digest stays only when the step's fingerprint is unchanged and the D6 carry keeps it.
-func recKept(r RunEvent, digest, fp string, dropped map[string]bool, num string) bool {
+func recKept(r RunEvent, digest, fp string, dropped dropsBySHA, num string) bool {
 	if r.SHA == digest {
 		return true
 	}
@@ -93,14 +109,14 @@ func recKept(r RunEvent, digest, fp string, dropped map[string]bool, num string)
 		return false
 	}
 	if dropped != nil {
-		return !dropped[num]
+		return !dropped.dropped(r.SHA, num)
 	}
 	return true
 }
 
 // roundAttemptOf is plan_store.round_attempt: the round and attempt of step num derived from the run's records. On the same
 // plan and events the tool and the plugin give the same numbers. dropped is the D6 carry's dropped steps (nil: none).
-func roundAttemptOf(steps []Step, recs []RunEvent, digest, num, mode string, dropped map[string]bool) RoundState {
+func roundAttemptOf(steps []Step, recs []RunEvent, digest, num, mode string, dropped dropsBySHA) RoundState {
 	s := stepByNum(steps, num)
 	if s == nil {
 		return RoundState{Round: 1}

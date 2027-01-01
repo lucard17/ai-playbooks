@@ -59,6 +59,7 @@ func (p *Plugin) routes() *http.ServeMux {
 	m.HandleFunc("POST /api/v1/playbooks/{name}/versions/{n}/agreement", p.agree)
 	m.HandleFunc("POST /api/v1/playbooks/{name}/runs/{run}/events", p.runEvents)
 	m.HandleFunc("POST /api/v1/runs/{run}/marks", p.runMark)
+	m.HandleFunc("POST /api/v1/runs/{run}/revision", p.runRevision)
 	m.HandleFunc("POST /api/v1/runs/{run}/pause", p.runPause)
 	m.HandleFunc("POST /api/v1/runs/{run}/adopt", p.runAdopt)
 	m.HandleFunc("POST /api/v1/runs/{run}/ping", p.ping)
@@ -627,7 +628,7 @@ func (p *Plugin) standingsEndedBy(name, keep string, now int64) []Standing {
 }
 
 // noteAllowedEdit says one line in the playbook's thread when version n is an allowed edit of version n-1: the same contract
-// digest, other explanations (D5).
+// digest and other explanations (D5), or for a draft the same frame digest and step revisions inside the frame (D12).
 func (p *Plugin) noteAllowedEdit(name string, n int) {
 	if n < 2 {
 		return
@@ -647,7 +648,11 @@ func (p *Plugin) noteAllowedEdit(name string, n int) {
 		p.logf("%s: version %d is an allowed edit but the playbook has no thread to say so", name, n)
 		return
 	}
-	p.sayInThread(channel, thread, p.tr("publish.same_contract", n, name))
+	key := "publish.same_contract"
+	if plan, _ := ParsePlan(cur.Text); plan != nil && plan.Mode == "draft" {
+		key = "publish.same_frame"
+	}
+	p.sayInThread(channel, thread, p.tr(key, n, name))
 }
 
 // playbookThread is the thread of the playbook: the card of its latest agreement, a standing card, or a run's thread.

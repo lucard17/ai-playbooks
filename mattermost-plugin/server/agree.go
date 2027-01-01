@@ -381,7 +381,7 @@ func (p *Plugin) checkAgreement(uid, name string, n int, record string) (Agreeme
 			dv, e1 := p.VersionDigest(v)
 			dl, e2 := p.VersionDigest(latest)
 			pv, _ := ParsePlan(v.Text)
-			allowed = e1 == nil && e2 == nil && pv != nil && pv.Mode == "flexible" && dv == dl
+			allowed = e1 == nil && e2 == nil && pv != nil && (pv.Mode == "flexible" || pv.Mode == "draft") && dv == dl
 		}
 		if !allowed {
 			return none, refuse(http.StatusConflict, "version %d is not the latest; agree to the latest version", n)
