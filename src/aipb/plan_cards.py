@@ -569,10 +569,12 @@ def defuse(text: str) -> str:
     return text.replace("@", "@\u200b")
 
 
-def _bot_login(cfg: dict, n: str):
+def _bot_login(cfg: dict, n: str, logins=None):
     """The login of the bot `n` names (a bot's own login or the role of a bot), when the chat knows it as a bot (Decision 34);
-    None when `n` is no bot or the chat cannot be asked. Shared by `who_shown` and `at_name`."""
-    logins = None if _PLAIN[0] else bridge.bot_logins(cfg)
+    `logins` is the registry map already read (None: read it here unless plain actors are on); returns None when `n` is no bot or
+    the chat cannot be asked. Shared by `who_shown` and `at_name`."""
+    if logins is None and not _PLAIN[0]:
+        logins = bridge.bot_logins(cfg)
     if logins is None:
         return None
     bare = n[1:] if n.startswith("@") else n  # `@login` is the login (once: `@@x` is not)
@@ -600,7 +602,7 @@ def who_shown(cfg: dict, who: str, esc=None, note: bool = True) -> str:
     names = [x.strip(WHITE) for x in who.split(",")] if "," in who else [who.strip(WHITE)]
     out = []
     for n in names:
-        found = _bot_login(cfg, n) if logins is not None else None
+        found = _bot_login(cfg, n, logins) if logins is not None else None
         if logins is None:
             out.append(dull(n))
         elif found is not None:
@@ -626,13 +628,22 @@ def who_shown(cfg: dict, who: str, esc=None, note: bool = True) -> str:
 
 def at_name(cfg: dict, name: str) -> str:
     """A name in a reminder or notice addressed to someone (Decision 103): a bot is named by the plain login of its bot, never
-    as a mention; every other name stays `@name` as before (a person's login the local tool cannot look up)."""
+    as a mention; a name the tool cannot prove is not a bot (no registry, a chat that did not answer, no such account) stays a
+    plain harmless name with no at-sign; only a name the chat answered is no bot becomes `@name` (one leading at-sign alive,
+    every at-sign inside the name defused)."""
     n = name.strip(WHITE)
-    if n:
-        found = _bot_login(cfg, n)
-        if found is not None and found[0]:
-            return defuse(found[0])
-    return "@" + n
+    if not n:
+        return ""
+    bare = n[1:] if n.startswith("@") else n
+    found = _bot_login(cfg, n)
+    if found is None:
+        return defuse(bare)
+    hit, unknown = found
+    if hit:
+        return defuse(hit)
+    if unknown:
+        return defuse(bare)
+    return "@" + defuse(bare)
 
 
 def name(s: dict) -> str:

@@ -421,8 +421,33 @@ func TestABotIsNamedPlainlyWhereverALoginBecomesText(t *testing.T) {
 	if got := book.loginMention("carol"); got != "@carol" {
 		t.Errorf("a person is not mentioned: %q", got)
 	}
-	if got := book.loginMention("nobody"); got != "@nobody" {
-		t.Errorf("an unknown login is no account and still harmless text: %q", got)
+	if got := book.loginMention("nobody"); got != "nobody" {
+		t.Errorf("an unknown login must be plain harmless text with no at-sign: %q", got)
+	}
+	if got := book.loginMention("all"); got != "all" || book.loginMention("HERE") != "HERE" || book.loginMention("channel") != "channel" {
+		t.Errorf("a broadcast name must stay plain: %q %q %q", book.loginMention("all"), book.loginMention("HERE"), book.loginMention("channel"))
+	}
+	// an account the server returned without a bot flag is still a bot when GetBot knows it; an IsBot user is a bot too
+	ib := actorsPlugin(map[string]string{"u-bot": "plainbot", "u-carol": "carol2", "u-b2": "builder", "u-b3": "alice-builder"}, "alice-builder")
+	ib.API.(fakeAPI).srv.isBot = map[string]bool{"plainbot": true, "builder": true, "alice-builder": true}
+	ibook := ib.actorBook()
+	if got := ibook.loginMention("plainbot"); got != "plainbot" {
+		t.Errorf("a user marked IsBot is mentioned: %q", got)
+	}
+	if got := ibook.resolve("plainbot"); got != "plainbot" {
+		t.Errorf("a user marked IsBot is shown as a mention: %q", got)
+	}
+	if got := ibook.mentionOf("plainbot"); got != "plainbot" {
+		t.Errorf("a user marked IsBot in a role list is a mention: %q", got)
+	}
+	if got := ib.mention([]string{"u-bot", "u-carol"}); got != "plainbot @carol2 " {
+		t.Errorf("mention tokens: %q", got)
+	}
+	if got := ib.mention([]string{"u-b3", "u-b2"}); got != "alice-builder builder " {
+		t.Errorf("a mention token that is a suffix of an earlier one must not be dropped: %q", got)
+	}
+	if got := ibook.loginMention("nobody"); strings.Contains(got, "@") {
+		t.Errorf("an unknown login has an at-sign: %q", got)
 	}
 	why, _ := goSpecLang("en", Run{ID: "run-0123456789ab", Playbook: "roll", Trigger: "autorun"}, "roll", book.loginMention("alice-ops"), "", "line", "")["why"].(string)
 	if !strings.HasPrefix(why, "alice-ops asks for run run-0123456789ab") || strings.Contains(why, "@alice-ops") {
@@ -461,7 +486,74 @@ func TestARunRequestedByARoleMentionsNoBotInTheRequestPostOrTheGoCard(t *testing
 	}
 	c.tickAfter(2 * time.Hour) // the first reminder of the go card
 	got := c.lastPost(id)
-	if !strings.Contains(got, "@alice") || !strings.Contains(got, "@carol") || strings.Contains(got, "@alice-ops") {
+	if !mentionsAccount(got, "alice") || !mentionsAccount(got, "carol") || mentionsAccount(got, "alice-ops") {
 		t.Fatalf("the go reminder must mention the people only: %q", got)
+	}
+}
+
+// mentionsAccount says whether msg carries a live mention of exactly the login (a boundary after it: `@alice` does not match
+// `@alice-builder`).
+func mentionsAccount(msg, login string) bool {
+	at := "@" + login
+	for i := 0; ; {
+		j := strings.Index(msg[i:], at)
+		if j < 0 {
+			return false
+		}
+		i += j
+		end := i + len(at)
+		if end == len(msg) || !(msg[end] == '-' || msg[end] == '_' || msg[end] >= 'a' && msg[end] <= 'z' || msg[end] >= 'A' && msg[end] <= 'Z' || msg[end] >= '0' && msg[end] <= '9') {
+			return true
+		}
+		i++
+	}
+}
+
+// A card's mention list is the one place the edge turns a name into an "@": no bot account and no broadcast name reaches it.
+func TestACardMentionLeavesOutBotsAndBroadcastNames(t *testing.T) {
+	p := actorsPlugin(map[string]string{"bot-x": "alice-ops", "u1": "carol"}, "alice-builder")
+	rec := &recordOrder{}
+	p.cards = rec
+	_, err := p.orderer().Order(CardOrder{Spec: map[string]any{"do": "x"}, To: []string{"alice-ops", "carol", "all"},
+		Mention: []string{"alice-ops", "carol", "carol", "all", "Here", "channel", "@alice-builder"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(rec.got.Mention, ","); got != "carol" {
+		t.Fatalf("the card mention list holds a bot or a broadcast name: %q", got)
+	}
+	if got := strings.Join(rec.got.To, ","); got != "alice-ops,carol,all" {
+		t.Fatalf("To (who may press) must be left as asked: %q", got)
+	}
+}
+
+// A bot login on Approvers: never reaches the mention list nor the card's head; the people stay mentioned.
+func TestAGoCardMentionsNoBotApprover(t *testing.T) {
+	c := newClkEnv(t)
+	concept := strings.Replace(fmt.Sprintf(rollConcept, "", ""), "Approvers: alice, carol", "Approvers: alice, alice-builder, carol", 1)
+	c.shareConceptText(concept, "HOST=host-a\nTAG=v1\n")
+	if w := c.giveStanding("alice"); w.Code != http.StatusCreated {
+		t.Fatalf("standing: %d %s", w.Code, w.Body.String())
+	}
+	id := c.requested("alice", okValues)
+	card := c.run(id).GoCard
+	if card == "" {
+		t.Fatal("no go card was ordered")
+	}
+	order := c.cards.orders[card]
+	for _, m := range order.Mention {
+		if m == "alice-builder" {
+			t.Fatalf("a bot approver is in the card's mention list: %v", order.Mention)
+		}
+	}
+	if !mentionsAccount(c.srv.posts[card].Message, "alice") || !mentionsAccount(c.srv.posts[card].Message, "carol") {
+		t.Fatalf("the card lost the people's mentions: %q", c.srv.posts[card].Message)
+	}
+	if mentionsAccount(c.srv.posts[card].Message, "alice-builder") {
+		t.Fatalf("the card head mentions the bot approver: %q", c.srv.posts[card].Message)
+	}
+	c.tickAfter(2 * time.Hour) // the go reminder: the people are mentioned, the bot approver is named plainly
+	if got := c.lastPost(id); !mentionsAccount(got, "alice") || mentionsAccount(got, "alice-builder") {
+		t.Fatalf("the go reminder mentions the bot approver or loses the person: %q", got)
 	}
 }

@@ -10,7 +10,7 @@ The server-side plugin cannot deliver into a session's inbox (it is a local file
 
 - No post or card text of the plugin SHALL mention a bot account (`IsBot` or a bot the plugin's bot lookup resolves); a bot actor is named by the plain login of its bot, with no at-sign and no "(no bot)" note, and every name is shown markup-harmless.
 - Mentions of people (the owner, the approvers, the people of a step, the person who requested a run, a person who pressed or pinged) stay as they are: the plugin shows a person account as `@login`.
-- The rule lives at the central places where a login becomes mention-capable text: resolution of an actor name, resolution of a login or role to a mention, and the mention list of a clock decision; the Python local tool's thread posts never mention bots either.
+- The rule lives at the central places where a login becomes mention-capable text: resolution of an actor name, resolution of a login or role to a mention, the mention list of a clock decision, and the one orderer that filters a card's mention list; the Python local tool's thread posts never mention bots either.
 - OpenSpec delta: MODIFIED requirements of the playbook spec that speak about actor names, mentions, nudges, notices and cards.
 
 ## Out of scope

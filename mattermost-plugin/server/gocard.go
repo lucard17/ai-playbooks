@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net/http"
 	"strconv"
 	"strings"
 	"time"
@@ -289,13 +290,73 @@ func (t ttlOrderer) Order(o CardOrder) (string, error) {
 	return t.Orderer.Order(o)
 }
 
-// orderer is the Orderer in use: a test's, or the edge's; either way it names the card's life.
+// orderer is the Orderer in use: a test's, or the edge's; either way it names the card's life and filters the card's mentions.
 func (p *Plugin) orderer() Orderer {
 	var o Orderer = edgeOrderer{p}
 	if p.cards != nil {
 		o = p.cards
 	}
-	return ttlOrderer{o, p.cardTTL()}
+	return safeOrderer{ttlOrderer{o, p.cardTTL()}, p}
+}
+
+// safeOrderer is the one place the card's mention list is made quiet (Decision 103): the edge draws "@"+m for every m it is given,
+// so no bot account and no broadcast name (`all`, `here`, `channel`) may reach it. `To` (who may press the card) is not touched.
+type safeOrderer struct {
+	Orderer
+	p *Plugin
+}
+
+func (s safeOrderer) Order(o CardOrder) (string, error) {
+	o.Mention = s.p.cardMentions(o.Mention)
+	return s.Orderer.Order(o)
+}
+
+// cardMentions is the mention list of an order as the edge may draw it: people accounts only, each once, in order. A name that is
+// a bot (an account marked as one, a bot of the server's list), a broadcast name, an account missing or deactivated, or a name
+// whose lookup fails is left out; `To` is not filtered here.
+func (p *Plugin) cardMentions(names []string) []string {
+	var out []string
+	seen := map[string]bool{}
+	var botLogins map[string]bool
+	if p.API != nil {
+		b := p.actorBook()
+		b.list()
+		if !b.failed {
+			botLogins = map[string]bool{}
+			for _, x := range b.bots {
+				if x != nil {
+					botLogins[x.Username] = true
+				}
+			}
+		}
+	}
+	for _, raw := range names {
+		name := strings.TrimPrefix(asciiTrim(raw), "@")
+		if name == "" || isChannelName(name) || seen[name] {
+			continue
+		}
+		if p.API != nil {
+			if botLogins != nil && botLogins[name] {
+				continue
+			}
+			u, appErr := p.API.GetUserByUsername(name)
+			switch {
+			case appErr == nil && u != nil && u.Username == name:
+				if p.isBotUser(u) || u.DeleteAt != 0 {
+					continue
+				}
+			case appErr != nil && appErr.StatusCode == http.StatusNotFound:
+				if botLogins == nil {
+					continue // the bot list could not be read: the name cannot be shown to be a person
+				}
+			default:
+				continue // the server could not say: never mention what cannot be shown to be a person
+			}
+		}
+		seen[name] = true
+		out = append(out, name)
+	}
+	return out
 }
 
 // botUserID is the plugin's own bot, made at activation and, failing that, again on first use. A failure is kept (botError) and logged at

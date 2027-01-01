@@ -339,13 +339,15 @@ func (p *Plugin) postTo(run Run, msg string, key int64, to string) error {
 // by its plain login, never by an at-sign.
 func (p *Plugin) mention(ids []string) string {
 	out := ""
+	seen := map[string]bool{}
 	for _, id := range ids {
 		if id = p.reader(id); id == "" {
 			continue
 		}
 		if u, appErr := p.API.GetUser(id); appErr == nil && u != nil && u.Username != "" {
 			t := p.mentionToken(u)
-			if !strings.Contains(out, t+" ") {
+			if !seen[t] {
+				seen[t] = true
 				out += t + " "
 			}
 		}
@@ -353,10 +355,14 @@ func (p *Plugin) mention(ids []string) string {
 	return out
 }
 
-// mentionToken is an account as a mention writes it (Decision 103): `@login` for a person, the plain login of a bot (no at-sign).
+// mentionToken is an account as a mention writes it (Decision 103): `@login` for a person, the plain login of a bot (no at-sign);
+// a broadcast name (`all`, `here`, `channel`) is never a mention.
 func (p *Plugin) mentionToken(u *model.User) string {
 	if p.isBotUser(u) {
 		return botShown(u.Username)
+	}
+	if isChannelName(u.Username) {
+		return harmless(u.Username)
 	}
 	return "@" + u.Username
 }

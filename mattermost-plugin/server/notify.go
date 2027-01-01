@@ -6,7 +6,7 @@ import (
 
 // D82, amended by D103: a standing agreement or a grant that is given or withdrawn is told to the roles it is for. The post of the
 // thread names each role once, by the plain login of its bot when the role has one (a bot is NEVER mentioned: a mention of a role's bot
-// makes ai-most's bridge route the turn as a peer and the mp harness guard marks that turn read-only), else its plain name. A role is
+// makes ai-most's bridge route the turn as a peer and the session's harness guard marks that turn read-only), else its plain name. A role is
 // resolved as the authority check of a request resolves it (`authorityBookOf`), and never `all`, `channel` or `here`. Nothing here
 // ever calls everyone.
 
@@ -25,8 +25,7 @@ func (b *actorBook) mentionOf(name string) string {
 	case role != nil:
 		login = role.Username
 	}
-	switch strings.ToLower(login) {
-	case "", "all", "channel", "here":
+	if login == "" || isChannelName(login) {
 		return harmless(name)
 	}
 	return botShown(login)

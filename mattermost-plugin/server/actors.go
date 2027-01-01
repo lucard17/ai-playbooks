@@ -22,7 +22,7 @@ import (
 //  4. otherwise `name (no bot)`, its markdown control characters and at-signs made harmless.
 //
 // A bot account is NEVER mentioned: its login is written as plain harmless text (Decision 103: a mention of a role's bot by a foreign
-// bot makes ai-most's bridge route the turn as a peer and the mp harness guard marks that turn read-only, blocking the very session
+// bot makes ai-most's bridge route the turn as a peer and the session's harness guard marks that turn read-only, blocking the very session
 // that must do the step). A name can only ever become the mention of a person account, and never of a bot it merely names.
 const botPerPage = 200
 
@@ -268,34 +268,47 @@ func (b *actorBook) resolve(name string) string {
 	return harmless(name) + b.p.tr("actors.no_bot")
 }
 
+// isChannelName says whether a name is one of the chat's broadcast mentions (`all`, `here`, `channel`, any case): such a name
+// is never mentioned and stays plain harmless text.
+func isChannelName(name string) bool {
+	switch strings.ToLower(name) {
+	case "all", "here", "channel":
+		return true
+	}
+	return false
+}
+
 // loginMention is a name that is already a login (a requester, an approver, the account that pinged) as a post or a card writes it
-// (Decision 103): `@login` for a person account, the plain login of a bot (never a mention), and the plain name when the server
-// answers that the login is no account (or cannot be asked). One rule for every place a login becomes text.
+// (Decision 103): `@login` for an ACTIVE person account, the plain login of a bot (never a mention), and the plain harmless name
+// when the account is missing, deactivated or could not be looked up, or the name is a broadcast mention (`all`, `here`,
+// `channel`). One rule for every place a login becomes text.
 func (b *actorBook) loginMention(login string) string {
 	name := strings.TrimPrefix(asciiTrim(login), "@")
 	if name == "" {
 		return ""
 	}
-	if b.p.API == nil {
+	if isChannelName(name) || b.p.API == nil {
 		return harmless(name)
 	}
 	u, appErr := b.p.API.GetUserByUsername(name)
 	switch {
-	case appErr == nil && u != nil && u.Username == name && u.DeleteAt == 0:
+	case appErr == nil && u != nil && u.Username == name:
 		if b.p.isBotUser(u) {
 			return botShown(name)
 		}
-		return "@" + name
+		if u.DeleteAt == 0 {
+			return "@" + name
+		}
 	case appErr != nil && appErr.StatusCode != http.StatusNotFound:
 		return harmless(name) // the server could not say: no mention is made
 	}
-	b.list() // no user row: the bot list may still know a bot of that login
+	b.list() // no active user row: the bot list may still know a bot of that login
 	for _, x := range b.bots {
-		if x.Username == name {
+		if x != nil && x.Username == name {
 			return botShown(name)
 		}
 	}
-	return "@" + name
+	return harmless(name)
 }
 
 var mdMarks = regexp.MustCompile("([\\\\`*_<>\\[\\]|#~])")

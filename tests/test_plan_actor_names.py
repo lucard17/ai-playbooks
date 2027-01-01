@@ -326,19 +326,39 @@ class SharedVectors(Isolated):
 
 
 class Reminders(Isolated):
-    """A reminder of a card addressed to a bot names it plainly and mentions no bot (Decision 103); a person stays a mention."""
+    """A reminder of a card addressed to a bot names it plainly and mentions no bot (Decision 103); a person stays a mention;
+    a name the tool cannot prove is not a bot stays plain with no at-sign."""
 
     def test_a_bot_in_a_reminder_is_named_plainly_and_a_person_is_mentioned(self):
         from aipb import plan_cards
         plan = {"steps": [{"num": "0100-a", "who": "devops", "say": "do"}]}
-        with fake():
+        known = {"devops": "alice-devops", "carol": "alice-carol"}
+        with mock.patch.object(bridge, "bot_logins", lambda cfg: known), \
+                mock.patch.object(bridge, "login_exists", lambda cfg, l: l == "alice-devops"):
             step = plan_cards._text({}, "p", "step:0100-a", {"to": ["devops"], "asked": 0.0}, plan, 7200.0)
             agree = plan_cards._text({}, "p", "agree", {"to": ["carol", "alice-builder"], "asked": 0.0}, plan, 7200.0)
             self.assertIn("waits for alice-devops", step)
             self.assertNotIn("@alice-devops", step)
-            self.assertIn("@carol", agree)
+            self.assertIn("@carol", agree)  # the chat answered it is no bot: a person's mention stays
             self.assertIn("alice-builder", agree)
             self.assertNotIn("@alice-builder", agree)
+
+    def test_a_name_the_tool_cannot_prove_is_not_a_bot_is_plain_with_no_at_sign(self):
+        from aipb import plan_cards
+        known = {"devops": "alice-devops"}
+        # the chat did not answer for the bot candidate: plain name, no @ (plain roles and logins alike)
+        silent = lambda cfg, l: None
+        with mock.patch.object(bridge, "bot_logins", lambda cfg: known), mock.patch.object(bridge, "login_exists", silent):
+            self.assertEqual(plan_cards.at_name({}, "devops"), "devops")
+            self.assertEqual(plan_cards.at_name({}, "alice-devops"), "alice-devops")
+        # the registry cannot be read: plain harmless name, no @
+        with mock.patch.object(bridge, "bot_logins", lambda cfg: None):
+            self.assertEqual(plan_cards.at_name({}, "carol"), "carol")
+            self.assertEqual(plan_cards.at_name({}, "@x@y"), "x@\u200by")
+        # the chat knows the candidate is no bot: a mention, one leading at-sign alive, inner at-signs defused
+        with mock.patch.object(bridge, "bot_logins", lambda cfg: {"ca@rol": "ca@rol"}), \
+                mock.patch.object(bridge, "login_exists", lambda cfg, l: False):
+            self.assertEqual(plan_cards.at_name({}, "ca@rol"), "@ca@\u200brol")
 
 
 if __name__ == "__main__":

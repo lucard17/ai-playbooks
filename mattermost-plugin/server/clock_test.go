@@ -534,7 +534,7 @@ func TestWindowGoAfterTheWindowTheRunStandsAndAskedForTheCard(t *testing.T) {
 	if st := last[len(last)-2]; st.Step != "0100-pre" || st.Value != CauseWindow || !strings.Contains(st.Why, "the window of step 0100-pre — Roll staging passed") {
 		t.Fatalf("the reason: %+v", st)
 	}
-	if c.threadPosts(id, "Ready now") != 0 && strings.Contains(c.lastPost(id), "alice-builder") {
+	if c.threadPosts(id, "Ready now") != 0 || strings.Contains(c.lastPost(id), "alice-builder") {
 		t.Fatalf("nobody is called to a step that cannot run: %s", c.lastPost(id))
 	}
 	o := c.cards.orders[r.StandCard]
