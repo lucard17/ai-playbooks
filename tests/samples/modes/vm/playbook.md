@@ -7,7 +7,7 @@ tags: vm-intake
 
 autorun:
   by: builder
-  values: PROFILE in (base, sl); VMID in (137, 138)
+  values: PROFILE in (base, std); VMID in (137, 138)
   limit: 1 per 1d
   go: none
   term: 1d
@@ -23,9 +23,9 @@ autorun:
 step 0050-check
   who:     builder
   say:     Check the host contract the vm rests on
-  note    the host contract is 6b6093d7c98e956a08dc8ddb6eb43e9aa4a487a2ce0b712840b1eddd979a01f6
+  note    the host contract is 37dd320d42402e105dcb24fb583d60b484449300bbab6fde5fd939319639a927
   within:  30m
-  do      check the host contract 6b6093d7c98e956a08dc8ddb6eb43e9aa4a487a2ce0b712840b1eddd979a01f6 before the vm is touched
+  do      check the host contract 37dd320d42402e105dcb24fb583d60b484449300bbab6fde5fd939319639a927 before the vm is touched
   ensure  `hostcheck` exits 0
   else    stop
 
@@ -57,8 +57,8 @@ step 0300-handover
   after:   0200-report
   say:     Hand the vm intake over
   within:  30m
-  do      hand the vm intake over with its record for ${VMID}
-  ensure  `handovercheck ${VMID}` exits 0
+  do      hand the vm intake over with its record
+  ensure  `handovercheck` exits 0
   else    stop
 
 step 0400-audit
@@ -75,5 +75,14 @@ step 0500-proof
   within:  30m
   do      prove the vm intake evidence
   ensure  `proofcheck` exits 0
+  else    stop
+
+step 0600-finish
+  who:     builder
+  after:   0300-handover
+  say:     Close the vm intake
+  within:  30m
+  do      close the vm intake and record the result
+  ensure  `finishcheck` exits 0
   else    stop
 ```

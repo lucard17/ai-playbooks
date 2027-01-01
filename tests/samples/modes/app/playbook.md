@@ -7,7 +7,7 @@ tags: app-install
 
 autorun:
   by: builder
-  values: PROFILE in (base, sl); VMID in (137, 138)
+  values: PROFILE in (base, std); VMID in (137, 138)
   limit: 1 per 1d
   go: none
   term: 1d
@@ -23,9 +23,9 @@ autorun:
 step 0100-app
   who:     builder
   say:     Install the application under the vm contract
-  note    the vm contract is f778f43cab8e4ae4b2413af5293d9933918235cf2b6fd2d004b9a0590de607f9
+  note    the vm contract is 302e8ade156578114fa0d78c99368ea15aeded0a14e661b2f02bfa1e6154f56e
   within:  30m
-  do      run scripts/app.sh install ${PROFILE} on vm ${VMID} under contract f778f43cab8e4ae4b2413af5293d9933918235cf2b6fd2d004b9a0590de607f9
+  do      run scripts/app.sh install ${PROFILE} on vm ${VMID} under contract 302e8ade156578114fa0d78c99368ea15aeded0a14e661b2f02bfa1e6154f56e
   ensure  `appcheck ${VMID}` exits 0
   else    stop
 

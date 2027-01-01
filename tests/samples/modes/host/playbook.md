@@ -7,7 +7,7 @@ tags: host-intake
 
 autorun:
   by: builder
-  values: PROFILE in (base, sl)
+  values: PROFILE in (base, std)
   limit: 1 per 1d
   go: none
   term: 1d
