@@ -381,7 +381,9 @@ func draftOps(step Step) []string {
 		texts = append(texts, asString(step[k]))
 	}
 	if ifn, ok := step["if_not"].(map[string]any); ok {
-		texts = append(texts, asString(ifn["text"]))
+		for _, k := range []string{"text", "do", "require", "ensure"} {
+			texts = append(texts, asString(ifn[k]))
+		}
 	}
 	var out []string
 	for _, t := range texts {
@@ -1046,7 +1048,7 @@ func draftTextProblem(v any, depth int) string {
 // draftStepShapeProblem checks the shapes of the known step fields a client sends: the parsers' shape, never a list where
 // text belongs and never text where a list belongs (a malformed field is refused, not dropped silently).
 func draftStepShapeProblem(m map[string]any) string {
-	for _, k := range []string{"num", "who", "do", "ensure", "done", "require", "group", "not_before", "not_after"} {
+	for _, k := range []string{"num", "who", "do", "ensure", "done", "require", "group", "not_before", "not_after", "within", "say", "note"} {
 		if v, present := m[k]; present {
 			if _, ok := v.(string); !ok {
 				return fmt.Sprintf("the step field %s is not text", k)
@@ -1074,6 +1076,30 @@ func draftStepShapeProblem(m map[string]any) string {
 		s, ok := v.(string)
 		if !ok || (s != "" && s != "step") {
 			return "the step field kind is step"
+		}
+	}
+	if v, present := m["if_not"]; present {
+		ifn, ok := v.(map[string]any)
+		if !ok {
+			return "the step field if_not is not an object"
+		}
+		for _, k := range []string{"kind", "text", "run", "do", "require", "ensure"} {
+			if x, present := ifn[k]; present {
+				if _, ok := x.(string); !ok {
+					return fmt.Sprintf("the step field if_not %s is not text", k)
+				}
+			}
+		}
+		if x, present := ifn["n"]; present {
+			switch n := x.(type) {
+			case int:
+			case float64:
+				if math.Trunc(n) != n || math.IsInf(n, 0) || math.IsNaN(n) {
+					return "the step field if_not n is not a number"
+				}
+			default:
+				return "the step field if_not n is not a number"
+			}
 		}
 	}
 	return ""

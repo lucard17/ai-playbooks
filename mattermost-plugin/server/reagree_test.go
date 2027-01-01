@@ -182,11 +182,16 @@ func (e *trigEnv) pressReagree(card, user, answer string) *model.Post {
 // giveStepGo gives the person's go for a Confirm step of the run: an approver's press on the act's card, sent as the actor's bot.
 func (e *trigEnv) giveStepGo(id, step string) {
 	e.t.Helper()
+	e.giveStepGoSID(id, step, "g1")
+}
+
+func (e *trigEnv) giveStepGoSID(id, step, sid string) {
+	e.t.Helper()
 	line := markLine(id, step, "go")
 	text := e.headed("bot-alice", nil, "🛡 **Confirm: do the step"+markTitleSuffix(id, step)+"**\nRead the playbook\n\n**Commands:**\n```\n"+line+"\n```")
 	card := e.card(cardOpts{text: text, block: line})
 	rec := e.press(card, pressOpts{user: "alice", block: []any{line}})
-	w := e.do("POST", "/api/v1/runs/"+id+"/marks", "bot-alice", map[string]any{"ev": "go", "step": step, "sid": "g1", "record": rec.Id})
+	w := e.do("POST", "/api/v1/runs/"+id+"/marks", "bot-alice", map[string]any{"ev": "go", "step": step, "sid": sid, "record": rec.Id})
 	if w.Code != http.StatusOK {
 		e.t.Fatalf("the go of step %s: %d %s", step, w.Code, w.Body.String())
 	}

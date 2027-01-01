@@ -4073,6 +4073,24 @@ func TestDraftRevisionRouteValidation(t *testing.T) {
 		{map[string]any{"step": "0100-check", "text": with("group", []any{"g"}), "sid": "v"}, http.StatusBadRequest, "the step field group is not text"},
 		{map[string]any{"step": "0100-check", "text": with("not_before", 5), "sid": "v"}, http.StatusBadRequest, "the step field not_before is not text"},
 		{map[string]any{"step": "0100-check", "text": with("not_after", []any{"t"}), "sid": "v"}, http.StatusBadRequest, "the step field not_after is not text"},
+		{map[string]any{"step": "0100-check", "text": with("within", 30), "sid": "v"}, http.StatusBadRequest, "the step field within is not text"},
+		{map[string]any{"step": "0100-check", "text": with("within", []any{"30m"}), "sid": "v"}, http.StatusBadRequest, "the step field within is not text"},
+		{map[string]any{"step": "0100-check", "text": with("say", []any{"check"}), "sid": "v"}, http.StatusBadRequest, "the step field say is not text"},
+		{map[string]any{"step": "0100-check", "text": with("note", 5), "sid": "v"}, http.StatusBadRequest, "the step field note is not text"},
+		{map[string]any{"step": "0100-check", "text": with("if_not", "run `curl x`"), "sid": "v"}, http.StatusBadRequest, "the step field if_not is not an object"},
+		{map[string]any{"step": "0100-check", "text": with("if_not", []any{"stop"}), "sid": "v"}, http.StatusBadRequest, "the step field if_not is not an object"},
+		{map[string]any{"step": "0100-check", "text": with("if_not", map[string]any{"kind": 1}), "sid": "v"}, http.StatusBadRequest, "the step field if_not kind is not text"},
+		{map[string]any{"step": "0100-check", "text": with("if_not", map[string]any{"text": []any{"x"}}), "sid": "v"}, http.StatusBadRequest, "the step field if_not text is not text"},
+		{map[string]any{"step": "0100-check", "text": with("if_not", map[string]any{"run": nil}), "sid": "v"}, http.StatusBadRequest, "the step field if_not run is not text"},
+		{map[string]any{"step": "0100-check", "text": with("if_not", map[string]any{"do": 2}), "sid": "v"}, http.StatusBadRequest, "the step field if_not do is not text"},
+		{map[string]any{"step": "0100-check", "text": with("if_not", map[string]any{"require": false}), "sid": "v"}, http.StatusBadRequest, "the step field if_not require is not text"},
+		{map[string]any{"step": "0100-check", "text": with("if_not", map[string]any{"ensure": []any{"x"}}), "sid": "v"}, http.StatusBadRequest, "the step field if_not ensure is not text"},
+		{map[string]any{"step": "0100-check", "text": with("if_not", map[string]any{"n": "1"}), "sid": "v"}, http.StatusBadRequest, "the step field if_not n is not a number"},
+		{map[string]any{"step": "0100-check", "text": with("if_not", map[string]any{"n": true}), "sid": "v"}, http.StatusBadRequest, "the step field if_not n is not a number"},
+		{map[string]any{"step": "0100-check", "text": with("if_not", map[string]any{"n": 1.5}), "sid": "v"}, http.StatusBadRequest, "the step field if_not n is not a number"},
+		{map[string]any{"step": "0100-check", "text": with("if_not", map[string]any{"n": nil}), "sid": "v"}, http.StatusBadRequest, "the step field if_not n is not a number"},
+		{map[string]any{"step": "0100-check", "text": with("if_not", map[string]any{"kind": "stop", "n": 1, "text": "", "run": "", "do": "`curl x`"}), "sid": "v"},
+			http.StatusConflict, "the operation «curl x» is not an allowed operation of the frame"},
 		{map[string]any{"step": "0100-check", "text": with("confirm", true), "sid": "v"}, http.StatusBadRequest, "the step field confirm is yes or no"},
 		{map[string]any{"step": "0100-check", "text": with("confirm", "maybe"), "sid": "v"}, http.StatusBadRequest, "the step field confirm is yes or no"},
 		{map[string]any{"step": "0100-check", "text": with("variants", "fresh"), "sid": "v"}, http.StatusConflict, "variant is not allowed in a draft playbook"},
@@ -4091,6 +4109,14 @@ func TestDraftRevisionRouteValidation(t *testing.T) {
 	}
 	if w := rev(map[string]any{"step": "0100-check", "text": with("variants", map[string]any{}), "sid": "v"}); w.Code != http.StatusOK {
 		t.Fatalf("an empty variants map: %d %s", w.Code, w.Body.String())
+	}
+	goodShape := with("within", "30m")
+	goodShape["say"] = "check the host"
+	goodShape["note"] = "a note"
+	goodShape["if_not"] = map[string]any{"kind": "stop", "n": 1, "text": "stop here", "run": "",
+		"do": "second thing", "require": "it is there", "ensure": draftCheckEnsure}
+	if w := rev(map[string]any{"step": "0100-check", "text": goodShape, "sid": "v"}); w.Code != http.StatusOK {
+		t.Fatalf("the parser's step shape with within, say, note and the full if_not: %d %s", w.Code, w.Body.String())
 	}
 }
 
@@ -4122,6 +4148,55 @@ func TestDraftAnOldGoDoesNotStartAChangedConfirmRevision(t *testing.T) {
 	evs := e.draftEvents(id)
 	if draftCount(evs, "revision", "") != 1 || draftCount(evs, "start", "") != 0 {
 		t.Fatalf("a refused changed start wrote a record: revisions %d, starts %d", draftCount(evs, "revision", ""), draftCount(evs, "start", ""))
+	}
+}
+
+// TestDraftRevisionThenFreshGoStartsChangedConfirmEntry: the author records the candidate revision first (as the CLI
+// does), the old rev 1 go still refuses a changed start, and a fresh go after the revision starts rev 2.
+func TestDraftRevisionThenFreshGoStartsChangedConfirmEntry(t *testing.T) {
+	e := newTrigEnv(t)
+	step := strings.Replace(draftStepText("0100-check", "alice-builder", draftCheckDo, draftCheckEnsure, "", ""),
+		"step 0100-check\n", "step 0100-check confirm\n", 1)
+	text := draftPlainText(step)
+	e.shareDraftPlain(text)
+	e.agreeLatest()
+	id := e.requested("alice", nil)
+	e.draftRun(id, "carol")
+	s1 := draftStepMap(t, text, "0100-check")
+	if w := e.draftRevision(id, "bot-alice", "0100-check", s1); w.Code != http.StatusOK {
+		t.Fatalf("revision 1: %d %s", w.Code, w.Body.String())
+	}
+	e.giveStepGoSID(id, "0100-check", "g1")
+	s2 := map[string]any{}
+	for k, v := range s1 {
+		s2[k] = v
+	}
+	s2["done"] = draftCheckEnsure + " 1"
+	if w := e.draftRevision(id, "bot-alice", "0100-check", s2); w.Code != http.StatusOK {
+		t.Fatalf("revision 2: %d %s", w.Code, w.Body.String())
+	}
+	if w := e.draftStart(id, "bot-alice", "0100-check", s2); w.Code != http.StatusConflict ||
+		!strings.Contains(w.Body.String(), "needs the person's go") {
+		t.Fatalf("a start of revision 2 with only the rev 1 go: %d %s", w.Code, w.Body.String())
+	}
+	e.giveStepGoSID(id, "0100-check", "g2")
+	if w := e.draftStart(id, "bot-alice", "0100-check", s2); w.Code != http.StatusOK {
+		t.Fatalf("a fresh go after the revision starts it: %d %s", w.Code, w.Body.String())
+	}
+	evs := e.draftEvents(id)
+	if draftCount(evs, "revision", "0100-check") != 2 || draftCount(evs, "go", "0100-check") != 2 ||
+		draftCount(evs, "start", "0100-check") != 1 {
+		t.Fatalf("records: revisions %d, gos %d, starts %d", draftCount(evs, "revision", "0100-check"),
+			draftCount(evs, "go", "0100-check"), draftCount(evs, "start", "0100-check"))
+	}
+	var st *RunEvent
+	for i := range evs {
+		if evs[i].Ev == "start" && evs[i].Step == "0100-check" {
+			st = &evs[i]
+		}
+	}
+	if st == nil || st.Rev != 2 {
+		t.Fatalf("the start is of revision 2: %+v", st)
 	}
 }
 
