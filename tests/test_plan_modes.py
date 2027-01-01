@@ -4,6 +4,8 @@ the pointer to fresh explanations and the contract identifier."""
 import hashlib
 import json
 import os
+import re
+import shutil
 import subprocess
 from unittest import mock
 
@@ -1787,3 +1789,250 @@ class Vectors(PlanWorld):
     def test_flexible_contract_vectors(self):
         from test_vectors import FlexibleContract
         FlexibleContract("test_vectors").test_vectors()
+
+
+SAMPLE_MODES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "samples", "modes")
+HEX64 = re.compile(r"\b[0-9a-f]{64}\b")
+
+
+class E2E(PlanWorld):
+    """Group 8 (task 8.1): the decomposed host, vm and app sample under tests/samples/modes. The local tool's half of the
+    scenario: the sample checks, each parent contract id is the id its child cites, an allowed edit keeps the parent's
+    contract and the rebuilt child's text, a variant is chosen and started, a contract edit carries marks by the D6
+    rule, and grant-ask orders the one-day grant card for the set. Every contract id is computed at test time on a copy
+    of the sample in the test's scratch dir (digest v2 names files by their path, so no id is pinned). The plugin half is
+    TestModEndToEndHostVmAppSet in mattermost-plugin/server/modes_test.go."""
+
+    def setUp(self):
+        super().setUp()
+        os.environ["AIPB_AIMOST"] = "-"
+        self.config({"playbook": {"people": ["alice"], "actors": ["builder", "ai-most", "devops"]}}, user=True)
+        self.builder = "a0000000-0000-0000-0000-000000000009"
+        self.named(self.builder, "builder")
+
+    def as_builder(self):
+        os.environ["CLAUDE_CODE_SESSION_ID"] = self.builder
+        self.claude_above(["claude", "-n", "builder"])
+
+    def copy_sample(self, into="modes"):
+        dst = os.path.join(self.tmp, into)
+        shutil.copytree(SAMPLE_MODES, dst)
+        return dst
+
+    def contract(self, concept, values=""):
+        args = ["contract", "--concept", concept] + (["--values", values] if values else [])
+        rc, out, err = pb(*args)
+        self.assertEqual(rc, 0, err)
+        return out.strip()
+
+    def cite(self, folder, parent_id):
+        """Write the parent's contract id into every 64-hex citation of the playbook of `folder`."""
+        path = os.path.join(folder, "playbook.md")
+        self.write(path, HEX64.sub(parent_id, self.read(path)))
+
+    def rebuild(self, root):
+        """Build the sample at `root` the way a builder does: compute each parent's contract id at this tree's path and
+        write it into its child's text. Returns {parent: contract id}."""
+        host = self.contract(os.path.join(root, "host", "playbook.md"), os.path.join(root, "host", "values.env"))
+        self.cite(os.path.join(root, "vm"), host)
+        vm = self.contract(os.path.join(root, "vm", "playbook.md"), os.path.join(root, "vm", "values.env"))
+        self.cite(os.path.join(root, "app"), vm)
+        app = self.contract(os.path.join(root, "app", "playbook.md"), os.path.join(root, "app", "values.env"))
+        return {"host": host, "vm": vm, "app": app}
+
+    def register(self, name, folder):
+        rc, out, err = pb("new", name, "--concept", os.path.join(folder, "playbook.md"),
+                          "--values", os.path.join(folder, "values.env"))
+        self.assertEqual(rc, 0, err)
+
+    def agree_local(self, name):
+        out = self.agree_prompt({"session_id": "human", "prompt": "/playbook agree %s" % name, "cwd": self.project})
+        self.assertIn("agreed %s" % name, out)
+
+    def done_step(self, name, step, proof="`check` exits 0"):
+        for args in (("start", name, step), ("done", name, step, "--proof", proof)):
+            rc, out, err = pb(*args)
+            self.assertEqual(rc, 0, err)
+
+    def test_the_sample_checks_and_cites_its_parent_contracts(self):
+        d = self.copy_sample()
+        ids = self.rebuild(d)
+        self.assertNotIn(ids["host"], ids["vm"])
+        for name, folder in (("host-intake", "host"), ("vm-intake", "vm"), ("app-install", "app")):
+            self.register(name, os.path.join(d, folder))
+        rc, out, err = pb("check", "vm-intake")
+        self.assertEqual(rc, 0, err)
+        self.assertIn("Mode: flexible — 2 variants in 1 steps", out)
+        for name in ("host-intake", "app-install"):
+            rc, out, err = pb("check", name)
+            self.assertEqual(rc, 0, err)
+            self.assertIn("Mode: flexible — 0 variants in 0 steps", out)
+        for name, folder, key in (("host-intake", "host", "host"), ("vm-intake", "vm", "vm"), ("app-install", "app", "app")):
+            rc, out, err = pb("contract", name)
+            self.assertEqual(rc, 0, err)
+            self.assertEqual(out.strip(), ids[key])
+            self.assertEqual(self.contract(os.path.join(d, folder, "playbook.md"),
+                                            os.path.join(d, folder, "values.env")), ids[key])
+        vm_text = self.read(os.path.join(d, "vm", "playbook.md"))
+        app_text = self.read(os.path.join(d, "app", "playbook.md"))
+        self.assertIn(ids["host"], vm_text)
+        self.assertEqual(vm_text.count(ids["host"]), 2)  # the note and the do of the step that checks the parent
+        self.assertIn(ids["vm"], app_text)
+        self.assertEqual(app_text.count(ids["vm"]), 2)
+        # the pieces of the scenario: the one-day grant block, the neutral profile, a variant step, a step naming a
+        # value and a file with its dependent steps after it, independent steps, an ensure to edit and a waiting step
+        for folder in ("host", "vm", "app"):
+            self.assertIn("PROFILE=std", self.read(os.path.join(d, folder, "values.env")))
+            text = self.read(os.path.join(d, folder, "playbook.md"))
+            for line in ("  limit: 1 per 1d\n", "  go: none\n", "  term: 1d\n"):
+                self.assertIn(line, text)
+        for piece in ("variant fresh", "variant repair", "scripts/vm.sh", "after:   0100-install",
+                      "after:   0200-report", "step 0400-audit", "step 0500-proof", "step 0600-finish"):
+            self.assertIn(piece, vm_text)
+
+    def test_an_allowed_edit_of_the_parent_keeps_the_rebuilt_child_and_a_do_edit_changes_it(self):
+        d = self.copy_sample()
+        ids0 = self.rebuild(d)
+        for name, folder in (("host-intake", "host"), ("vm-intake", "vm"), ("app-install", "app")):
+            self.register(name, os.path.join(d, folder))
+            rc, _, err = pb("check", name)
+            self.assertEqual(rc, 0, err)
+        vm_text0 = self.read(os.path.join(d, "vm", "playbook.md"))
+        app_text0 = self.read(os.path.join(d, "app", "playbook.md"))
+        host = os.path.join(d, "host", "playbook.md")
+        # an allowed edit of the parent's say: and a note: the contract id is the same, so a rebuild writes the child's
+        # text and contract and the grandchild's the same; every playbook still checks
+        edited = self.read(host).replace(
+            "Check the host before anything changes", "Check the host carefully before anything changes").replace(
+            "the host is host-a; the runbook is docs/host-intake.md",
+            "another note about host-a\n    with a second line")
+        self.write(host, edited)
+        ids1 = self.rebuild(d)
+        self.assertEqual(ids1, ids0)
+        self.assertEqual(self.read(os.path.join(d, "vm", "playbook.md")), vm_text0)
+        self.assertEqual(self.read(os.path.join(d, "app", "playbook.md")), app_text0)
+        for name in ("host-intake", "vm-intake", "app-install"):
+            rc, _, err = pb("check", name)
+            self.assertEqual(rc, 0, err)
+        # an edit of the parent's do: its contract id changes and the rebuilt child's text and contract change with it
+        self.write(host, edited.replace("prepare host-a for the profile ${PROFILE}",
+                                        "prepare host-a for the profile ${PROFILE} now"))
+        ids2 = self.rebuild(d)
+        self.assertNotEqual(ids2["host"], ids0["host"])
+        vm_text2 = self.read(os.path.join(d, "vm", "playbook.md"))
+        self.assertNotEqual(vm_text2, vm_text0)
+        self.assertIn(ids2["host"], vm_text2)
+        self.assertNotIn(ids0["host"], vm_text2)
+        self.assertNotEqual(ids2["vm"], ids0["vm"])
+        app_text2 = self.read(os.path.join(d, "app", "playbook.md"))
+        self.assertNotEqual(app_text2, app_text0)
+        self.assertIn(ids2["vm"], app_text2)
+        for name in ("host-intake", "vm-intake", "app-install"):
+            rc, _, err = pb("check", name)
+            self.assertEqual(rc, 0, err)
+
+    def test_a_local_allowed_edit_keeps_the_agreement_and_the_marks(self):
+        d = self.copy_sample()
+        folder = os.path.join(d, "vm")
+        self.register("vm-intake", folder)
+        self.agree_local("vm-intake")
+        self.as_builder()
+        self.done_step("vm-intake", "0050-check", "`hostcheck` exits 0")
+        before = self.contract(os.path.join(folder, "playbook.md"), os.path.join(folder, "values.env"))
+        concept = os.path.join(folder, "playbook.md")
+        text = self.read(concept)
+        self.write(concept, text.replace("Check the host contract the vm rests on",
+                                         "Check the host contract the vm rests on carefully").replace(
+            "the host contract is", "another note about the host contract"))
+        after = self.contract(concept, os.path.join(folder, "values.env"))
+        self.assertEqual(after, before)
+        rc, out, err = pb("show", "vm-intake")
+        self.assertEqual(rc, 0, err)
+        self.assertIn("agreed by", out)
+        self.assertNotIn("not agreed", out)
+        self.assertEqual(plan.load("vm-intake")[3]["marks"]["0050-check"], "done")
+
+    def test_a_local_variant_choice_and_a_contract_edit_carry_by_the_dependency_rule(self):
+        d = self.copy_sample()
+        folder = os.path.join(d, "vm")
+        concept = os.path.join(folder, "playbook.md")
+        values = os.path.join(folder, "values.env")
+        self.register("vm-intake", folder)
+        self.agree_local("vm-intake")
+        self.as_builder()
+        for step in ("0050-check", "0400-audit", "0500-proof"):
+            self.done_step("vm-intake", step, "`hostcheck` exits 0")
+        old_sha = plan.load("vm-intake")[2]
+        rc, out, err = pb("start", "vm-intake", "0100-install", "--variant", "repair",
+                          "--why", "the previous partial install")
+        self.assertEqual(rc, 0, err)
+        self.assertIn("attempt 1", out)
+        rec = [r for r in plan_store.journal("vm-intake") if r.get("ev") == "start"][-1]
+        self.assertEqual((rec["value"], rec["round"], rec["attempt"], rec["why"]),
+                         ("repair", 1, 1, "the previous partial install"))
+        rc, out, _ = pb("show", "vm-intake")
+        self.assertIn("chosen: repair", out)
+        self.assertIn("attempt 1", out)
+        rc, _, err = pb("done", "vm-intake", "0100-install", "--attempt", "1", "--variant", "repair",
+                        "--proof", "`appcheck 137` exits 0")
+        self.assertEqual(rc, 0, err)
+        for step in ("0200-report", "0300-handover"):
+            self.done_step("vm-intake", step, "`reportcheck 137` exits 0")
+        self.assertEqual(plan.load("vm-intake")[3]["marks"]["0600-finish"], "wait")
+        # a contract edit: the value the variant step reads, the report file the dependent step names and an ensure
+        self.write(values, "VMID=138\nPROFILE=std\n")
+        self.write(os.path.join(folder, "scripts", "report.sh"), "#!/bin/sh\necho report v2\n")
+        self.write(concept, self.read(concept).replace("`proofcheck` exits 0", "`proofcheck2` exits 0"))
+        self.agree_local("vm-intake")
+        new_sha = plan.load("vm-intake")[2]
+        self.assertNotEqual(new_sha, old_sha)
+        marks = plan.load("vm-intake")[3]["marks"]
+        self.assertEqual(marks["0050-check"], "done")     # unchanged ancestor, reads no changed value or file
+        self.assertEqual(marks["0100-install"], "wait")   # reads the changed value
+        self.assertEqual(marks["0200-report"], "wait")    # reads the changed value and names the changed file
+        self.assertEqual(marks["0300-handover"], "wait")  # no cause of its own: dropped by its after closure only
+        self.assertEqual(marks["0400-audit"], "done")     # independent
+        self.assertEqual(marks["0500-proof"], "wait")     # its ensure changed
+        self.assertEqual(marks["0600-finish"], "wait")    # never marked, after 0300
+        recs = plan_store.journal("vm-intake")
+        self.assertTrue(any(r.get("ev") == "done" and r.get("step") == "0200-report" and r.get("sha") == old_sha for r in recs))
+        self.assertTrue(any(r.get("ev") == "done" and r.get("step") == "0300-handover" and r.get("sha") == old_sha for r in recs))
+        self.assertTrue(any(r.get("ev") == "approve" and r.get("sha") == new_sha for r in recs))
+        # the next attempt needs its own variant and is the next number
+        rc, _, err = pb("start", "vm-intake", "0100-install", "--why", "try again")
+        self.assertEqual(rc, 1)
+        self.assertIn("the step has variants: name one", err)
+        rc, out, err = pb("start", "vm-intake", "0100-install", "--variant", "fresh", "--why", "the new vm")
+        self.assertEqual(rc, 0, err)
+        self.assertIn("attempt 2", out)
+
+    def test_grant_ask_orders_a_one_day_grant_card_for_the_set(self):
+        d = self.copy_sample()
+        ids = self.rebuild(d)
+        tid = "abcdefghijklmnopqrstuvwxyz"
+        items = [{"playbook": "host-intake", "digest": ids["host"], "title": "host intake host-a"},
+                 {"playbook": "vm-intake", "digest": ids["vm"], "title": "vm intake vm-a"},
+                 {"playbook": "app-install", "digest": ids["app"], "title": "app install app-a"}]
+        card = {"stdout": json.dumps({"card": "c1", "link": "https://chat.example.test/plug/ai-playbooks/grant/1",
+                                      "role": "alice-builder", "kind": "names",
+                                      "value": "app-install,host-intake,vm-intake", "term": "1d", "term_secs": 86400,
+                                      "set_digest": "abcdef1234567890", "items": items})}
+        self.aimost(api={"routes": {"POST /plugins/ai-playbooks/api/v1/grants/card": card}})
+        rc, out, err = pb("grant-ask", "--role", "alice-builder", "--name", "host-intake,vm-intake,app-install",
+                          "--term", "1d", "--thread", tid)
+        self.assertEqual(rc, 0, err)
+        bodies = [json.loads(c["body"]) for c in self.api_calls() if c["args"][1] == "POST"]
+        self.assertEqual(bodies, [{"state": "on", "role": "alice-builder", "kind": "names",
+                                   "value": "app-install,host-intake,vm-intake", "term": "1d", "thread": tid}])
+        self.assertIn("the card asks for how long: up to 1d", out)
+        self.assertIn("options: 30m, 1h, 2h, 4h, 8h, 12h, 1d", out)
+        shown = "; ".join("%s (%s) %s" % (n, i["digest"][:8], i["title"])
+                          for n, i in zip(("host-intake", "vm-intake", "app-install"), items))
+        self.assertIn("the set: 3 playbooks set abcdef123456: " + shown, out)
+        # the grant itself lives on the server: the local side lists what the server holds
+        row = {"id": 1, "role": "alice-builder", "kind": "names", "value": "app-install,host-intake,vm-intake",
+               "state": "active", "given_by": "alice", "term": "1d", "until": 1796000000, "items": items}
+        self.aimost(api={"routes": {"GET /plugins/ai-playbooks/api/v1/grants?role=alice-builder": {"stdout": json.dumps([row])}}})
+        rc, out, err = pb("grants", "--role", "alice-builder")
+        self.assertEqual(rc, 0, err)
+        self.assertIn("#1 alice-builder names:app-install,host-intake,vm-intake active given by @alice term 1d until 1796000000", out)
