@@ -322,5 +322,17 @@
   "old": "        if draft:\n            cur = revs.get(str(e.get(\"step\")))\n            if not cur or e.get(\"rev\") != cur[0] or (e.get(\"fp\") or \"\") != cur[1]:\n                continue",
   "new": "        if draft:\n            cur = revs.get(str(e.get(\"step\")))\n            if False:\n                continue",
   "why": "a plugin draft go of an old revision still counts"
+ },
+ {
+  "file": "src/aipb/plan_run_marks.py",
+  "old": "    if author_start and ev == \"start\" and s.get(\"confirm\") == \"yes\":\n        answer, err = _post_revision(cfg, run, local_step)\n        if answer is None:\n            return _fail(err)\n        if answer.get(\"recorded\"):\n            d, err = fetch(cfg, run)\n            if d is None:\n                return _fail(err)\n",
+  "new": "    if False:\n        answer, err = _post_revision(cfg, run, local_step)\n        if answer is None:\n            return _fail(err)\n        if answer.get(\"recorded\"):\n            d, err = fetch(cfg, run)\n            if d is None:\n                return _fail(err)\n",
+  "why": "the author's CLI does not record the candidate revision before asking the go of a Confirm step"
+ },
+ {
+  "file": "src/aipb/plan_run_marks.py",
+  "old": "        if answer.get(\"recorded\"):\n            d, err = fetch(cfg, run)\n            if d is None:\n                return _fail(err)\n",
+  "new": "        if False:\n            d, err = fetch(cfg, run)\n            if d is None:\n                return _fail(err)\n",
+  "why": "after recording the candidate revision the CLI does not read the run again, so an old go still looks current"
  }
 ]

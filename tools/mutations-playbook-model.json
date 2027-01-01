@@ -1066,5 +1066,59 @@
   "old": "    for name in sorted(allow):",
   "new": "    for name in sorted(allow, reverse=True):",
   "why": "frame problems do not order the Allow names"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "        if cpath:\n            target = posixpath.normpath(posixpath.join(posixpath.dirname(cpath), rel))\n            key = next((k for k in texts if k.startswith(plan_source.INCLUDE) and\n                        isinstance(files.get(k), dict) and files[k].get(\"path\") and\n                        posixpath.normpath(files[k][\"path\"]) == target), None)\n            if key is not None:\n                return key\n",
+  "new": "        if False:\n            target = posixpath.normpath(posixpath.join(posixpath.dirname(cpath), rel))\n            key = next((k for k in texts if k.startswith(plan_source.INCLUDE) and\n                        isinstance(files.get(k), dict) and files[k].get(\"path\") and\n                        posixpath.normpath(files[k][\"path\"]) == target), None)\n            if key is not None:\n                return key\n",
+  "why": "a relative include of the old draft template is not resolved by the old agreement's paths"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "            target = posixpath.normpath(posixpath.join(posixpath.dirname(cpath), rel))",
+  "new": "            target = posixpath.normpath(rel)",
+  "why": "a relative include of the old draft template ignores the concept's folder"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "    old_tpl = _draft_template_steps(kept, files=shas)",
+  "new": "    old_tpl = _draft_template_steps(kept)",
+  "why": "the old draft template is built without the paths of the old agreement"
+ },
+ {
+  "file": "src/aipb/plan_draft.py",
+  "old": "    shape = step_shape_problem(step)\n    if shape:\n        return [shape]\n",
+  "new": "    shape = step_shape_problem(step)\n    if False:\n        return [shape]\n",
+  "why": "a revision text with a malformed step shape is not refused"
+ },
+ {
+  "file": "src/aipb/plan_draft.py",
+  "old": "    for k in (\"num\", \"who\", \"do\", \"ensure\", \"done\", \"require\", \"group\", \"not_before\", \"not_after\",\n              \"within\", \"say\", \"note\"):\n",
+  "new": "    for k in (\"num\", \"who\", \"do\", \"ensure\", \"done\", \"require\", \"group\", \"not_before\", \"not_after\"):\n",
+  "why": "a within, say or note field of the wrong type is accepted"
+ },
+ {
+  "file": "src/aipb/plan_draft.py",
+  "old": "        ifn = step[\"if_not\"]\n        if not isinstance(ifn, dict):\n            return \"the step field if_not is not an object\"\n",
+  "new": "        ifn = step[\"if_not\"]\n        if not isinstance(ifn, dict):\n            return \"\"\n",
+  "why": "a malformed non-object if_not is accepted"
+ },
+ {
+  "file": "src/aipb/plan_draft.py",
+  "old": "        for k in (\"kind\", \"text\", \"run\", \"do\", \"require\", \"ensure\"):\n            if k in ifn and not isinstance(ifn[k], str):\n                return \"the step field if_not %s is not text\" % k\n",
+  "new": "        for k in (\"kind\", \"text\", \"run\", \"do\", \"require\", \"ensure\"):\n            if False and k in ifn and not isinstance(ifn[k], str):\n                return \"the step field if_not %s is not text\" % k\n",
+  "why": "a malformed field of if_not is accepted"
+ },
+ {
+  "file": "src/aipb/plan_draft.py",
+  "old": "        if \"n\" in ifn:\n            n = ifn[\"n\"]\n            if isinstance(n, bool) or not isinstance(n, (int, float)) or (isinstance(n, float) and (not math.isfinite(n) or n != int(n))):\n                return \"the step field if_not n is not a number\"\n",
+  "new": "        if \"n\" in ifn:\n            n = ifn[\"n\"]\n            if False:\n                return \"the step field if_not n is not a number\"\n",
+  "why": "a malformed if_not n is accepted"
+ },
+ {
+  "file": "src/aipb/plan_draft.py",
+  "old": "    if isinstance(if_not, dict):\n        for k in (\"text\", \"do\", \"require\", \"ensure\"):\n            if isinstance(if_not.get(k), str):\n                texts.append(if_not[k])\n",
+  "new": "    if False:\n        for k in (\"text\", \"do\", \"require\", \"ensure\"):\n            if isinstance(if_not.get(k), str):\n                texts.append(if_not[k])\n",
+  "why": "the Allow check does not see operations written in the if_not texts"
  }
 ]

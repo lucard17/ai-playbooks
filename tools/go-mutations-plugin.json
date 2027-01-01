@@ -9003,8 +9003,8 @@
  },
  {
   "file": "mattermost-plugin/server/draft.go",
-  "old": "\tfor _, k := range []string{\"num\", \"who\", \"do\", \"ensure\", \"done\", \"require\", \"group\", \"not_before\", \"not_after\"} {\n\t\tif v, present := m[k]; present {\n\t\t\tif _, ok := v.(string); !ok {\n\t\t\t\treturn fmt.Sprintf(\"the step field %s is not text\", k)\n\t\t\t}\n\t\t}\n\t}",
-  "new": "\tfor _, k := range []string{\"num\", \"who\", \"do\", \"ensure\", \"done\", \"require\", \"group\", \"not_before\", \"not_after\"} {\n\t\tif v, present := m[k]; present {\n\t\t\tif false {\n\t\t\t\t_ = v\n\t\t\t\treturn fmt.Sprintf(\"the step field %s is not text\", k)\n\t\t\t}\n\t\t}\n\t}",
+  "old": "\tfor _, k := range []string{\"num\", \"who\", \"do\", \"ensure\", \"done\", \"require\", \"group\", \"not_before\", \"not_after\", \"within\", \"say\", \"note\"} {\n\t\tif v, present := m[k]; present {\n\t\t\tif _, ok := v.(string); !ok {\n\t\t\t\treturn fmt.Sprintf(\"the step field %s is not text\", k)\n\t\t\t}\n\t\t}\n\t}",
+  "new": "\tfor _, k := range []string{\"num\", \"who\", \"do\", \"ensure\", \"done\", \"require\", \"group\", \"not_before\", \"not_after\", \"within\", \"say\", \"note\"} {\n\t\tif v, present := m[k]; present {\n\t\t\tif false {\n\t\t\t\t_ = v\n\t\t\t\treturn fmt.Sprintf(\"the step field %s is not text\", k)\n\t\t\t}\n\t\t}\n\t}",
   "why": "a step field of the wrong type is accepted"
  },
  {
@@ -9054,5 +9054,35 @@
   "old": "\t\tif rs[i] == '-' && (i == 0 || !draftFlagBefore(rs[i-1])) {",
   "new": "\t\tif false && rs[i] == '-' && (i == 0 || !draftFlagBefore(rs[i-1])) {",
   "why": "an option after an equals sign is left as a command flag on the card"
+ },
+ {
+  "file": "mattermost-plugin/server/draft.go",
+  "old": "\tfor _, k := range []string{\"num\", \"who\", \"do\", \"ensure\", \"done\", \"require\", \"group\", \"not_before\", \"not_after\", \"within\", \"say\", \"note\"} {\n",
+  "new": "\tfor _, k := range []string{\"num\", \"who\", \"do\", \"ensure\", \"done\", \"require\", \"group\", \"not_before\", \"not_after\"} {\n",
+  "why": "within, say and note are not checked as text"
+ },
+ {
+  "file": "mattermost-plugin/server/draft.go",
+  "old": "\tif v, present := m[\"if_not\"]; present {\n\t\tifn, ok := v.(map[string]any)\n\t\tif !ok {\n\t\t\treturn \"the step field if_not is not an object\"\n\t\t}\n",
+  "new": "\tif v, present := m[\"if_not\"]; present {\n\t\tifn, ok := v.(map[string]any)\n\t\tif false && !ok {\n\t\t\treturn \"the step field if_not is not an object\"\n\t\t}\n",
+  "why": "a malformed non-object if_not is accepted"
+ },
+ {
+  "file": "mattermost-plugin/server/draft.go",
+  "old": "\t\tfor _, k := range []string{\"kind\", \"text\", \"run\", \"do\", \"require\", \"ensure\"} {\n\t\t\tif x, present := ifn[k]; present {\n\t\t\t\tif _, ok := x.(string); !ok {\n\t\t\t\t\treturn fmt.Sprintf(\"the step field if_not %s is not text\", k)\n\t\t\t\t}\n\t\t\t}\n\t\t}\n",
+  "new": "\t\tfor _, k := range []string{\"kind\", \"text\", \"run\", \"do\", \"require\", \"ensure\"} {\n\t\t\tif x, present := ifn[k]; present {\n\t\t\t\tif _, ok := x.(string); false && !ok {\n\t\t\t\t\treturn fmt.Sprintf(\"the step field if_not %s is not text\", k)\n\t\t\t\t}\n\t\t\t}\n\t\t}\n",
+  "why": "a malformed field of if_not is accepted"
+ },
+ {
+  "file": "mattermost-plugin/server/draft.go",
+  "old": "\t\tif x, present := ifn[\"n\"]; present {\n\t\t\tswitch n := x.(type) {\n\t\t\tcase int:\n\t\t\tcase float64:\n\t\t\t\tif math.Trunc(n) != n || math.IsInf(n, 0) || math.IsNaN(n) {\n\t\t\t\t\treturn \"the step field if_not n is not a number\"\n\t\t\t\t}\n\t\t\tdefault:\n\t\t\t\treturn \"the step field if_not n is not a number\"\n\t\t\t}\n\t\t}\n",
+  "new": "\t\tif _, present := ifn[\"n\"]; present {\n\t\t\t// any n accepted\n\t\t}\n",
+  "why": "a malformed if_not n is accepted"
+ },
+ {
+  "file": "mattermost-plugin/server/draft.go",
+  "old": "\tif ifn, ok := step[\"if_not\"].(map[string]any); ok {\n\t\tfor _, k := range []string{\"text\", \"do\", \"require\", \"ensure\"} {\n\t\t\ttexts = append(texts, asString(ifn[k]))\n\t\t}\n\t}\n",
+  "new": "\tif ifn, ok := step[\"if_not\"].(map[string]any); ok && false {\n\t\tfor _, k := range []string{\"text\", \"do\", \"require\", \"ensure\"} {\n\t\t\ttexts = append(texts, asString(ifn[k]))\n\t\t}\n\t}\n",
+  "why": "the Allow check does not see operations written in the if_not texts"
  }
 ]
