@@ -437,8 +437,80 @@ func draftMatchAllow(f *DraftFrame, opWords []string, values map[string]bool) []
 	return hits
 }
 
+// draftOrderProblem is the Order bound of one operation against the live done steps' current `do` operations (D14, D102).
+func draftOrderProblem(f *DraftFrame, op, name string, dvals map[string]bool, doneSteps []Step) string {
+	if f == nil {
+		return ""
+	}
+	order := f.Order
+	idx := -1
+	for i, o := range order {
+		if o == name {
+			idx = i
+			break
+		}
+	}
+	if idx <= 0 {
+		return ""
+	}
+	var doneOps [][]string
+	for _, d := range doneSteps {
+		doneOps = append(doneOps, draftOpsOfText(asString(d["do"])))
+	}
+	for _, earlier := range order[:idx] {
+		proved := false
+		for _, dops := range doneOps {
+			for _, dop := range dops {
+				for _, h := range draftMatchAllow(f, strings.Split(dop, " "), dvals) {
+					if h == earlier {
+						proved = true
+					}
+				}
+			}
+		}
+		if !proved {
+			return fmt.Sprintf("the operation «%s» comes after Allow %s in the frame's Order: %s — no completed step has proved %s done",
+				op, name, strings.Join(order, ", "), earlier)
+		}
+	}
+	return ""
+}
+
+// draftOnceRevisionProblem refuses a revision whose operations match two distinct Once names (D14, D102).
+func draftOnceRevisionProblem(f *DraftFrame, step Step, dvals map[string]bool) string {
+	if f == nil || len(f.Once) == 0 {
+		return ""
+	}
+	once := map[string]bool{}
+	for _, x := range f.Once {
+		once[x] = true
+	}
+	hit := map[string]bool{}
+	for _, op := range draftOps(step) {
+		for _, h := range draftMatchAllow(f, strings.Split(op, " "), dvals) {
+			if once[h] {
+				hit[h] = true
+			}
+		}
+	}
+	if len(hit) < 2 {
+		return ""
+	}
+	names := make([]string, 0, len(hit))
+	for h := range hit {
+		names = append(names, h)
+	}
+	sort.Strings(names)
+	parts := make([]string, len(names))
+	for i, n := range names {
+		parts[i] = "Allow " + n
+	}
+	return fmt.Sprintf("the revision uses more than one one-time operation: %s — a revision uses at most one one-time operation", strings.Join(parts, ", "))
+}
+
 // draftRevisionProblems mirrors plan_draft.revision_problems: who within Performers, no variants, checkable ensure, every
-// operation matching exactly one Allow pattern, Order from done steps' current do operations, Attempts.
+// operation matching exactly one Allow pattern, Order from done steps' current do operations, one one-time operation per
+// revision, Attempts.
 func draftRevisionProblems(plan *Plan, step Step, values map[string]string, doneSteps []Step, starts int, checkAttempts bool) []string {
 	var out []string
 	f := plan.Frame
@@ -477,11 +549,6 @@ func draftRevisionProblems(plan *Plan, step Step, values map[string]string, done
 		out = append(out, "step "+num+": 'ensure' cannot be checked — give a number, a link, a command or a state")
 	}
 	dvals := draftValuesSet(values)
-	var doneOps [][]string
-	for _, d := range doneSteps {
-		doneOps = append(doneOps, draftOpsOfText(asString(d["do"])))
-	}
-	order := f.Order
 	for _, op := range draftOps(step) {
 		ow := strings.Split(op, " ")
 		hits := draftMatchAllow(f, ow, dvals)
@@ -493,37 +560,91 @@ func draftRevisionProblems(plan *Plan, step Step, values map[string]string, done
 			out = append(out, fmt.Sprintf("the operation «%s» is ambiguous: it matches Allow %s and Allow %s", op, hits[0], hits[1]))
 			continue
 		}
-		name := hits[0]
-		idx := -1
-		for i, o := range order {
-			if o == name {
-				idx = i
-				break
-			}
+		if prob := draftOrderProblem(f, op, hits[0], dvals, doneSteps); prob != "" {
+			out = append(out, prob)
 		}
-		if idx > 0 {
-			for _, earlier := range order[:idx] {
-				proved := false
-				for _, dops := range doneOps {
-					for _, dop := range dops {
-						for _, h := range draftMatchAllow(f, strings.Split(dop, " "), dvals) {
-							if h == earlier {
-								proved = true
-							}
-						}
-					}
-				}
-				if !proved {
-					out = append(out, fmt.Sprintf("the operation «%s» comes after Allow %s in the frame's Order: %s — no completed step has proved %s done",
-						op, name, strings.Join(order, ", "), earlier))
-					break
-				}
-			}
-		}
+	}
+	if prob := draftOnceRevisionProblem(f, step, dvals); prob != "" {
+		out = append(out, prob)
 	}
 	if checkAttempts {
 		if att, ok := f.Attempts.(int); ok && starts >= att {
 			out = append(out, fmt.Sprintf("the draft has used all %d attempts (Attempts: %d) — a person agrees a new frame", att, att))
+		}
+	}
+	return out
+}
+
+// The state of a one-time operation of a draft run, read from the journal's permit records and the step's outcome
+// records (D14, D102).
+const (
+	draftPermitFree = iota
+	draftPermitOpen
+	draftPermitUnknown
+	draftPermitDone
+)
+
+// draftPermitState is the state of op in the run's journal. The permit binds to op, step and revision; the step's first
+// outcome record after the permit settles it: done closes it for good, a fail or wait whose reason says "not run" shows the
+// operation did not take place (free again), any other trailing outcome leaves the outcome unknown (blocked).
+func draftPermitState(evs []RunEvent, op string) (int, RunEvent) {
+	idx := -1
+	for i, e := range evs {
+		if e.Ev == "permit" && e.Op == op {
+			idx = i
+		}
+	}
+	if idx < 0 {
+		return draftPermitFree, RunEvent{}
+	}
+	p := evs[idx]
+	var first *RunEvent
+	for i := idx + 1; i < len(evs); i++ {
+		e := evs[i]
+		if e.Step != p.Step {
+			continue
+		}
+		if e.Ev == "done" {
+			return draftPermitDone, p
+		}
+		if first == nil && isIn(e.Ev, "fail", "wait", "stop", "skip", "rolled-back") {
+			first = &evs[i]
+		}
+	}
+	if first == nil {
+		return draftPermitOpen, p
+	}
+	if isIn(first.Ev, "fail", "wait") && draftNotRunEvidence(*first) {
+		return draftPermitFree, p
+	}
+	return draftPermitUnknown, p
+}
+
+// draftNotRunEvidence says a fail or wait outcome states that the command did not run (the evidence in its reason/proof).
+func draftNotRunEvidence(e RunEvent) bool {
+	return strings.Contains(strings.ToLower(e.Why+" "+e.Proof), "not run")
+}
+
+// draftPermitWhy is the refusal of a one-time operation whose permit stands (D14, D102).
+func draftPermitWhy(op string, state int, holder RunEvent) string {
+	when := time.Unix(int64(holder.TS), 0).UTC().Format("2006-01-02 15:04 UTC")
+	if state == draftPermitDone {
+		return fmt.Sprintf("the operation «%s» is one-time: it is done (its permit was given to %s at %s)", op, holder.By, when)
+	}
+	return fmt.Sprintf("the operation «%s» is one-time: its permit was given to %s at %s", op, holder.By, when)
+}
+
+// draftDoneSteps are the steps of a draft fold whose current revision is done, in id order.
+func draftDoneSteps(revs map[string]draftRev, f Fold) []Step {
+	keys := make([]string, 0, len(revs))
+	for k := range revs {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	var out []Step
+	for _, k := range keys {
+		if f.Marks[k] == "done" {
+			out = append(out, revs[k].Text)
 		}
 	}
 	return out
@@ -740,6 +861,34 @@ func (p *Plugin) draftAuthorOK(uid, owner string, f *DraftFrame) bool {
 	return false
 }
 
+// draftActorOK says whether uid is a session of the frame's Author: or of one of its Performers: (D16, D102): the
+// account of that name, or (for a person) the owner of the bot of that name.
+func (p *Plugin) draftActorOK(uid, owner string, f *DraftFrame) bool {
+	if f == nil {
+		return false
+	}
+	if p.draftAuthorOK(uid, owner, f) {
+		return true
+	}
+	book := p.authorityBookOf(owner)
+	senderIsBot := p.botOwner(uid) != ""
+	for _, name := range f.Performers {
+		perfs, why := p.performersOf(book, name)
+		if why != nil {
+			continue
+		}
+		for _, pf := range perfs {
+			if pf.id != "" && pf.id == uid {
+				return true
+			}
+			if pf.bot && pf.owner == uid && !senderIsBot {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // draftValues gives the declared values of a draft run: the version's values file overridden by the run's own values.
 func (p *Plugin) draftValues(run Run) map[string]string {
 	out := map[string]string{}
@@ -755,6 +904,61 @@ func (p *Plugin) draftValues(run Run) map[string]string {
 		out[k] = x
 	}
 	return out
+}
+
+// draftValuesOf is draftValues over the version's first values already read (vi) and the run's own values (D102): the
+// judgement of a mandate uses it inside the run's lock, where the store cannot be read.
+func draftValuesOf(vi *verInfo, run Run) map[string]bool {
+	vals := map[string]string{}
+	if vi != nil {
+		for k, x := range vi.firstValues {
+			vals[k] = x
+		}
+	}
+	for k, x := range run.Values {
+		vals[k] = x
+	}
+	return draftValuesSet(vals)
+}
+
+// draftAgreedOf is runReader.agreedFor over agreements, standings and grants already read (D102): the reserve inside the
+// run's lock needs the same digest for a draft run without touching the store.
+func draftAgreedOf(ags []Agreement, rp *readPlan, run Run, st []Standing, gs []Grant, now int64) string {
+	if run.Authority == AuthorityPlugin && run.Reagreed != "" && run.Reagreed == rp.digest {
+		return rp.digest
+	}
+	agreed := ""
+	for _, a := range ags {
+		if rp.digest != "" && a.Digest == rp.digest && a.EndedAt == 0 {
+			agreed = a.Digest
+			break
+		}
+	}
+	if agreed == "" {
+		for _, a := range ags {
+			if rp.digest != "" && a.Digest == rp.digest {
+				agreed = a.Digest
+				break
+			}
+		}
+	}
+	if agreed == "" {
+		for _, a := range ags {
+			if a.Version == run.Version {
+				agreed = a.Digest
+				break
+			}
+		}
+	}
+	if rp.byStanding && run.Authority == AuthorityPlugin {
+		agreed = "standing-withdrawn"
+		if standingCurrent(st, rp.conceptDigest, now) != nil {
+			agreed = rp.digest
+		} else if run.Trigger == "autorun" && grantCurrent(gs, run.RequestedBy, run.Playbook, rp.conceptDigest, now) != nil {
+			agreed = rp.digest
+		}
+	}
+	return agreed
 }
 
 // draftFrameText is the one-line frame summary used by cards of a grant and kindred places (a short human view).
@@ -945,6 +1149,7 @@ func draftCardLines(lang string, plan *Plan) []string {
 	}
 	if len(f.Once) > 0 {
 		items = append(items, trIn(lang, "draft.card_once", draftCardSafe(strings.Join(f.Once, ", "))))
+		items = append(items, trIn(lang, "draft.card_once_rule"))
 	}
 	if len(f.Require) > 0 {
 		items = append(items, trIn(lang, "draft.card_require", draftCardSafe(strings.Join(f.Require, "; "))))
@@ -1370,4 +1575,165 @@ func (p *Plugin) runRevision(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"run": id, "step": req.Step, "rev": resultRev, "fp": resultFp, "recorded": recorded, "page": runPage(id)})
+}
+
+type draftFinishEvidence struct {
+	Must     string `json:"must"`
+	Evidence string `json:"evidence"`
+}
+
+type draftFinishRequest struct {
+	Evidence []draftFinishEvidence `json:"evidence"`
+	SID      string                `json:"sid"`
+}
+
+// runFinish is `POST /api/v1/runs/{run}/finish`: the draft's completion record with one evidence per Must: criterion (D16,
+// D102). One transition: the evidence is checked, no step may be in an open attempt, the record is written and the run is
+// finished. No card and no press; nothing else is written.
+func (p *Plugin) runFinish(w http.ResponseWriter, r *http.Request) {
+	uid := userID(r)
+	if p.API == nil || !p.knownAccount(uid) {
+		fail(w, http.StatusForbidden, "unknown account")
+		return
+	}
+	id := r.PathValue("run")
+	if !validRunID(id) {
+		fail(w, http.StatusBadRequest, "bad run id")
+		return
+	}
+	var req draftFinishRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxMarkBody)).Decode(&req); err != nil {
+		fail(w, http.StatusBadRequest, "bad body")
+		return
+	}
+	if req.SID == "" {
+		fail(w, http.StatusBadRequest, "a finish names its session (sid)")
+		return
+	}
+	if hasControl(req.SID) || len(req.SID) > maxRunField {
+		fail(w, http.StatusBadRequest, "bad sid")
+		return
+	}
+	evByMust := map[string]string{}
+	for _, e := range req.Evidence {
+		m, v := strings.TrimSpace(e.Must), strings.TrimSpace(e.Evidence)
+		if m == "" || utf8.RuneCountInString(m) > maxRunField || hasControl(m) {
+			fail(w, http.StatusBadRequest, "a finish names the Must: criterion of every evidence")
+			return
+		}
+		if utf8.RuneCountInString(v) > maxRunLong || hasControl(v) {
+			fail(w, http.StatusBadRequest, "the evidence of "+m+" is too long or has a control character")
+			return
+		}
+		if _, dup := evByMust[m]; dup {
+			fail(w, http.StatusBadRequest, "the evidence of the criterion «"+m+"» is given twice")
+			return
+		}
+		evByMust[m] = v
+	}
+	run, err := p.store.Run(id)
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	if run.Authority != AuthorityPlugin {
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "this run is the mirror's: its completion record is not written here", "reason": "mirror"})
+		return
+	}
+	planObj, digest, err := p.runPlanOf(run)
+	if err != nil {
+		planErr(w, err)
+		return
+	}
+	if planObj.Mode != "draft" || planObj.Frame == nil {
+		fail(w, http.StatusConflict, "the run is not of a draft playbook: a draft finish is for Mode: draft")
+		return
+	}
+	owner, err := p.store.Owner(run.Playbook)
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	frame := planObj.Frame
+	vi, _ := p.versionInfoOf(run.Playbook, run.Version)
+	dropped := p.reagreeDropped(run)
+	by := uid
+	if u, e := p.API.GetUser(uid); e == nil && u != nil {
+		by = u.Username
+	}
+	now := p.now().Unix()
+	var got RunEvent
+	dup := false
+	_, _, terr := p.transit(id, "", now, func(tc TransitCtx) (Transition, error) {
+		if vi != nil && vi.hasBlock {
+			if ok, why := authorityEnded(vi, tc.Run, tc.Run.Version, tc.Standings, tc.Grants, now); !ok {
+				return Transition{}, refuseMark(http.StatusConflict, "agreement-ended", "", "%s", why)
+			}
+		} else if why := agreementOf(tc.Agreements, tc.Run.Version, digest); why != nil {
+			return Transition{}, why
+		}
+		if !p.draftActorOK(uid, owner, frame) {
+			return Transition{}, refuseMark(http.StatusForbidden, "not-actor", "", "only a session of the author or a performer may finish the draft")
+		}
+		for _, e := range tc.Events {
+			if e.Ev == "finish" && e.SID == req.SID {
+				got, dup = e, true
+				return Transition{}, MarkDup{Event: e}
+			}
+		}
+		revs := draftRevisions(tc.Events)
+		steps := draftStepsOf(revs)
+		f := FoldRunWith(steps, foldRecords(tc.Events, digest), digest, dropped, "draft")
+		if f.Finished {
+			return Transition{}, refuseMark(http.StatusConflict, "state", "", "the draft run is already finished")
+		}
+		for _, st := range steps {
+			n := StepNum(st)
+			if isIn(f.Marks[n], "run", "rollback") {
+				return Transition{}, refuseMark(http.StatusConflict, "state", n, "step %s is in its attempt %d; close it with fail or wait before finishing the draft", n, draftStartCount(tc.Events, n))
+			}
+		}
+		want := map[string]bool{}
+		for _, c := range frame.Must {
+			want[c] = true
+		}
+		for m := range evByMust {
+			if !want[m] {
+				return Transition{}, refuseMark(http.StatusConflict, "evidence", "", "the criterion «%s» is not a Must: criterion of the frame", m)
+			}
+		}
+		var parts []string
+		for _, c := range frame.Must {
+			v := evByMust[c]
+			if v == "" {
+				return Transition{}, refuseMark(http.StatusConflict, "evidence", "", "the criterion «%s» has no evidence: a draft finish names one evidence for every Must: criterion", c)
+			}
+			parts = append(parts, c+": "+v)
+		}
+		proof := strings.Join(parts, "; ")
+		if utf8.RuneCountInString(proof) > maxRunLong {
+			return Transition{}, refuseMark(http.StatusBadRequest, "evidence", "", "the evidence is too long")
+		}
+		ev := RunEvent{Ev: "finish", By: by, SID: req.SID, SHA: digest, TS: float64(now),
+			T: time.Unix(now, 0).Format("2006-01-02T15:04:05-0700"), Via: "api", Proof: proof, SentBy: uid, Origin: OriginPlugin}
+		got = ev
+		next := tc.Run
+		next.Phase = "finished"
+		return Transition{Events: []RunEvent{ev}, Next: &next}, nil
+	})
+	if terr != nil {
+		var md MarkDup
+		if errors.As(terr, &md) {
+			writeJSON(w, http.StatusOK, map[string]any{"run": id, "finished": true, "event": got, "dup": true, "page": runPage(id)})
+			return
+		}
+		var ref *markRefusal
+		if errors.As(terr, &ref) {
+			ref.write(w)
+			return
+		}
+		p.writeMarkErr(w, terr)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"run": id, "finished": true, "event": got, "dup": dup, "page": runPage(id)})
 }

@@ -647,6 +647,7 @@ var eventLabels = map[string]string{
 	"nudges-paused": "reminders paused",
 	"overdue":       "step overdue", "stood": "run stood", "unstood": "run returned to running", "stand-card": "card ordered: what to do with the run that stood",
 	"stand-pressed": "stand card pressed", "cancelled": "run cancelled", "stand-wait": "wait once more", "window-override": "run now, outside the window",
+	"permit": "one-time permit reserved", "finish": "draft finished",
 }
 
 // label is what a person reads of one line.

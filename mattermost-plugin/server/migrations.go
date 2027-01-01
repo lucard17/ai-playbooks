@@ -298,6 +298,9 @@ ALTER TABLE aipb_run_event ADD COLUMN IF NOT EXISTS round INTEGER NOT NULL DEFAU
 ALTER TABLE aipb_run_event ADD COLUMN IF NOT EXISTS rev INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE aipb_run_event ADD COLUMN IF NOT EXISTS fp TEXT NOT NULL DEFAULT '';
 ALTER TABLE aipb_run_event ADD COLUMN IF NOT EXISTS text_json TEXT NOT NULL DEFAULT '';`},
+	// playbook-modes, slice 5b (D102): the Allow name of a one-time permit record of a draft run.
+	{Version: 20, SQL: `
+ALTER TABLE aipb_run_event ADD COLUMN IF NOT EXISTS op TEXT NOT NULL DEFAULT '';`},
 }
 
 // Migrate applies the steps not yet applied, all in one transaction (so a failed step leaves nothing half done), and records

@@ -36,9 +36,14 @@ type mandateAnswer struct {
 	Step string `json:"step"`
 	// Kind is "command" only when the role's step in hand was found and the command did not match it (D85); a general refusal has none.
 	Kind string `json:"kind,omitempty"`
+	// Once is the Allow name of a draft one-time operation the covered command matches (D14, D102): the hook calls again with reserve=1.
+	Once string `json:"once,omitempty"`
 }
 
-// mandate answers `GET /api/v1/mandate?role=<role>&command=<command>[&run=<id>]`.
+// errReserveStop ends a reserve decision with the answer written by the decision itself and no event to write.
+var errReserveStop = errors.New("reserve stopped")
+
+// mandate answers `GET /api/v1/mandate?role=<role>&command=<command>[&run=<id>][&reserve=1]` (D50, D14, D102).
 func (p *Plugin) mandate(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	role := strings.TrimSpace(q.Get("role"))
@@ -52,6 +57,11 @@ func (p *Plugin) mandate(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, "command is required")
 		return
 	}
+	if q.Has("reserve") && q.Get("reserve") != "1" {
+		fail(w, http.StatusBadRequest, "reserve is 1")
+		return
+	}
+	reserve := q.Get("reserve") == "1"
 	id := q.Get("run")
 	if id != "" && !validRunID(id) {
 		fail(w, http.StatusBadRequest, "bad run id")
@@ -67,12 +77,20 @@ func (p *Plugin) mandate(w http.ResponseWriter, r *http.Request) {
 			storeErr(w, err)
 			return
 		}
-		ans, err := p.mandateFor(rr, run, role, raw, cmd)
+		p.answerMandate(w, rr, run, role, raw, cmd, reserve)
+		return
+	}
+	if reserve { // a reserve names its run, or the single running run that waits for the role
+		run, ans, err := p.mandatePick(rr, role)
 		if err != nil {
 			storeErr(w, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, ans)
+		if ans != nil {
+			writeJSON(w, http.StatusOK, *ans)
+			return
+		}
+		p.answerMandate(w, rr, run, role, raw, cmd, true)
 		return
 	}
 	ans, err := p.mandateFind(rr, role, raw, cmd)
@@ -83,11 +101,11 @@ func (p *Plugin) mandate(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, ans)
 }
 
-// mandateFind picks the single running run whose step in hand waits for role, and evaluates it.
-func (p *Plugin) mandateFind(rr *runReader, role, raw, cmd string) (mandateAnswer, error) {
+// mandatePick picks the single running run whose step in hand waits for role: the run, or the refusal answer (nil run).
+func (p *Plugin) mandatePick(rr *runReader, role string) (Run, *mandateAnswer, error) {
 	all, err := p.store.Runs("", 0)
 	if err != nil {
-		return mandateAnswer{}, err
+		return Run{}, nil, err
 	}
 	var cand []Run
 	var ids []string
@@ -99,7 +117,7 @@ func (p *Plugin) mandateFind(rr *runReader, role, raw, cmd string) (mandateAnswe
 	}
 	evs, err := p.store.EventsOfRuns(ids)
 	if err != nil {
-		return mandateAnswer{}, err
+		return Run{}, nil, err
 	}
 	var matched []Run
 	for _, run := range cand {
@@ -107,18 +125,23 @@ func (p *Plugin) mandateFind(rr *runReader, role, raw, cmd string) (mandateAnswe
 		if errors.Is(err, errUnreadablePlan) {
 			continue
 		} else if err != nil {
-			return mandateAnswer{}, err
+			return Run{}, nil, err
 		}
-		d := deriveWith(run, planObj.Steps, evs[run.ID], digest, rr.agreedFor(run), p.reagreeDropped(run), planMode(planObj))
+		mode := planMode(planObj)
+		steps := planObj.Steps
+		if mode == "draft" {
+			steps = draftStepsOf(draftRevisions(evs[run.ID]))
+		}
+		d := deriveWith(run, steps, evs[run.ID], digest, rr.agreedFor(run), p.reagreeDropped(run), mode)
 		if d.Current != "" && named(d.CurrentWho, role) {
 			matched = append(matched, run)
 		}
 	}
 	switch len(matched) {
 	case 0:
-		return mandateAnswer{Why: "no running run waits for role " + role}, nil
+		return Run{}, &mandateAnswer{Why: "no running run waits for role " + role}, nil
 	case 1:
-		return p.mandateFor(rr, matched[0], role, raw, cmd)
+		return matched[0], nil, nil
 	}
 	sort.Slice(matched, func(i, j int) bool { return matched[i].ID < matched[j].ID })
 	shown := matched
@@ -133,28 +156,155 @@ func (p *Plugin) mandateFind(rr *runReader, role, raw, cmd string) (mandateAnswe
 	if len(matched) > len(shown) {
 		why += " and " + strconv.Itoa(len(matched)-len(shown)) + " more"
 	}
-	return mandateAnswer{Why: why}, nil
+	return Run{}, &mandateAnswer{Why: why}, nil
+}
+
+// mandateFind picks the single running run whose step in hand waits for role, and evaluates it.
+func (p *Plugin) mandateFind(rr *runReader, role, raw, cmd string) (mandateAnswer, error) {
+	run, ans, err := p.mandatePick(rr, role)
+	if err != nil || ans != nil {
+		if ans != nil {
+			return *ans, nil
+		}
+		return mandateAnswer{}, err
+	}
+	a, _, err := p.mandateFor(rr, run, role, raw, cmd)
+	return a, err
+}
+
+// mandateState is everything the judgement of a mandate reads, gathered before the pure judgement so the reserve can judge
+// again inside the run's lock from the fresh run and journal without calling the store.
+type mandateState struct {
+	run       Run
+	planObj   *Plan
+	steps     []Step
+	evs       []RunEvent
+	digest    string
+	agreed    string
+	dropped   dropsBySHA
+	mode      string
+	v         Version
+	vi        *verInfo
+	grants    []Grant
+	standings []Standing
+	standsOK  bool
+	now       int64
+	dvals     map[string]bool
+}
+
+// mandateInfo is what the judgement found beyond the answer for a draft work command (D14, D102).
+type mandateInfo struct {
+	op     string // the matched Allow name
+	once   bool   // the operation is listed in Once:
+	rev    int    // the step's current revision
+	open   bool   // the step is in an open attempt
+	permit int    // the permit state of the operation
+	holder RunEvent
+}
+
+// mandateCommandRefusal is the refusal of a command of the step in hand that fails a bound of the revision or the frame.
+func mandateCommandRefusal(runID, step, reason string) mandateAnswer {
+	why := "the command is not of step " + step + " of run " + runID + ": " + reason
+	return mandateAnswer{Why: mandateCut(why, mandateWhyMax), Run: runID, Step: step, Kind: "command"}
 }
 
 // mandateFor judges a run against the role and the normalized command; an error is a failure of the store only.
-func (p *Plugin) mandateFor(rr *runReader, run Run, role, raw, cmd string) (mandateAnswer, error) {
+func (p *Plugin) mandateFor(rr *runReader, run Run, role, raw, cmd string) (mandateAnswer, mandateInfo, error) {
+	env, early, err := p.mandatePrep(rr, run)
+	if err != nil || early != nil {
+		if early != nil {
+			return *early, mandateInfo{}, nil
+		}
+		return mandateAnswer{}, mandateInfo{}, err
+	}
+	return mandateJudge(env, role, raw, cmd)
+}
+
+// answerMandate judges the run and, for a one-time operation with reserve=1, reserves the permit in one transaction of the
+// run's store (D14, D102): the bounds are judged again inside the lock against the fresh run and its journal.
+func (p *Plugin) answerMandate(w http.ResponseWriter, rr *runReader, run Run, role, raw, cmd string, reserve bool) {
+	env, early, err := p.mandatePrep(rr, run)
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	if early != nil {
+		writeJSON(w, http.StatusOK, *early)
+		return
+	}
+	ans, info, err := mandateJudge(env, role, raw, cmd)
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	if !reserve || !ans.OK || !info.once {
+		writeJSON(w, http.StatusOK, ans)
+		return
+	}
+	rp := rr.plan(run.Playbook, run.Version)
+	now := p.now().Unix()
+	var final mandateAnswer
+	_, _, terr := p.transit(run.ID, "", now, func(tc TransitCtx) (Transition, error) {
+		e := &mandateState{run: tc.Run, planObj: env.planObj, steps: draftStepsOf(draftRevisions(tc.Events)), evs: tc.Events, digest: env.digest,
+			agreed: draftAgreedOf(tc.Agreements, rp, tc.Run, tc.Standings, tc.Grants, now), dropped: env.dropped, mode: env.mode, v: env.v, vi: env.vi,
+			grants: tc.Grants, standings: tc.Standings, standsOK: true, now: now, dvals: env.dvals}
+		a, inf, jerr := mandateJudge(e, role, raw, cmd)
+		if jerr != nil {
+			return Transition{}, jerr
+		}
+		if !a.OK {
+			final = a
+			return Transition{}, errReserveStop
+		}
+		if !inf.once {
+			final = a
+			return Transition{}, errReserveStop
+		}
+		if !inf.open {
+			final = mandateCommandRefusal(tc.Run.ID, a.Step, "the step is not in an open attempt: start it before a one-time operation")
+			return Transition{}, errReserveStop
+		}
+		ev := RunEvent{Ev: "permit", Op: inf.op, Step: a.Step, Rev: inf.rev, By: role, TS: float64(now),
+			T: time.Unix(now, 0).Format("2006-01-02T15:04:05-0700"), SHA: env.digest, Via: "api", Origin: OriginPlugin}
+		final = a
+		return Transition{Events: []RunEvent{ev}}, nil
+	})
+	if terr != nil {
+		if errors.Is(terr, errReserveStop) {
+			writeJSON(w, http.StatusOK, final)
+			return
+		}
+		storeErr(w, terr)
+		return
+	}
+	writeJSON(w, http.StatusOK, final)
+}
+
+// mandatePrep gathers what the judgement of a mandate needs from the store; early is a refusal that needs no judgement.
+func (p *Plugin) mandatePrep(rr *runReader, run Run) (*mandateState, *mandateAnswer, error) {
 	if run.Authority != AuthorityPlugin {
-		return mandateAnswer{Why: "the run is not the plugin's", Run: run.ID}, nil
+		return nil, &mandateAnswer{Why: "the run is not the plugin's", Run: run.ID}, nil
 	}
 	planObj, digest, err := p.runPlanOf(run)
 	if errors.Is(err, errUnreadablePlan) {
-		return mandateAnswer{Why: "the playbook of the run cannot be read", Run: run.ID}, nil
+		return nil, &mandateAnswer{Why: "the playbook of the run cannot be read", Run: run.ID}, nil
 	} else if err != nil {
-		return mandateAnswer{}, err
+		return nil, nil, err
 	}
-	steps := planObj.Steps
 	evs, err := p.store.RunEvents(run.ID)
 	if err != nil {
-		return mandateAnswer{}, err
+		return nil, nil, err
 	}
-	d := deriveWith(run, steps, evs, digest, rr.agreedFor(run), p.reagreeDropped(run), planMode(planObj))
-	no := func(why, step string) (mandateAnswer, error) {
-		return mandateAnswer{Why: why, Run: run.ID, Step: step}, nil
+	mode := planMode(planObj)
+	steps := planObj.Steps
+	if mode == "draft" {
+		steps = draftStepsOf(draftRevisions(evs))
+	}
+	agreed := rr.agreedFor(run)
+	dropped := p.reagreeDropped(run)
+	d := deriveWith(run, steps, evs, digest, agreed, dropped, mode)
+	no := func(why, step string) (*mandateState, *mandateAnswer, error) {
+		return nil, &mandateAnswer{Why: why, Run: run.ID, Step: step}, nil
 	}
 	cur := stepByNum(steps, d.Current)
 	recovery := cur != nil && asString(cur["kind"]) == "recovery"
@@ -171,7 +321,7 @@ func (p *Plugin) mandateFor(rr *runReader, run Run, role, raw, cmd string) (mand
 	if errors.Is(err, ErrNotFound) {
 		return no("the playbook version of the run is not found", d.Current)
 	} else if err != nil {
-		return mandateAnswer{}, err
+		return nil, nil, err
 	}
 	vi, err := p.verInfo(v)
 	if err != nil {
@@ -181,14 +331,58 @@ func (p *Plugin) mandateFor(rr *runReader, run Run, role, raw, cmd string) (mand
 	// D64: a run begun under a grant gets its mandate from that grant.
 	standingRun := run.GoCard == "" && run.Trigger == "autorun" && vi.hasBlock && vi.block != nil && vi.block.Go == "none"
 	draft := planObj.Mode == "draft"
-	var covered string  // the source of the mandate, with a %s for what the command is
-	var termUntil int64 // when the grant or the standing agreement ends, 0 without a term
+	env := &mandateState{run: run, planObj: planObj, steps: steps, evs: evs, digest: digest, agreed: agreed, dropped: dropped,
+		mode: mode, v: v, vi: vi, now: p.now().Unix()}
+	if draft {
+		env.dvals = draftValuesOf(vi, run)
+	}
 	if standingRun && run.GrantID > 0 && run.StandingID == 0 {
 		gs, err := p.grantsOf(run.RequestedBy)
 		if err != nil {
-			return mandateAnswer{}, err
+			return nil, nil, err
 		}
-		now := p.now().Unix()
+		env.grants = gs
+		if draft {
+			st, serr := p.store.Standings(run.Playbook)
+			env.standings, env.standsOK = st, serr == nil
+		}
+	} else if standingRun {
+		st, err := p.store.Standings(run.Playbook)
+		if err != nil {
+			return nil, nil, err
+		}
+		env.standings, env.standsOK = st, true
+	}
+	return env, nil, nil
+}
+
+// mandateJudge is the pure judgement of a mandate over the gathered env: the same rules for the check and for the reserve
+// inside the run's lock (D14, D102).
+func mandateJudge(env *mandateState, role, raw, cmd string) (mandateAnswer, mandateInfo, error) {
+	run, planObj, steps, evs, digest, agreed, dropped, mode, v, vi, now := env.run, env.planObj, env.steps, env.evs, env.digest, env.agreed, env.dropped, env.mode, env.v, env.vi, env.now
+	d := deriveWith(run, steps, evs, digest, agreed, dropped, mode)
+	no := func(why, step string) (mandateAnswer, mandateInfo, error) {
+		return mandateAnswer{Why: why, Run: run.ID, Step: step}, mandateInfo{}, nil
+	}
+	cur := stepByNum(steps, d.Current)
+	recovery := cur != nil && asString(cur["kind"]) == "recovery"
+	inHand := run.Phase == PhaseRunning && d.State == "running"
+	recoveryRun := recovery && isIn(run.Phase, PhaseRunning, "stopped") && isIn(d.State, "running", "stopped", "failed")
+	if !inHand && !recoveryRun {
+		word := run.Phase
+		if word == "" || run.Phase == PhaseRunning {
+			word = d.State
+		}
+		return no("the run is not running: "+word, d.Current)
+	}
+	// D63: a run of a concept with `go: none` began without a go card, under the standing agreement; that agreement is its mandate.
+	// D64: a run begun under a grant gets its mandate from that grant.
+	standingRun := run.GoCard == "" && run.Trigger == "autorun" && vi.hasBlock && vi.block != nil && vi.block.Go == "none"
+	draft := planObj.Mode == "draft"
+	var covered string  // the source of the mandate, with a %s for what the command is
+	var termUntil int64 // when the grant or the standing agreement ends, 0 without a term
+	if standingRun && run.GrantID > 0 && run.StandingID == 0 {
+		gs := env.grants
 		var g *Grant
 		if draft {
 			g = grantCurrent(gs, run.RequestedBy, run.Playbook, vi.conceptDigest, now)
@@ -197,8 +391,8 @@ func (p *Plugin) mandateFor(rr *runReader, run Run, role, raw, cmd string) (mand
 		}
 		if g == nil && draft {
 			// a draft right is by the frame digest: a renewed right of the same digest (a grant or a standing agreement)
-			st, serr := p.store.Standings(run.Playbook)
-			if serr == nil {
+			st := env.standings
+			if env.standsOK {
 				if ok, why := authorityEnded(vi, run, run.Version, st, gs, now); !ok {
 					return no(why, d.Current)
 				}
@@ -242,11 +436,7 @@ func (p *Plugin) mandateFor(rr *runReader, run Run, role, raw, cmd string) (mand
 			}
 		}
 	} else if standingRun {
-		now := p.now().Unix()
-		st, err := p.store.Standings(run.Playbook)
-		if err != nil {
-			return mandateAnswer{}, err
-		}
+		st := env.standings
 		cur := standingCurrent(st, vi.conceptDigest, now)
 		if cur == nil {
 			why := "the run has no current standing agreement of " + run.Playbook
@@ -305,7 +495,7 @@ func (p *Plugin) mandateFor(rr *runReader, run Run, role, raw, cmd string) (mand
 		if !approver {
 			return no("the go was given by @"+run.GoBy+", not an approver of the playbook", d.Current)
 		}
-		if p.now().Unix()-run.GoAt > mandateGoFresh {
+		if now-run.GoAt > mandateGoFresh {
 			return no("the go of the run is older than 2 hours", d.Current)
 		}
 		covered = fmt.Sprintf("the go of run %s (step %s, @%s) covers the command: %%s", run.ID, stepCalledIn(steps, d.Current), run.GoBy)
@@ -325,13 +515,15 @@ func (p *Plugin) mandateFor(rr *runReader, run Run, role, raw, cmd string) (mand
 	variantName, variantOpen := "", true
 	if cur != nil && len(stepVariants(cur)) > 0 {
 		varNames = variantNames(cur)
-		ra := roundAttemptOf(steps, evs, digest, d.Current, planMode(planObj), p.reagreeDropped(run))
+		ra := roundAttemptOf(steps, evs, digest, d.Current, mode, dropped)
 		variantName, variantOpen = ra.Variant, ra.Open
 	} else if cur != nil {
 		do = normalizeCommand(asString(cur["do"]))
 	}
 	ok, what := false, ""
-	if planObj.Mode == "draft" {
+	onceOut := ""
+	info := mandateInfo{}
+	if draft {
 		if isMark {
 			ok, what = true, "step's mark"
 		} else {
@@ -347,21 +539,48 @@ func (p *Plugin) mandateFor(rr *runReader, run Run, role, raw, cmd string) (mand
 				}
 			}
 			reason := ""
+			matched := ""
+			isOnce := false
 			if !opMatched {
 				reason = "the command is not an operation of the revision's do"
 			} else {
-				hits := draftMatchAllow(planObj.Frame, fields, draftValuesSet(p.draftValues(run)))
+				hits := draftMatchAllow(planObj.Frame, fields, env.dvals)
 				if len(hits) == 0 {
 					reason = "the operation is not in the frame"
 				} else if len(hits) > 1 {
 					reason = fmt.Sprintf("the operation is ambiguous: it matches Allow %s and Allow %s", hits[0], hits[1])
+				} else {
+					matched = hits[0]
+					isOnce = slices.Contains(planObj.Frame.Once, matched)
 				}
 			}
+			revs := draftRevisions(evs)
+			fold := FoldRunWith(steps, foldRecords(evs, agreed), digest, dropped, mode)
+			if reason == "" {
+				if prob := draftOnceRevisionProblem(planObj.Frame, cur, env.dvals); prob != "" {
+					reason = prob
+				}
+			}
+			if reason == "" {
+				if prob := draftOrderProblem(planObj.Frame, strings.Join(fields, " "), matched, env.dvals, draftDoneSteps(revs, fold)); prob != "" {
+					reason = prob
+				}
+			}
+			st, holder := draftPermitFree, RunEvent{}
+			if reason == "" && isOnce {
+				st, holder = draftPermitState(evs, matched)
+				if st != draftPermitFree {
+					reason = draftPermitWhy(matched, st, holder)
+				}
+			}
+			info = mandateInfo{op: matched, once: isOnce, rev: revs[d.Current].Rev, open: isIn(fold.Marks[d.Current], "run", "rollback"), permit: st, holder: holder}
 			if reason != "" {
-				why := "the command is not of step " + d.Current + " of run " + run.ID + ": " + reason
-				return mandateAnswer{Why: mandateCut(why, mandateWhyMax), Run: run.ID, Step: d.Current, Kind: "command"}, nil
+				return mandateCommandRefusal(run.ID, d.Current, reason), info, nil
 			}
 			ok, what = true, "step's command"
+			if isOnce {
+				onceOut = matched
+			}
 		}
 	} else if len(varNames) > 0 {
 		if isMark {
@@ -369,7 +588,7 @@ func (p *Plugin) mandateFor(rr *runReader, run Run, role, raw, cmd string) (mand
 		} else if !variantOpen {
 			return mandateAnswer{Why: mandateCut("the command is not of step "+d.Current+" of run "+run.ID+
 				": no attempt of the step is open — start it with a variant ("+strings.Join(varNames, ", ")+")", mandateWhyMax),
-				Run: run.ID, Step: d.Current, Kind: "command"}, nil
+				Run: run.ID, Step: d.Current, Kind: "command"}, mandateInfo{}, nil
 		} else {
 			vdo := normalizeCommand(variantText(cur, variantName, "do"))
 			if ok2, why2 := mandateDoCovers(raw, cmd, vdo); ok2 {
@@ -379,7 +598,7 @@ func (p *Plugin) mandateFor(rr *runReader, run Run, role, raw, cmd string) (mand
 					why2 = "the command is not of the step's variant " + variantName
 				}
 				return mandateAnswer{Why: mandateCut("the command is not of step "+d.Current+" of run "+run.ID+": "+why2, mandateWhyMax),
-					Run: run.ID, Step: d.Current, Kind: "command"}, nil
+					Run: run.ID, Step: d.Current, Kind: "command"}, mandateInfo{}, nil
 			}
 		}
 	} else {
@@ -390,7 +609,7 @@ func (p *Plugin) mandateFor(rr *runReader, run Run, role, raw, cmd string) (mand
 			if what != "" {
 				why += ": " + what
 			}
-			return mandateAnswer{Why: mandateCut(why, mandateWhyMax), Run: run.ID, Step: d.Current, Kind: "command"}, nil
+			return mandateAnswer{Why: mandateCut(why, mandateWhyMax), Run: run.ID, Step: d.Current, Kind: "command"}, mandateInfo{}, nil
 		}
 	}
 	// D78: a run without a go card has no go to grow stale; its mandate for the step's work lives as long as the step's own
@@ -398,7 +617,7 @@ func (p *Plugin) mandateFor(rr *runReader, run Run, role, raw, cmd string) (mand
 	// run's own mark commands do no work — the plugin judges them — so they stay covered and an agent can record a failure.
 	capNote := ""
 	if standingRun && what != "step's mark" {
-		start, from := mandateStepStart(steps, foldRecords(evs, rr.agreedFor(run)), digest, d.Current, run, p.reagreeDropped(run), planMode(planObj))
+		start, from := mandateStepStart(steps, foldRecords(evs, agreed), digest, d.Current, run, dropped, mode)
 		if cur == nil || start <= 0 {
 			return no("the start of step "+d.Current+" is unknown: no mandate", d.Current)
 		}
@@ -414,7 +633,7 @@ func (p *Plugin) mandateFor(rr *runReader, run Run, role, raw, cmd string) (mand
 		end := started + limit
 		at := time.Unix(started, 0).UTC().Format("2006-01-02 15:04 UTC")
 		endText := time.Unix(end, 0).UTC().Format("2006-01-02 15:04 UTC")
-		if p.now().Unix() >= end {
+		if now >= end {
 			return no(fmt.Sprintf("the mandate of step %s ended at %s (within %s from %s at %s)", d.Current, endText, label, from, at), d.Current)
 		}
 		if termUntil > 0 && termUntil < end {
@@ -423,7 +642,8 @@ func (p *Plugin) mandateFor(rr *runReader, run Run, role, raw, cmd string) (mand
 			capNote = fmt.Sprintf("; the step's mandate ends at %s (within %s)", endText, label)
 		}
 	}
-	return mandateAnswer{OK: true, Why: fmt.Sprintf(covered, what) + capNote, Run: run.ID, Step: d.Current}, nil
+	ans := mandateAnswer{OK: true, Why: fmt.Sprintf(covered, what) + capNote, Run: run.ID, Step: d.Current, Once: onceOut}
+	return ans, info, nil
 }
 
 // mandateWhyMax is the longest refusal text the route sends: one line, so the bridge can show it whole.
