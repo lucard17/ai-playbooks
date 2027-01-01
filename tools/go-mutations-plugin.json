@@ -8289,8 +8289,8 @@
  },
  {
   "file": "mattermost-plugin/server/reagree.go",
-  "old": "\t\tcase !d6ValuesSame(ots, nts, oldDefs, newDefs):\n\t\t\tchanged[n] = \"reagree.why_value\"",
-  "new": "\t\tcase !d6ValuesSame(ots, nts, oldDefs, newDefs) && false:\n\t\t\tchanged[n] = \"reagree.why_value\"",
+  "old": "\t\tcase !otis || !ntis:\n\t\t\tchanged[n] = \"reagree.why_step\"\n\t\tcase !d6ValuesSame(ots, nts, oldDefs, newDefs):\n\t\t\tchanged[n] = \"reagree.why_value\"",
+  "new": "\t\tcase !otis || !ntis:\n\t\t\tchanged[n] = \"reagree.why_step\"\n\t\tcase !d6ValuesSame(ots, nts, oldDefs, newDefs) && false:\n\t\t\tchanged[n] = \"reagree.why_value\"",
   "why": "a changed value a step reads does not drop its mark"
  },
  {
@@ -8349,9 +8349,9 @@
  },
  {
   "file": "mattermost-plugin/server/reagree.go",
-  "old": "\t\tif oldDigests[vi.digest] {\n\t\t\toldVi = vi\n\t\t\tbreak\n\t\t}",
-  "new": "\t\tif false {\n\t\t\toldVi = vi\n\t\t\tbreak\n\t\t}",
-  "why": "the fold cannot find the old version, so the marks a re-agreement dropped survive"
+  "old": "\t\toldVi := oldVis[sha]\n\t\tif oldVi == nil {\n\t\t\tdrops[sha] = dropAll()\n\t\t\tif len(steps) == 0 {\n\t\t\t\tdrops[sha] = nil\n\t\t\t}\n\t\t\tcontinue\n\t\t}",
+  "new": "\t\toldVi := oldVis[sha]\n\t\tif oldVi == nil {\n\t\t\tdrops[sha] = map[string]bool{}\n\t\t\tif len(steps) == 0 {\n\t\t\t\tdrops[sha] = nil\n\t\t\t}\n\t\t\tcontinue\n\t\t}",
+  "why": "a missing old version keeps its marks instead of failing closed"
  },
  {
   "file": "mattermost-plugin/server/reagree.go",
@@ -8925,9 +8925,9 @@
  },
  {
   "file": "mattermost-plugin/server/reagree.go",
-  "old": "\t\tif !d6ValuesSame(s, s, oldDefs, newDefs) {\n\t\t\tchanged[n] = \"reagree.why_value\"",
-  "new": "\t\tif false && !d6ValuesSame(s, s, oldDefs, newDefs) {\n\t\t\tchanged[n] = \"reagree.why_value\"",
-  "why": "a changed value carries its draft mark"
+  "old": "\tfor n, s := range by {\n\t\tots, oOk := oldTpls[n]\n\t\tnts, nOk := newTpls[n]\n\t\tswitch {",
+  "new": "\tfor n, s := range by {\n\t\t_, oOk := oldTpls[n]\n\t\t_, nOk := newTpls[n]\n\t\tots, nts := s, s\n\t\tswitch {",
+  "why": "a changed value a draft step reads carries its mark when compared on expanded text"
  },
  {
   "file": "mattermost-plugin/server/reagree.go",
@@ -8970,5 +8970,89 @@
   "old": "\tif cardLeads.MatchString(s) {\n\t\ts = \"Task: \" + s\n\t}",
   "new": "\tif false {\n\t\ts = \"Task: \" + s\n\t}",
   "why": "a command-like card value is not prefixed"
+ },
+ {
+  "file": "mattermost-plugin/server/reagree.go",
+  "old": "\tdrops := dropsBySHA{}\n\tfor sha := range oldDigests {",
+  "new": "\tdrops := dropsBySHA{}\n\tfor sha := range map[string]bool{run.Reagreed: true} {",
+  "why": "only the latest digest is compared, earlier digests are not"
+ },
+ {
+  "file": "mattermost-plugin/server/variants.go",
+  "old": "\tset, ok := d[sha]\n\tif !ok || set == nil {\n\t\treturn true\n\t}",
+  "new": "\tset, ok := d[sha]\n\tif !ok || set == nil {\n\t\treturn false\n\t}",
+  "why": "a digest absent from the drop map keeps its marks"
+ },
+ {
+  "file": "mattermost-plugin/server/variants.go",
+  "old": "\t\treturn !dropped.dropped(r.SHA, num)",
+  "new": "\t\treturn !dropped.dropped(digest, num)",
+  "why": "a record of another digest is judged by the current digest's drops"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\tseen := evs\n\tif c.mode == \"draft\" && len(c.extra) > 0 {\n\t\tseen = append(append([]RunEvent(nil), evs...), c.extra...)\n\t}",
+  "new": "\tseen := evs\n\tif false && c.mode == \"draft\" && len(c.extra) > 0 {\n\t\tseen = append(append([]RunEvent(nil), evs...), c.extra...)\n\t}",
+  "why": "the draft guard checks the old revision, not the candidate one"
+ },
+ {
+  "file": "mattermost-plugin/server/draft.go",
+  "old": "\tallowNames := make([]string, 0, len(f.Allow))\n\tfor name := range f.Allow {\n\t\tallowNames = append(allowNames, name)\n\t}\n\tsort.Strings(allowNames)",
+  "new": "\tallowNames := make([]string, 0, len(f.Allow))\n\tfor name := range f.Allow {\n\t\tallowNames = append(allowNames, name)\n\t}\n\tsort.Sort(sort.Reverse(sort.StringSlice(allowNames)))",
+  "why": "the Allow problems are checked in reverse name order"
+ },
+ {
+  "file": "mattermost-plugin/server/draft.go",
+  "old": "\tfor _, k := range []string{\"num\", \"who\", \"do\", \"ensure\", \"done\", \"require\", \"group\", \"not_before\", \"not_after\"} {\n\t\tif v, present := m[k]; present {\n\t\t\tif _, ok := v.(string); !ok {\n\t\t\t\treturn fmt.Sprintf(\"the step field %s is not text\", k)\n\t\t\t}\n\t\t}\n\t}",
+  "new": "\tfor _, k := range []string{\"num\", \"who\", \"do\", \"ensure\", \"done\", \"require\", \"group\", \"not_before\", \"not_after\"} {\n\t\tif v, present := m[k]; present {\n\t\t\tif false {\n\t\t\t\t_ = v\n\t\t\t\treturn fmt.Sprintf(\"the step field %s is not text\", k)\n\t\t\t}\n\t\t}\n\t}",
+  "why": "a step field of the wrong type is accepted"
+ },
+ {
+  "file": "mattermost-plugin/server/draft.go",
+  "old": "\tif v, present := m[\"after\"]; present {\n\t\txs, ok := v.([]any)\n\t\tif !ok {\n\t\t\treturn \"the step field after is not a list of strings\"\n\t\t}",
+  "new": "\tif v, present := m[\"after\"]; present {\n\t\txs, ok := v.([]any)\n\t\tif false && !ok {\n\t\t\treturn \"the step field after is not a list of strings\"\n\t\t}",
+  "why": "a step after field that is not a list is accepted"
+ },
+ {
+  "file": "mattermost-plugin/server/draft.go",
+  "old": "\t\tfor _, x := range xs {\n\t\t\tif _, ok := x.(string); !ok {\n\t\t\t\treturn \"the step field after is not a list of strings\"\n\t\t\t}\n\t\t}",
+  "new": "\t\tfor _, x := range xs {\n\t\t\tif _, ok := x.(string); false && !ok {\n\t\t\t\treturn \"the step field after is not a list of strings\"\n\t\t\t}\n\t\t}",
+  "why": "a step after list with a non-string entry is accepted"
+ },
+ {
+  "file": "mattermost-plugin/server/draft.go",
+  "old": "\tif v, present := m[\"confirm\"]; present {\n\t\ts, ok := v.(string)\n\t\tif !ok || (s != \"\" && s != \"yes\" && s != \"no\") {",
+  "new": "\tif v, present := m[\"confirm\"]; present {\n\t\ts, ok := v.(string)\n\t\tif false && (!ok || (s != \"\" && s != \"yes\" && s != \"no\")) {",
+  "why": "a step confirm field that is not yes or no is accepted"
+ },
+ {
+  "file": "mattermost-plugin/server/draft.go",
+  "old": "\tif v, present := m[\"kind\"]; present {\n\t\ts, ok := v.(string)\n\t\tif !ok || (s != \"\" && s != \"step\") {",
+  "new": "\tif v, present := m[\"kind\"]; present {\n\t\ts, ok := v.(string)\n\t\tif false && (!ok || (s != \"\" && s != \"step\")) {",
+  "why": "a step kind field that is not step is accepted"
+ },
+ {
+  "file": "mattermost-plugin/server/draft.go",
+  "old": "\ts = draftIDCode.ReplaceAllStringFunc(s, func(m string) string {\n\t\tids = append(ids, draftIDCode.FindStringSubmatch(m)[1])\n\t\treturn \"\\x00\" + strconv.Itoa(len(ids)-1) + \"\\x00\"\n\t})",
+  "new": "\t_ = draftIDCode",
+  "why": "a step code name loses its back-ticks on the card"
+ },
+ {
+  "file": "mattermost-plugin/server/draft.go",
+  "old": "\t\tif start < end && end < last {\n\t\t\tif start > 0 {\n\t\t\t\tend = start\n\t\t\t}\n\t\t\tbreak\n\t\t}",
+  "new": "\t\tif false && start < end && end < last {\n\t\t\tif start > 0 {\n\t\t\t\tend = start\n\t\t\t}\n\t\t\tbreak\n\t\t}",
+  "why": "a long link is cut in the middle on the card"
+ },
+ {
+  "file": "mattermost-plugin/server/draft.go",
+  "old": "\tif ticks%2 == 1 && opening > 0 {\n\t\tend = opening\n\t}",
+  "new": "\tif false && ticks%2 == 1 && opening > 0 {\n\t\tend = opening\n\t}",
+  "why": "an unclosed code span is left in the middle of the card cut"
+ },
+ {
+  "file": "mattermost-plugin/server/draft.go",
+  "old": "\t\tif rs[i] == '-' && (i == 0 || !draftFlagBefore(rs[i-1])) {",
+  "new": "\t\tif false && rs[i] == '-' && (i == 0 || !draftFlagBefore(rs[i-1])) {",
+  "why": "an option after an equals sign is left as a command flag on the card"
  }
 ]

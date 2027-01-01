@@ -103,9 +103,9 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "    pending = None\n    if s.get(\"confirm\") == \"yes\" and not (go_given(name, s[\"num\"], sha, plan) or group_go(plan, name, s, sha)):\n        press = ask_go_press(cfg, name, plan, s, sha)",
-  "new": "    pending = None\n    if s.get(\"confirm\") == \"yes\" and not (go_given(name, s[\"num\"], sha, plan) or True):\n        press = ask_go_press(cfg, name, plan, s, sha)",
-  "why": "a confirm step starts without the go"
+  "old": "    recs = list(plan_store.journal(name))\n    if changed:\n        recs.append({\"ev\": \"revision\", \"step\": str(s[\"num\"]), \"rev\": rev, \"text\": s, \"fp\": fp, \"sha\": sha})\n    pending = None\n    if s.get(\"confirm\") == \"yes\" and not plan_guard.go_given(plan, recs, sha, s):",
+  "new": "    recs = list(plan_store.journal(name))\n    if changed:\n        recs.append({\"ev\": \"revision\", \"step\": str(s[\"num\"]), \"rev\": rev, \"text\": s, \"fp\": fp, \"sha\": sha})\n    pending = None\n    if s.get(\"confirm\") == \"yes\" and not plan_guard.go_given(plan, plan_store.journal(name), sha, s):",
+  "why": "a changed confirm start counts the old revision's go"
  },
  {
   "file": "src/aipb/plan.py",
@@ -436,5 +436,11 @@
   "old": "            if attempt_s:\n                return _fail(\"--attempt is for done, fail, wait or rolled-back, not start\", 2)",
   "new": "            if False:\n                return _fail(\"--attempt is for done, fail, wait or rolled-back, not start\", 2)",
   "why": "a local start accepts --attempt silently"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    recs = list(plan_store.journal(name))\n    if changed:\n        recs.append({\"ev\": \"revision\", \"step\": str(s[\"num\"]), \"rev\": rev, \"text\": s, \"fp\": fp, \"sha\": sha})",
+  "new": "    recs = list(plan_store.journal(name))\n    if False:\n        recs.append({\"ev\": \"revision\", \"step\": str(s[\"num\"]), \"rev\": rev, \"text\": s, \"fp\": fp, \"sha\": sha})",
+  "why": "a changed draft start checks and guards the old revision"
  }
 ]

@@ -829,8 +829,8 @@
  },
  {
   "file": "src/aipb/plan_draft.py",
-  "old": "        t = plan_cards.say(str(text), 200).replace(\"\\u2010\", \"\\u2011\")",
-  "new": "        t = plan_cards.say(str(text), 200)",
+  "old": "    t = plan_cards.say(str(text), 200).replace(\"\\u2010\", \"\\u2011\")",
+  "new": "    t = plan_cards.say(str(text), 200)",
   "why": "an option word is left as a command flag on the card"
  },
  {
@@ -1015,8 +1015,8 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "    if probs:\n        return _fail(probs[0])\n    try:\n        _chosen, _att, _ra, pending = _draft_start_checks(cfg, name, n, s_use, eff, st_sim, sha, variant, why)",
-  "new": "    if False:\n        return _fail(probs[0])\n    try:\n        _chosen, _att, _ra, pending = _draft_start_checks(cfg, name, n, s_use, eff, st_sim, sha, variant, why)",
+  "old": "    if probs:\n        return _fail(probs[0])\n    try:\n        _chosen, _att, _ra, pending = _draft_start_checks(cfg, name, n, s_use, eff, st_sim, sha, variant, why,\n                                                          rev=cur[\"rev\"], fp=cur[\"fp\"], changed=False)",
+  "new": "    if False:\n        return _fail(probs[0])\n    try:\n        _chosen, _att, _ra, pending = _draft_start_checks(cfg, name, n, s_use, eff, st_sim, sha, variant, why,\n                                                          rev=cur[\"rev\"], fp=cur[\"fp\"], changed=False)",
   "why": "a fixed draft start skips the frame bounds"
  },
  {
@@ -1039,14 +1039,14 @@
  },
  {
   "file": "src/aipb/plan_store.py",
-  "old": "        if not _values_same(st, st, old_defs, new_defs) or not _files_same(st, st, old_files, new_files):\n            changed[n] = True",
-  "new": "        if False:\n            changed[n] = True",
-  "why": "a changed value or file carries its draft mark"
+  "old": "        if ots is None or nts is None or not _values_same(ots, nts, old_defs, new_defs) or \\\n                not _files_same(st, st, old_files, new_files):\n            changed[n] = True",
+  "new": "        if ots is None or nts is None or not _values_same(st, st, old_defs, new_defs) or \\\n                not _files_same(st, st, old_files, new_files):\n            changed[n] = True",
+  "why": "a changed value a draft step reads is compared on expanded text and carries its mark"
  },
  {
   "file": "src/aipb/plan_store.py",
   "old": "    kept, shas = kept_at(name, old_sha)\n    if not kept or shas is None:\n        return set(ids)",
-  "new": "    kept, shas = kept_at(name, old_sha)\n    if False:\n        return set(ids)",
+  "new": "    kept, shas = kept_at(name, old_sha)\n    if not kept or shas is None:\n        return set()",
   "why": "a missing old copy drops no draft mark"
  },
  {
@@ -1060,5 +1060,11 @@
   "old": "        if draft:\n            cur = revs.get(str(r.get(\"step\")))\n            if not cur or r.get(\"rev\") != cur[\"rev\"] or (r.get(\"fp\") or \"\") != cur[\"fp\"]:\n                continue",
   "new": "        if draft:\n            cur = revs.get(str(r.get(\"step\")))\n            if False:\n                continue",
   "why": "a local draft go of an old revision still counts"
+ },
+ {
+  "file": "src/aipb/plan_draft.py",
+  "old": "    for name in sorted(allow):",
+  "new": "    for name in sorted(allow, reverse=True):",
+  "why": "frame problems do not order the Allow names"
  }
 ]
