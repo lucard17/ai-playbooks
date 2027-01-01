@@ -4030,6 +4030,62 @@ func TestDraftGoCountsOnlyForTheCurrentRevision(t *testing.T) {
 	}
 }
 
+// TestDraftRevisionProblemsKindsAndVariantsDirect calls the pure revision-problems guard directly: the HTTP paths
+// refuse a non-step kind earlier in the shape check, so only a direct call covers the guard inside draftRevisionProblems
+// (mirrors the Python revision-problems test).
+func TestDraftRevisionProblemsKindsAndVariantsDirect(t *testing.T) {
+	plan := &Plan{Mode: "draft", Frame: &DraftFrame{
+		Performers: []string{"builder"},
+		Allow:      map[string][]string{"probe": {"bin/dedic-ssh", "19511041", "hostname", "-s"}},
+		Attempts:   1,
+	}}
+	base := Step{
+		"num":  "0100-check",
+		"who":  "builder",
+		"kind": "step",
+		"do":   draftCheckDo,
+		"done": draftCheckEnsure,
+	}
+	if probs := draftRevisionProblems(plan, base, nil, nil, 0, true); len(probs) != 0 {
+		t.Fatalf("the base revision has problems: %v", probs)
+	}
+	with := func(k string, v any) Step {
+		m := Step{}
+		for kk, vv := range base {
+			m[kk] = vv
+		}
+		m[k] = v
+		return m
+	}
+	for _, kind := range []string{"if", "while"} {
+		probs := draftRevisionProblems(plan, with("kind", kind), nil, nil, 0, true)
+		found := false
+		for _, p := range probs {
+			if strings.Contains(p, "a draft revision is a step") && strings.Contains(p, kind) {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatalf("kind %s: %v", kind, probs)
+		}
+	}
+	for _, variants := range []any{"fresh", []any{"a"}, map[string]any{"fresh": map[string]any{"do": "x"}}} {
+		probs := draftRevisionProblems(plan, with("variants", variants), nil, nil, 0, true)
+		found := false
+		for _, p := range probs {
+			if strings.Contains(p, "variant is not allowed in a draft playbook") {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatalf("variants %#v: %v", variants, probs)
+		}
+	}
+	if probs := draftRevisionProblems(plan, with("variants", map[string]any{}), nil, nil, 0, true); len(probs) != 0 {
+		t.Fatalf("an empty variants map has problems: %v", probs)
+	}
+}
+
 func TestDraftRevisionRouteValidation(t *testing.T) {
 	e := newTrigEnv(t)
 	step := draftStepText("0100-check", "alice-builder", draftCheckDo, draftCheckEnsure, "", "")
