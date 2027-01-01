@@ -4859,7 +4859,8 @@ func TestDraftOnceCheckSpendsNothing(t *testing.T) {
 		t.Fatalf("reserve of the same command twice: %v", m)
 	}
 
-	// a repeatable operation is never limited and records no permit
+	// a repeatable operation is never limited, records no permit, and a reserve of it is refused: an ok reserve must
+	// mean a permit was recorded
 	e3 := newTrigEnv(t)
 	text3 := draftPlainText(draftStepText("0100-check", "alice-builder", "`"+probe+"`", "`"+probe+"` returns host-a", "", ""),
 		"allow", allow)
@@ -4872,11 +4873,15 @@ func TestDraftOnceCheckSpendsNothing(t *testing.T) {
 	}
 	for i := 0; i < 2; i++ {
 		m := e3.mandateAsk("alice-builder", probe, id3, true)
-		if m["ok"] != true || !strings.Contains(m["why"].(string), "step's command") {
+		if m["ok"] != false || m["kind"] != "command" ||
+			!strings.Contains(m["why"].(string), "the operation is not one-time in the current revision: a reserve is only for a one-time operation") {
 			t.Fatalf("reserve of a repeatable operation (%d): %v", i, m)
 		}
 		if _, has := m["once"]; has {
 			t.Fatalf("a repeatable operation answered once: %v", m)
+		}
+		if m := e3.mandateAsk("alice-builder", probe, id3, false); m["ok"] != true || !strings.Contains(m["why"].(string), "step's command") {
+			t.Fatalf("check of a repeatable operation (%d): %v", i, m)
 		}
 	}
 	if draftCount(e3.draftEvents(id3), "permit", "") != 0 {
@@ -5032,7 +5037,8 @@ func TestDraftOnceLostReplyBlocksTheRetry(t *testing.T) {
 	if m := e2.mandateAsk("alice-builder", probe, id2, true); m["ok"] != true {
 		t.Fatalf("reserve b: %v", m)
 	}
-	if w := e2.draftPost(id2, "bot-alice", map[string]any{"ev": "wait", "step": "0100-check", "why": "require: the host does not answer yet"}); w.Code != http.StatusOK {
+	// "not running" is not the bounded phrase "not run": the outcome stays unknown
+	if w := e2.draftPost(id2, "bot-alice", map[string]any{"ev": "wait", "step": "0100-check", "why": "require: the service is not running yet"}); w.Code != http.StatusOK {
 		t.Fatalf("wait b: %d %s", w.Code, w.Body.String())
 	}
 	if w := e2.draftStart(id2, "bot-alice", "0100-check", stepMap2); w.Code != http.StatusOK {
@@ -5046,6 +5052,45 @@ func TestDraftOnceLostReplyBlocksTheRetry(t *testing.T) {
 	}
 	if n := draftCount(e2.draftEvents(id2), "permit", ""); n != 1 {
 		t.Fatalf("permits with an unknown outcome: %d", n)
+	}
+
+	// d: a wait with an unknown outcome does not settle the permit for good: a later fail saying the command did not run
+	// (the latest outcome) frees the operation for a new reserve within Attempts
+	e4 := newTrigEnv(t)
+	step4 := strings.Replace(draftStepText("0100-check", "alice-builder", "`"+probe+"`", "`"+probe+"` returns host-a", "", ""),
+		"  else    stop", "  else    fix 1", 1)
+	text4 := draftPlainText(step4, "attempts", "Attempts: 4", "extra", "Once: probe\nRequire: the host answers\n")
+	e4.shareDraftPlain(text4)
+	e4.agreeLatest()
+	id4 := e4.requested("alice", nil)
+	e4.draftRun(id4, "carol")
+	stepMap4 := draftStepMap(t, text4, "0100-check")
+	if w := e4.draftStart(id4, "bot-alice", "0100-check", stepMap4); w.Code != http.StatusOK {
+		t.Fatalf("start d: %d %s", w.Code, w.Body.String())
+	}
+	if m := e4.mandateAsk("alice-builder", probe, id4, true); m["ok"] != true {
+		t.Fatalf("reserve d: %v", m)
+	}
+	if w := e4.draftPost(id4, "bot-alice", map[string]any{"ev": "wait", "step": "0100-check", "why": "require: the host does not answer yet"}); w.Code != http.StatusOK {
+		t.Fatalf("wait d: %d %s", w.Code, w.Body.String())
+	}
+	if w := e4.draftStart(id4, "bot-alice", "0100-check", stepMap4); w.Code != http.StatusOK {
+		t.Fatalf("start d 2: %d %s", w.Code, w.Body.String())
+	}
+	if w := e4.draftPost(id4, "bot-alice", map[string]any{"ev": "fail", "step": "0100-check", "why": "not run: the client stopped before connecting"}); w.Code != http.StatusOK {
+		t.Fatalf("fail not run d: %d %s", w.Code, w.Body.String())
+	}
+	if w := e4.draftStart(id4, "bot-alice", "0100-check", stepMap4); w.Code != http.StatusOK {
+		t.Fatalf("start d 3: %d %s", w.Code, w.Body.String())
+	}
+	if m := e4.mandateAsk("alice-builder", probe, id4, false); m["ok"] != true || m["once"] != "probe" {
+		t.Fatalf("the check after a later not-run fail: %v", m)
+	}
+	if m := e4.mandateAsk("alice-builder", probe, id4, true); m["ok"] != true || m["once"] != "probe" {
+		t.Fatalf("reserve after a later not-run fail: %v", m)
+	}
+	if n := draftCount(e4.draftEvents(id4), "permit", ""); n != 2 {
+		t.Fatalf("permits after a later not-run fail: %d", n)
 	}
 
 	// c: done closes the operation for good, even after the step is re-opened by a new revision
@@ -5193,6 +5238,116 @@ func TestDraftFinishNeedsEveryEvidence(t *testing.T) {
 	}
 	if draftCount(e.draftEvents(id), "finish", "") != 1 {
 		t.Fatal("a second finish recorded a record")
+	}
+}
+
+func TestDraftFinishRefusesFinalAndUnstartedRuns(t *testing.T) {
+	e := newTrigEnv(t)
+	text := draftPlainText(draftStepText("0100-check", "alice-builder", draftCheckDo, draftCheckEnsure, "", ""),
+		"extra", "Require: the host answers\n")
+	planObj, errs := ParsePlan(text)
+	if planObj == nil || len(errs) != 0 {
+		t.Fatalf("parse: %v", errs)
+	}
+	e.shareDraftPlain(text)
+	e.agreeLatest()
+	id := e.requested("alice", nil)
+	evs := []map[string]any{{"must": planObj.Frame.Must[0], "evidence": "192.0.2.1 answers"}}
+	finish := func(sid string) *httptest.ResponseRecorder {
+		return e.do("POST", "/api/v1/runs/"+id+"/finish", "bot-alice", map[string]any{"evidence": evs, "sid": sid})
+	}
+	setPhase := func(phase string) {
+		_, _, err := e.p.store.Transit(id, "", e.p.now().Unix(), func(tc TransitCtx) (Transition, error) {
+			next := tc.Run
+			next.Phase = phase
+			return Transition{Next: &next}, nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	// a run before its go takes no finish, whatever its not-started phase
+	for _, phase := range []string{PhaseRequested, PhaseQueued, PhaseLapsed, PhaseDeclined} {
+		setPhase(phase)
+		w := finish("fin-" + phase)
+		if w.Code != http.StatusConflict ||
+			!strings.Contains(w.Body.String(), "the run has not started (it is "+phase+"): no step is marked before its go") {
+			t.Fatalf("finish of a %s run: %d %s", phase, w.Code, w.Body.String())
+		}
+	}
+	// a cancelled run is final
+	setPhase(PhaseCancelled)
+	if w := finish("fin-cancelled"); w.Code != http.StatusConflict ||
+		!strings.Contains(w.Body.String(), "the run was cancelled: it takes no more marks") {
+		t.Fatalf("finish of a cancelled run: %d %s", w.Code, w.Body.String())
+	}
+	if draftCount(e.draftEvents(id), "finish", "") != 0 {
+		t.Fatal("a refused finish on an unstarted or cancelled run recorded a finish")
+	}
+
+	// a stopped run's fold status is final too
+	e2 := newTrigEnv(t)
+	e2.shareDraftPlain(text)
+	e2.agreeLatest()
+	id2 := e2.requested("alice", nil)
+	e2.draftRun(id2, "carol")
+	if w := e2.draftStart(id2, "bot-alice", "0100-check", draftStepMap(t, text, "0100-check")); w.Code != http.StatusOK {
+		t.Fatalf("start stopped run: %d %s", w.Code, w.Body.String())
+	}
+	if w := e2.draftPost(id2, "bot-alice", map[string]any{"ev": "stop", "step": "0100-check", "why": "a person stops it"}); w.Code != http.StatusOK {
+		t.Fatalf("stop: %d %s", w.Code, w.Body.String())
+	}
+	if f := e2.draftFold(id2); f.Status != "stopped" {
+		t.Fatalf("the fold after stop: %q", f.Status)
+	}
+	w := e2.do("POST", "/api/v1/runs/"+id2+"/finish", "bot-alice", map[string]any{
+		"evidence": []map[string]any{{"must": planObj.Frame.Must[0], "evidence": "ok"}}, "sid": "fin-stopped"})
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "the run is final (stopped): it takes no more marks") {
+		t.Fatalf("finish of a stopped run: %d %s", w.Code, w.Body.String())
+	}
+	if draftCount(e2.draftEvents(id2), "finish", "") != 0 {
+		t.Fatal("a refused finish on a stopped run recorded a finish")
+	}
+}
+
+func TestDraftFinishAcceptsALongCriterion(t *testing.T) {
+	e := newTrigEnv(t)
+	long := "the output names host-a 200 and " + strings.Repeat("x", maxRunField+20)
+	text := draftPlainText(draftStepText("0100-check", "alice-builder", draftCheckDo, draftCheckEnsure, "", ""),
+		"must", "Must: "+long, "extra", "Require: the host answers\n")
+	planObj, errs := ParsePlan(text)
+	if planObj == nil || len(errs) != 0 || len(planObj.Frame.Must) != 1 || planObj.Frame.Must[0] != long {
+		t.Fatalf("the long criterion: %v %v", errs, planObj)
+	}
+	e.shareDraftPlain(text)
+	e.agreeLatest()
+	id := e.requested("alice", nil)
+	e.draftRun(id, "carol")
+	if w := e.draftStart(id, "bot-alice", "0100-check", draftStepMap(t, text, "0100-check")); w.Code != http.StatusOK {
+		t.Fatalf("start: %d %s", w.Code, w.Body.String())
+	}
+	if w := e.draftPost(id, "bot-alice", map[string]any{"ev": "done", "step": "0100-check", "proof": "ok"}); w.Code != http.StatusOK {
+		t.Fatalf("done: %d %s", w.Code, w.Body.String())
+	}
+	finish := func(must, evidence string) *httptest.ResponseRecorder {
+		return e.do("POST", "/api/v1/runs/"+id+"/finish", "bot-alice", map[string]any{
+			"evidence": []map[string]any{{"must": must, "evidence": evidence}}, "sid": "fin-long"})
+	}
+	// malformed evidence names its own rule before the transition
+	if w := finish(long+"\x01", "ok"); w.Code != http.StatusBadRequest ||
+		!strings.Contains(w.Body.String(), "the Must: criterion of an evidence has a control character") {
+		t.Fatalf("a criterion with a control character: %d %s", w.Code, w.Body.String())
+	}
+	if w := finish(long, "ok\x01"); w.Code != http.StatusBadRequest ||
+		!strings.Contains(w.Body.String(), "has a control character") {
+		t.Fatalf("an evidence with a control character: %d %s", w.Code, w.Body.String())
+	}
+	w := finish(long, "printed host-a 200")
+	if w.Code != http.StatusOK {
+		t.Fatalf("finish with a criterion longer than the short field limit: %d %s", w.Code, w.Body.String())
+	}
+	if got := decode(t, w)["event"].(map[string]any); got["proof"] != long+": printed host-a 200" {
+		t.Fatalf("the proof of the long criterion: %v", got)
 	}
 }
 

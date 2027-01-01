@@ -232,12 +232,12 @@ func (p *Plugin) answerMandate(w http.ResponseWriter, rr *runReader, run Run, ro
 		writeJSON(w, http.StatusOK, *early)
 		return
 	}
-	ans, info, err := mandateJudge(env, role, raw, cmd)
+	ans, _, err := mandateJudge(env, role, raw, cmd)
 	if err != nil {
 		storeErr(w, err)
 		return
 	}
-	if !reserve || !ans.OK || !info.once {
+	if !reserve || !ans.OK {
 		writeJSON(w, http.StatusOK, ans)
 		return
 	}
@@ -257,7 +257,8 @@ func (p *Plugin) answerMandate(w http.ResponseWriter, rr *runReader, run Run, ro
 			return Transition{}, errReserveStop
 		}
 		if !inf.once {
-			final = a
+			final = mandateCommandRefusal(tc.Run.ID, a.Step,
+				"the operation is not one-time in the current revision: a reserve is only for a one-time operation")
 			return Transition{}, errReserveStop
 		}
 		if !inf.open {

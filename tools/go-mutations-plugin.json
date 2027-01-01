@@ -9099,8 +9099,8 @@
  },
  {
   "file": "mattermost-plugin/server/mandate.go",
-  "old": "if !reserve || !ans.OK || !info.once {",
-  "new": "if !reserve || !ans.OK || !info.once || true {",
+  "old": "if !reserve || !ans.OK {",
+  "new": "if true {",
   "why": "a covered one-time command never takes its permit on reserve"
  },
  {
@@ -9165,14 +9165,14 @@
  },
  {
   "file": "mattermost-plugin/server/draft.go",
-  "old": "if isIn(first.Ev, \"fail\", \"wait\") && draftNotRunEvidence(*first) {",
-  "new": "if false && isIn(first.Ev, \"fail\", \"wait\") && draftNotRunEvidence(*first) {",
+  "old": "if isIn(last.Ev, \"fail\", \"wait\") && draftNotRunEvidence(*last) {",
+  "new": "if false && isIn(last.Ev, \"fail\", \"wait\") && draftNotRunEvidence(*last) {",
   "why": "a fail or wait saying not run does not free the permit"
  },
  {
   "file": "mattermost-plugin/server/draft.go",
-  "old": "if isIn(first.Ev, \"fail\", \"wait\") && draftNotRunEvidence(*first) {",
-  "new": "if isIn(first.Ev, \"fail\", \"wait\") {",
+  "old": "if isIn(last.Ev, \"fail\", \"wait\") && draftNotRunEvidence(*last) {",
+  "new": "if isIn(last.Ev, \"fail\", \"wait\") {",
   "why": "any fail or wait frees the permit even when the operation may have run"
  },
  {
@@ -9309,5 +9309,53 @@
   "new": "ALTER TABLE aipb_run_event ADD COLUMN IF NOT EXISTS o p TEXT NOT NULL DEFAULT '';",
   "why": "the migration does not add the permit operation column",
   "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/draft.go",
+  "old": "\t\tif isIn(e.Ev, \"fail\", \"wait\", \"stop\", \"skip\", \"rolled-back\") {\n\t\t\tlast = &evs[i]\n\t\t}",
+  "new": "\t\tif last == nil && isIn(e.Ev, \"fail\", \"wait\", \"stop\", \"skip\", \"rolled-back\") {\n\t\t\tlast = &evs[i]\n\t\t}",
+  "why": "a later not-run fail does not settle a permit the first unknown wait left blocked"
+ },
+ {
+  "file": "mattermost-plugin/server/draft.go",
+  "old": "\treturn reDraftNotRun.MatchString(e.Why + \" \" + e.Proof)",
+  "new": "\treturn strings.Contains(strings.ToLower(e.Why+\" \"+e.Proof), \"not run\")",
+  "why": "a wait saying the service is not running frees the permit as if the command did not run"
+ },
+ {
+  "file": "mattermost-plugin/server/draft.go",
+  "old": "\t\tif utf8.RuneCountInString(m) > maxRunLong {\n\t\t\tfail(w, http.StatusBadRequest, \"the Must: criterion of an evidence is too long\")",
+  "new": "\t\tif utf8.RuneCountInString(m) > maxRunField {\n\t\t\tfail(w, http.StatusBadRequest, \"the Must: criterion of an evidence is too long\")",
+  "why": "a Must: criterion longer than the short field limit is refused at finish"
+ },
+ {
+  "file": "mattermost-plugin/server/draft.go",
+  "old": "\t\tif hasControl(m) {\n\t\t\tfail(w, http.StatusBadRequest, \"the Must: criterion of an evidence has a control character\")",
+  "new": "\t\tif false && hasControl(m) {\n\t\t\tfail(w, http.StatusBadRequest, \"the Must: criterion of an evidence has a control character\")",
+  "why": "a Must: criterion of an evidence with a control character is accepted"
+ },
+ {
+  "file": "mattermost-plugin/server/draft.go",
+  "old": "\t\tif tc.Run.Phase == PhaseCancelled {\n\t\t\treturn Transition{}, refuseMark(http.StatusConflict, \"final\", \"\", \"the run was cancelled: it takes no more marks\")",
+  "new": "\t\tif false && tc.Run.Phase == PhaseCancelled {\n\t\t\treturn Transition{}, refuseMark(http.StatusConflict, \"final\", \"\", \"the run was cancelled: it takes no more marks\")",
+  "why": "a cancelled run accepts a draft finish"
+ },
+ {
+  "file": "mattermost-plugin/server/draft.go",
+  "old": "\t\tif notStarted(tc.Run.Phase) {\n\t\t\treturn Transition{}, refuseMark(http.StatusConflict, \"not-started\", \"\", \"the run has not started (it is %s): no step is marked before its go\", tc.Run.Phase)",
+  "new": "\t\tif false && notStarted(tc.Run.Phase) {\n\t\t\treturn Transition{}, refuseMark(http.StatusConflict, \"not-started\", \"\", \"the run has not started (it is %s): no step is marked before its go\", tc.Run.Phase)",
+  "why": "a run before its go accepts a draft finish"
+ },
+ {
+  "file": "mattermost-plugin/server/draft.go",
+  "old": "\t\tif f.Status == \"stopped\" {\n\t\t\treturn Transition{}, refuseMark(http.StatusConflict, \"final\", \"\", \"the run is final (%s): it takes no more marks\", f.Status)",
+  "new": "\t\tif false && f.Status == \"stopped\" {\n\t\t\treturn Transition{}, refuseMark(http.StatusConflict, \"final\", \"\", \"the run is final (%s): it takes no more marks\", f.Status)",
+  "why": "a stopped run accepts a draft finish"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate.go",
+  "old": "\t\tif !inf.once {\n\t\t\tfinal = mandateCommandRefusal(tc.Run.ID, a.Step,\n\t\t\t\t\"the operation is not one-time in the current revision: a reserve is only for a one-time operation\")\n\t\t\treturn Transition{}, errReserveStop\n\t\t}",
+  "new": "\t\tif !inf.once {\n\t\t\tfinal = a\n\t\t\treturn Transition{}, errReserveStop\n\t\t}",
+  "why": "a reserve of a repeatable operation answers covered without recording a permit"
  }
 ]

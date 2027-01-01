@@ -36,6 +36,7 @@ var (
 	reDraftBacktick   = regexp.MustCompile("`([^`]+)`")
 	reDraftCheckable  = regexp.MustCompile("[0-9]|https?://|`[^`]+`")
 	reDraftDigits     = regexp.MustCompile(`^[0-9]+$`)
+	reDraftNotRun     = regexp.MustCompile(`(?i)\bnot run\b`)
 )
 
 // DraftFrame is the frame of a `Mode: draft` playbook: the headers present in the concept, as parsed.
@@ -584,9 +585,10 @@ const (
 	draftPermitDone
 )
 
-// draftPermitState is the state of op in the run's journal. The permit binds to op, step and revision; the step's first
-// outcome record after the permit settles it: done closes it for good, a fail or wait whose reason says "not run" shows the
-// operation did not take place (free again), any other trailing outcome leaves the outcome unknown (blocked).
+// draftPermitState is the state of op in the run's journal. The permit binds to op, step and revision; the step's latest
+// outcome record after the permit settles it: any done closes it for good, a latest fail or wait whose reason says "not run"
+// shows the operation did not take place (free again), any other latest outcome leaves the outcome unknown (blocked). With
+// no outcome yet the permit stands open (blocked).
 func draftPermitState(evs []RunEvent, op string) (int, RunEvent) {
 	idx := -1
 	for i, e := range evs {
@@ -598,7 +600,7 @@ func draftPermitState(evs []RunEvent, op string) (int, RunEvent) {
 		return draftPermitFree, RunEvent{}
 	}
 	p := evs[idx]
-	var first *RunEvent
+	var last *RunEvent
 	for i := idx + 1; i < len(evs); i++ {
 		e := evs[i]
 		if e.Step != p.Step {
@@ -607,22 +609,23 @@ func draftPermitState(evs []RunEvent, op string) (int, RunEvent) {
 		if e.Ev == "done" {
 			return draftPermitDone, p
 		}
-		if first == nil && isIn(e.Ev, "fail", "wait", "stop", "skip", "rolled-back") {
-			first = &evs[i]
+		if isIn(e.Ev, "fail", "wait", "stop", "skip", "rolled-back") {
+			last = &evs[i]
 		}
 	}
-	if first == nil {
+	if last == nil {
 		return draftPermitOpen, p
 	}
-	if isIn(first.Ev, "fail", "wait") && draftNotRunEvidence(*first) {
+	if isIn(last.Ev, "fail", "wait") && draftNotRunEvidence(*last) {
 		return draftPermitFree, p
 	}
 	return draftPermitUnknown, p
 }
 
 // draftNotRunEvidence says a fail or wait outcome states that the command did not run (the evidence in its reason/proof).
+// The phrase is bounded: "not running" and "not runnable" do not settle a permit.
 func draftNotRunEvidence(e RunEvent) bool {
-	return strings.Contains(strings.ToLower(e.Why+" "+e.Proof), "not run")
+	return reDraftNotRun.MatchString(e.Why + " " + e.Proof)
 }
 
 // draftPermitWhy is the refusal of a one-time operation whose permit stands (D14, D102).
@@ -1617,12 +1620,24 @@ func (p *Plugin) runFinish(w http.ResponseWriter, r *http.Request) {
 	evByMust := map[string]string{}
 	for _, e := range req.Evidence {
 		m, v := strings.TrimSpace(e.Must), strings.TrimSpace(e.Evidence)
-		if m == "" || utf8.RuneCountInString(m) > maxRunField || hasControl(m) {
+		if m == "" {
 			fail(w, http.StatusBadRequest, "a finish names the Must: criterion of every evidence")
 			return
 		}
-		if utf8.RuneCountInString(v) > maxRunLong || hasControl(v) {
-			fail(w, http.StatusBadRequest, "the evidence of "+m+" is too long or has a control character")
+		if hasControl(m) {
+			fail(w, http.StatusBadRequest, "the Must: criterion of an evidence has a control character")
+			return
+		}
+		if utf8.RuneCountInString(m) > maxRunLong {
+			fail(w, http.StatusBadRequest, "the Must: criterion of an evidence is too long")
+			return
+		}
+		if hasControl(v) {
+			fail(w, http.StatusBadRequest, "the evidence of "+m+" has a control character")
+			return
+		}
+		if utf8.RuneCountInString(v) > maxRunLong {
+			fail(w, http.StatusBadRequest, "the evidence of "+m+" is too long")
 			return
 		}
 		if _, dup := evByMust[m]; dup {
@@ -1675,6 +1690,12 @@ func (p *Plugin) runFinish(w http.ResponseWriter, r *http.Request) {
 		if !p.draftActorOK(uid, owner, frame) {
 			return Transition{}, refuseMark(http.StatusForbidden, "not-actor", "", "only a session of the author or a performer may finish the draft")
 		}
+		if tc.Run.Phase == PhaseCancelled {
+			return Transition{}, refuseMark(http.StatusConflict, "final", "", "the run was cancelled: it takes no more marks")
+		}
+		if notStarted(tc.Run.Phase) {
+			return Transition{}, refuseMark(http.StatusConflict, "not-started", "", "the run has not started (it is %s): no step is marked before its go", tc.Run.Phase)
+		}
 		for _, e := range tc.Events {
 			if e.Ev == "finish" && e.SID == req.SID {
 				got, dup = e, true
@@ -1686,6 +1707,11 @@ func (p *Plugin) runFinish(w http.ResponseWriter, r *http.Request) {
 		f := FoldRunWith(steps, foldRecords(tc.Events, digest), digest, dropped, "draft")
 		if f.Finished {
 			return Transition{}, refuseMark(http.StatusConflict, "state", "", "the draft run is already finished")
+		}
+		// status done without Finished is every step done: that is exactly when a completion record is written. A stopped
+		// run is final, as at the mark path.
+		if f.Status == "stopped" {
+			return Transition{}, refuseMark(http.StatusConflict, "final", "", "the run is final (%s): it takes no more marks", f.Status)
 		}
 		for _, st := range steps {
 			n := StepNum(st)
