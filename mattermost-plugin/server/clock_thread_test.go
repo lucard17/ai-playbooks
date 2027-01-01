@@ -44,8 +44,8 @@ func TestStandTheCuratorIsMentionedByTheLoginOfItsBot(t *testing.T) {
 	id := c.running()
 	c.untilStood(id)
 	got := c.standPost(id)
-	if !strings.HasPrefix(got, "@zed-ops ") || strings.Contains(got, "@ops") {
-		t.Fatalf("the stand names the login of the curator's bot, as the overdue notice does: %q", got)
+	if !strings.HasPrefix(got, "zed-ops ") || strings.Contains(got, "@zed-ops") || strings.Contains(got, "@ops") {
+		t.Fatalf("the stand names the plain login of the curator's bot: %q", got)
 	}
 }
 
@@ -81,12 +81,12 @@ func TestClockAFailedLookupOfBotsIsNotBakedIntoAReminder(t *testing.T) {
 	}
 	c.srv.botListErr = false
 	c.tickAfter(time.Minute)
-	if c.threadPosts(id, "still waits for @zed-alice-builder to start step 0100-pre — Roll staging.") != 1 {
-		t.Fatalf("the next tick delivers it with the mention: %q", c.lastPost(id))
+	if c.threadPosts(id, "still waits for zed-alice-builder to start step 0100-pre — Roll staging.") != 1 {
+		t.Fatalf("the next tick delivers it with the bot's plain login: %q", c.lastPost(id))
 	}
 	c.untilStood(id)
-	if n := c.threadPosts(id, "still waits for @zed-alice-builder to start"); n != 6 || c.threadPosts(id, "(no bot)") != 0 {
-		t.Fatalf("six reminders in all, each with its mention: %d", n)
+	if n := c.threadPosts(id, "still waits for zed-alice-builder to start"); n != 6 || c.threadPosts(id, "(no bot)") != 0 || c.threadPosts(id, "@zed-alice-builder") != 0 {
+		t.Fatalf("six reminders in all, each with the bot named plainly: %d", n)
 	}
 }
 

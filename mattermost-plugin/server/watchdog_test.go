@@ -66,7 +66,7 @@ func TestWatchdogAsksAtOnceWhenTheStepIsPastItsWithin(t *testing.T) {
 			post = p.Message
 		}
 	}
-	if !strings.HasPrefix(post, "@alice @zed-alice-builder @alice-ops @carol ") {
+	if !strings.HasPrefix(post, "@alice zed-alice-builder alice-ops @carol ") {
 		t.Fatalf("the starter, the actor, the curator and the approvers (the starter once), in this order: %q", post)
 	}
 	for _, want := range []string{"0100-pre", "2026-12-20 10:00 UTC"} {

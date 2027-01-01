@@ -1,5 +1,6 @@
-"""Actors are shown to a person by the chat login of their bot (Decision 34): `@login`, or the name and "(no bot)". The agreed text,
-its digest and the plan are not touched; only a name that is exactly a known bot's role ever becomes a mention."""
+"""Actors are shown to a person by the chat login of their bot (Decisions 34 and 103): the plain login of a bot (never a mention —
+a mention of a bot by a foreign bot makes the handler's guard mark that turn read-only), or the name and "(no bot)". The agreed text,
+its digest and the plan are not touched; only a person's name may ever become a mention (on the plugin side)."""
 
 import os
 import unittest
@@ -77,10 +78,10 @@ class Shown(Isolated):
             return plan_cards.who_shown(cfg or {}, who)
 
     def test_a_role_is_its_bots_login(self):
-        self.assertEqual(self.shown("devops-2"), "@alice-devops-2")
+        self.assertEqual(self.shown("devops-2"), "alice-devops-2")
 
     def test_several_performers_keep_their_order(self):
-        self.assertEqual(self.shown("builder, devops"), "@alice-builder, @alice-devops")
+        self.assertEqual(self.shown("builder, devops"), "alice-builder, alice-devops")
 
     def test_a_name_with_no_bot_says_so(self):
         self.assertEqual(self.shown("carol-box"), "carol-box (no bot)")
@@ -89,8 +90,8 @@ class Shown(Isolated):
         self.assertEqual(self.shown("dave", {"playbook": {"people": ["dave"]}}), "dave")
 
     def test_a_login_stays_a_login(self):
-        self.assertEqual(self.shown("alice-devops"), "@alice-devops")
-        self.assertEqual(self.shown("@alice-devops"), "@alice-devops")
+        self.assertEqual(self.shown("alice-devops"), "alice-devops")
+        self.assertEqual(self.shown("@alice-devops"), "alice-devops")
 
     def test_a_registry_that_cannot_be_read_leaves_the_name_with_no_note(self):
         self.assertEqual(self.shown("devops", logins=None), "devops")
@@ -98,25 +99,25 @@ class Shown(Isolated):
     def test_a_login_wins_over_a_role_and_a_role_over_a_person(self):
         logins = {"devops": "alice-devops", "alice-devops": "alice-alice-devops", "dave": "alice-dave"}
         cfg = {"playbook": {"people": ["dave"]}}
-        self.assertEqual(self.shown("alice-devops", cfg, logins), "@alice-devops")  # exactly a login
-        self.assertEqual(self.shown("dave", cfg, logins), "@alice-dave")             # a role before a person
+        self.assertEqual(self.shown("alice-devops", cfg, logins), "alice-devops")  # exactly a login
+        self.assertEqual(self.shown("dave", cfg, logins), "alice-dave")             # a role before a person
         self.assertEqual(self.shown("erin", cfg, logins), "erin (no bot)")
 
     def test_names_are_stripped_once_and_alike(self):
-        self.assertEqual(self.shown(" devops "), "@alice-devops")
-        self.assertEqual(self.shown(" devops ,  builder"), "@alice-devops, @alice-builder")
+        self.assertEqual(self.shown(" devops "), "alice-devops")
+        self.assertEqual(self.shown(" devops ,  builder"), "alice-devops, alice-builder")
 
     def test_a_case_that_differs_is_no_role(self):
         self.assertEqual(self.shown("Devops"), "Devops (no bot)")
 
     def test_only_the_registry_of_this_owner_is_used(self):
         # the plan's deployer may be another owner's bot: nothing is guessed beyond this owner's own prefix
-        self.assertEqual(self.shown("deployer", logins={"deployer": "alice-deployer"}), "@alice-deployer")
+        self.assertEqual(self.shown("deployer", logins={"deployer": "alice-deployer"}), "alice-deployer")
 
     def test_a_name_that_is_neither_login_nor_role_stays_as_written_without_the_note(self):
         with fake():
             self.assertEqual(plan_cards.who_shown({}, "carol", note=False), "carol")
-            self.assertEqual(plan_cards.who_shown({}, "devops", note=False), "@alice-devops")
+            self.assertEqual(plan_cards.who_shown({}, "devops", note=False), "alice-devops")
             self.assertEqual(plan_cards.who_shown({}, "@mallory", note=False), "@\u200bmallory")
             self.assertEqual(plan_cards.who_shown({}, "", note=False), "")
 
@@ -124,7 +125,7 @@ class Shown(Isolated):
         with fake(), plan_cards.plain_actors():
             self.assertEqual(plan_cards.who_shown({}, "devops"), "devops")
         with fake():
-            self.assertEqual(plan_cards.who_shown({}, "devops"), "@alice-devops")
+            self.assertEqual(plan_cards.who_shown({}, "devops"), "alice-devops")
 
     def test_a_hostile_name_is_defused_in_every_branch_with_no_caller_help(self):
         for who in ("x @mallory", "@mallory", "evil, @mallory", "devops\n@mallory"):
@@ -151,12 +152,13 @@ class Shown(Isolated):
                 out = plan_cards.who_shown({}, who, esc=plan_md.escape)
             self.assertNotRegex(out, r"@mallory", who)
 
-    def test_only_a_name_that_is_exactly_a_known_bot_is_a_mention(self):
+    def test_a_known_bot_is_named_plainly_and_never_mentioned(self):
         with fake():
             out = plan_cards.who_shown({}, "devops, @mallory, alice-builder", esc=plan_md.escape)
-        self.assertEqual(out.replace("\u200b", ""), "@alice-devops, @mallory (no bot), @alice-builder")
-        self.assertEqual(out.count("@"), 3)
-        self.assertEqual([m for m in out.split(", ") if m.startswith("@") and "\u200b" not in m], ["@alice-devops", "@alice-builder"])
+        self.assertEqual(out.replace("\u200b", ""), "alice-devops, @mallory (no bot), alice-builder")
+        self.assertEqual([m for m in out.split(", ") if m.startswith("@") and "\u200b" not in m], [])
+        self.assertNotIn("@alice-devops", out)
+        self.assertNotIn("@alice-builder", out)
 
     def test_the_escape_is_applied_to_what_is_no_bot(self):
         with fake():
@@ -192,7 +194,8 @@ class InThePost(Isolated):
             return "\n\n".join(plan_md.text({}, "nosuch", one_step_plan(**fields)))
 
     def test_the_step_header_names_the_bot(self):
-        self.assertIn("— @alice-builder**", self.post())
+        self.assertIn("— alice-builder**", self.post())
+        self.assertNotIn("@alice-builder", self.post())
 
     def test_an_actor_with_no_bot_is_marked(self):
         self.assertIn("— tool-x (no bot)**", self.post(who="tool-x"))
@@ -210,9 +213,6 @@ class InThePost(Isolated):
         self.assertNotIn("no bot", post)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class TheChatKnowsTheBot(Isolated):
     """A login guessed from the registry is mentioned only when the chat knows it as a bot (a bot of a role can be named without
@@ -223,7 +223,7 @@ class TheChatKnowsTheBot(Isolated):
             return plan_cards.who_shown({}, name)
 
     def test_a_guessed_login_the_chat_does_not_know_is_not_mentioned_but_the_bare_role_is(self):
-        self.assertEqual(self.shown("deployer", {"deployer": "alice-deployer"}, ["deployer"]), "@deployer")
+        self.assertEqual(self.shown("deployer", {"deployer": "alice-deployer"}, ["deployer"]), "deployer")
 
     def test_a_role_the_chat_knows_under_neither_name_is_shown_as_having_no_bot(self):
         self.assertEqual(self.shown("deployer", {"deployer": "alice-deployer"}, []), "deployer (no bot)")
@@ -303,7 +303,7 @@ class LoginExists(Isolated):
         known = {"deployer", "alice-deployer"}
         with mock.patch.object(bridge, "bot_logins", lambda cfg: {"deployer": "alice-deployer"}), \
                 mock.patch.object(bridge, "login_exists", lambda cfg, l: l in known):
-            self.assertEqual(plan_cards.who_shown({}, "deployer"), "@deployer")
+            self.assertEqual(plan_cards.who_shown({}, "deployer"), "deployer")
 
 
 class SharedVectors(Isolated):
@@ -323,3 +323,23 @@ class SharedVectors(Isolated):
             with fake(logins, v["bots"]):
                 got = plan_cards.who_shown({"playbook": {"people": v["persons"]}}, v["who"])
             self.assertEqual(got, v.get("shown_aipb", v["shown"]), v["name"])  # aipb cannot know the accounts of the server: a person stays as written
+
+
+class Reminders(Isolated):
+    """A reminder of a card addressed to a bot names it plainly and mentions no bot (Decision 103); a person stays a mention."""
+
+    def test_a_bot_in_a_reminder_is_named_plainly_and_a_person_is_mentioned(self):
+        from aipb import plan_cards
+        plan = {"steps": [{"num": "0100-a", "who": "devops", "say": "do"}]}
+        with fake():
+            step = plan_cards._text({}, "p", "step:0100-a", {"to": ["devops"], "asked": 0.0}, plan, 7200.0)
+            agree = plan_cards._text({}, "p", "agree", {"to": ["carol", "alice-builder"], "asked": 0.0}, plan, 7200.0)
+            self.assertIn("waits for alice-devops", step)
+            self.assertNotIn("@alice-devops", step)
+            self.assertIn("@carol", agree)
+            self.assertIn("alice-builder", agree)
+            self.assertNotIn("@alice-builder", agree)
+
+
+if __name__ == "__main__":
+    unittest.main()

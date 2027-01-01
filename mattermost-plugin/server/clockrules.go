@@ -43,12 +43,15 @@ type clockEnv struct {
 	digest    string
 	people    map[string][]string // step -> the ids of its performers, for a step whose performers are all people
 	approvers []string            // the logins the run's cards are addressed to
-	set       clockSettings
-	now       int64
-	shown     func(who, sep string) string // how the performers of a step are written in a notice (actors.go, foldActors); nil: as written
-	iters     map[string]int               // loop condition -> pass, as the last reconcile read it
-	lang      string                       // the plugin setting Lang (D66): the language of the notices this clock env says
-	dropped   dropsBySHA                   // the steps whose marks of each earlier digest a re-agreement drops (D6)
+	// approverMentions: the approvers as the go reminder names them (Decision 103: a bot by its plain login, never by an at-sign),
+	// resolved outside the run's lock so that the decision asks the server nothing
+	approverMentions []string
+	set              clockSettings
+	now              int64
+	shown            func(who, sep string) string // how the performers of a step are written in a notice (actors.go, foldActors); nil: as written
+	iters            map[string]int               // loop condition -> pass, as the last reconcile read it
+	lang             string                       // the plugin setting Lang (D66): the language of the notices this clock env says
+	dropped          dropsBySHA                   // the steps whose marks of each earlier digest a re-agreement drops (D6)
 }
 
 // tr is one phrase of the clock env in the configured language.
@@ -84,6 +87,9 @@ func (p *Plugin) clockEnvOf(run Run) (*clockEnv, error) {
 		if v, err := p.store.Version(run.Playbook, run.Version); err == nil {
 			if to, bad := p.goAddressees(v, owner); bad == nil {
 				e.approvers = to
+				for _, a := range to {
+					e.approverMentions = append(e.approverMentions, book.loginMention(a))
+				}
 			}
 		}
 	}
@@ -94,14 +100,6 @@ func (e *clockEnv) stamp(ev, step, value, why string) RunEvent {
 	t := time.Unix(e.now, 0)
 	return RunEvent{T: t.Format("2006-01-02T15:04:05-0700"), TS: float64(e.now), Ev: ev, Step: step, By: "ai-playbooks", Value: value, Why: clip(why, maxRunLong),
 		Via: "plugin", Origin: OriginPlugin}
-}
-
-func mentions(logins []string) string {
-	out := make([]string, len(logins))
-	for i, l := range logins {
-		out[i] = "@" + l
-	}
-	return strings.Join(out, " ")
 }
 
 func (e *clockEnv) step(num string) Step {
@@ -532,7 +530,7 @@ func (e *clockEnv) decide(ctx ClockCtx) (ClockFiring, error) {
 		if row.N < maxChain && !e.set.lateForReminder(next, lapse) { // none in the last tenth of the card's life
 			r.ensure(Clock{Kind: ClockGoRemind, Performer: row.Performer, N: row.N + 1, DueAt: next})
 		}
-		return done(&Notice{Way: "say", Msg: e.tr("clock.go_remind", mentions(e.approvers), run.ID, run.Playbook)})
+		return done(&Notice{Way: "say", Msg: e.tr("clock.go_remind", strings.Join(e.approverMentions, " "), run.ID, run.Playbook)})
 
 	case ClockGoLapse:
 		if run.Phase != PhaseRequested {

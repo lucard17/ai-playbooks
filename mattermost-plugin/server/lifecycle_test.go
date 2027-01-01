@@ -579,8 +579,8 @@ func TestWithdrawTheBotThatAskedEndsARequestedRunWithoutACard(t *testing.T) {
 	if !strings.Contains(strings.Join(e.cards.closed, ","), goCard) {
 		t.Fatalf("the go card is closed: %v (was %s)", e.cards.closed, goCard)
 	}
-	if !e.said("Run " + id + " was cancelled by @alice-builder before its go: the head moved") {
-		t.Fatal("the thread says who and why")
+	if !e.said("Run "+id+" was cancelled by alice-builder before its go: the head moved") || e.said("Run "+id+" was cancelled by @alice-builder before its go") {
+		t.Fatal("the thread says who and why, the bot without a mention")
 	}
 	v := decode(t, e.do("GET", "/api/v1/runs/"+id, "bob", nil))
 	if v["state"] != "cancelled" {
@@ -1179,8 +1179,8 @@ func TestCancelTheThreadMentionsTheActorOfTheStepInHand(t *testing.T) {
 			said = p.Message
 		}
 	}
-	if !strings.Contains(said, "@alice-builder") {
-		t.Fatalf("the thread says who cancelled and mentions the actor: %q", said)
+	if !strings.Contains(said, "alice-builder: the run is over") || strings.Contains(said, "@alice-builder") {
+		t.Fatalf("the thread says who cancelled and names the actor plainly: %q", said)
 	}
 	// a run that has not begun has no step in hand: nobody is mentioned
 	e2 := newTrigEnv(t)
@@ -1190,7 +1190,7 @@ func TestCancelTheThreadMentionsTheActorOfTheStepInHand(t *testing.T) {
 		t.Fatalf("cancel: %d %s", w.Code, w.Body.String())
 	}
 	for _, p := range e2.srv.sent {
-		if strings.Contains(p.Message, "was cancelled by @carol") && strings.Contains(p.Message, "@alice-builder") {
+		if strings.Contains(p.Message, "was cancelled by @carol") && strings.Contains(p.Message, "alice-builder") {
 			t.Fatalf("no step is in hand: %q", p.Message)
 		}
 	}
@@ -1224,7 +1224,7 @@ func TestCancelTheActorIsResolvedAmongTheBotsOfTheOwnerOnly(t *testing.T) {
 			said = p.Message
 		}
 	}
-	if !strings.Contains(said, "@alice-builder") || strings.Contains(said, "no bot") {
-		t.Fatalf("the owner's bot of the role is mentioned: %q", said)
+	if !strings.Contains(said, "alice-builder: the run is over") || strings.Contains(said, "@alice-builder") || strings.Contains(said, "no bot") {
+		t.Fatalf("the owner's bot of the role is named plainly: %q", said)
 	}
 }

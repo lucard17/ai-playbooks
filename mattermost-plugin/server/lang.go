@@ -53,7 +53,7 @@ var chatText = map[string]struct{ en, ru string }{
 
 	// --- the go card (gocard.go) ---
 	"go.do":           {"start run %s of %s, version %d", "запустить run %s из %s, версия %d"},
-	"go.why":          {"@%s asks for run %s of %s (%s).", "@%s просит запустить run %s из %s (%s)."},
+	"go.why":          {"%s asks for run %s of %s (%s).", "%s просит запустить run %s из %s (%s)."},
 	"trigger.autorun": {"autorun", "автозапуск"},
 	"trigger.button":  {"button", "кнопка"},
 	"go.step1":        {"Press ✅ if this run may start now, ❌ if not.", "Нажмите ✅, если этот run можно начинать сейчас, ❌ — если нет."},
@@ -332,11 +332,11 @@ var chatText = map[string]struct{ en, ru string }{
 	"order.done_restore":              {"Playbook %s was brought back from the archive by @%s.", "Playbook %s возвращён из архива @%s."},
 	"run.cancelled":                   {"Run %s was cancelled by @%s: %s", "Run %s отменён @%s: %s"},
 	"run.cancelled_actors":            {"\n%s: the run is over, stop what you are doing for it.", "\n%s: run окончен, остановите то, что для него делаете."},
-	"run.withdrawn":                   {"Run %s was cancelled by @%s before its go: %s", "Run %s отменён @%s до «добро»: %s"},
+	"run.withdrawn":                   {"Run %s was cancelled by %s before its go: %s", "Run %s отменён %s до «добро»: %s"},
 
 	// --- the first post of a run and a ping (request.go, waits.go) ---
-	"run.requested_post": {"▶ Run %s of %s, version %d — asked for by @%s (%s). Values: %s.", "▶ Run %s из %s, версия %d — просит @%s (%s). Значения: %s."},
-	"ping.msg":           {"%s@%s asks for step %s «%s» of run %s.", "%s@%s просит шаг %s «%s» run %s."},
+	"run.requested_post": {"▶ Run %s of %s, version %d — asked for by %s (%s). Values: %s.", "▶ Run %s из %s, версия %d — просит %s (%s). Значения: %s."},
+	"ping.msg":           {"%s%s asks for step %s «%s» of run %s.", "%s%s просит шаг %s «%s» run %s."},
 }
 
 // normalizeLang is the language the plugin speaks (D67): "en" when the setting says so (any case, spaces around); "ru"

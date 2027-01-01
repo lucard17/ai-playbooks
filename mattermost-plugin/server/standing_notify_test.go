@@ -44,13 +44,13 @@ func TestStandingGivePostMentionsEveryRoleOfByOnceAndSaysWhatTheyMayDo(t *testin
 	e.srv.siteURL = "https://chat.example.test"
 	e.srv.bots = []string{"ops-deploy"}
 	post := e.givenStanding("deploy, alice-builder, alice-builder")
-	for _, want := range []string{"@ops-deploy", "@alice-builder", "may ask for runs of roll now", "given by @alice"} {
+	for _, want := range []string{"ops-deploy", "alice-builder", "may ask for runs of roll now", "given by @alice"} {
 		if !strings.Contains(post, want) {
 			t.Fatalf("the give post lacks %q: %q", want, post)
 		}
 	}
-	if strings.Count(post, "@alice-builder") != 1 || strings.Count(post, "@ops-deploy") != 1 {
-		t.Fatalf("a role is mentioned twice: %q", post)
+	if strings.Contains(post, "@ops-deploy") || strings.Contains(post, "@alice-builder") || strings.Count(post, "alice-builder") != 1 || strings.Count(post, "ops-deploy") != 1 {
+		t.Fatalf("a role is named plainly, once: %q", post)
 	}
 	for _, bad := range []string{"@channel", "@all", "@here"} {
 		if strings.Contains(post, bad) {
@@ -62,7 +62,7 @@ func TestStandingGivePostMentionsEveryRoleOfByOnceAndSaysWhatTheyMayDo(t *testin
 func TestStandingGivePostNamesARoleWithNoBotPlainly(t *testing.T) {
 	e := newTrigEnv(t)
 	post := e.givenStanding("ghost-role, alice-builder")
-	if !strings.Contains(post, "ghost-role") || strings.Contains(post, "@ghost-role") || strings.Contains(post, "(no bot)") || !strings.Contains(post, "@alice-builder") {
+	if !strings.Contains(post, "ghost-role") || strings.Contains(post, "@ghost-role") || strings.Contains(post, "(no bot)") || !strings.Contains(post, "alice-builder") || strings.Contains(post, "@alice-builder") {
 		t.Fatalf("a role with no bot is named without an at-sign: %q", post)
 	}
 }
@@ -95,7 +95,7 @@ func TestStandingGivePostSaysHowToWithdrawAndOrdersNoWithdrawCard(t *testing.T) 
 	}
 	e.answerStandingCard(decode(t, w)["card"].(string), "carol", 2)
 	post = e.lastSaid()
-	if !strings.Contains(post, "@alice-builder") || !strings.Contains(post, "may no longer ask for runs of roll") || !strings.Contains(post, "withdrawn by @carol") {
+	if !strings.Contains(post, "alice-builder") || strings.Contains(post, "@alice-builder") || !strings.Contains(post, "may no longer ask for runs of roll") || !strings.Contains(post, "withdrawn by @carol") {
 		t.Fatalf("the withdraw post: %q", post)
 	}
 }
@@ -110,8 +110,8 @@ func TestStandingWithdrawnByAnEditMentionsTheRolesInTheThreadOfTheCard(t *testin
 		t.Fatalf("the edit did not withdraw the agreement: %+v", st)
 	}
 	post := e.lastSaid()
-	if !strings.Contains(post, "@alice-builder may no longer ask for runs of roll") || !strings.Contains(post, "was withdrawn") {
-		t.Fatalf("the edit withdrawal is not told to the role: %q", post)
+	if !strings.HasPrefix(post, "alice-builder may no longer ask for runs of roll") || strings.Contains(post, "@alice-builder") || !strings.Contains(post, "was withdrawn") {
+		t.Fatalf("the edit withdrawal is not told to the role plainly: %q", post)
 	}
 }
 
@@ -119,11 +119,11 @@ func TestStandingNotesSpeakRussianToo(t *testing.T) {
 	e := newTrigEnv(t)
 	e.srv.settings["Lang"] = "ru"
 	post := e.givenStanding("")
-	if !strings.Contains(post, "@alice-builder") || !strings.Contains(post, "теперь может") || !strings.Contains(post, "autorun-ask roll off") {
+	if !strings.Contains(post, "alice-builder") || strings.Contains(post, "@alice-builder") || !strings.Contains(post, "теперь может") || !strings.Contains(post, "autorun-ask roll off") {
 		t.Fatalf("the Russian give post: %q", post)
 	}
 	e.answerStandingCard(decode(t, e.orderStandingCard("off"))["card"].(string), "carol", 2)
-	if post = e.lastSaid(); !strings.Contains(post, "@alice-builder") || !strings.Contains(post, "больше не может") {
+	if post = e.lastSaid(); !strings.Contains(post, "alice-builder") || strings.Contains(post, "@alice-builder") || !strings.Contains(post, "больше не может") {
 		t.Fatalf("the Russian withdraw post: %q", post)
 	}
 }
@@ -162,13 +162,13 @@ func (e *trigEnv) givenGrantByCard(role string) (string, int64) {
 func TestGrantGivePostMentionsTheRoleSaysHowToWithdrawAndOrdersNoWithdrawCard(t *testing.T) {
 	e := newTrigEnv(t)
 	post, id := e.givenGrantByCard("alice-builder")
-	for _, want := range []string{"@alice-builder may ask for runs of playbooks tag:incident now", "given by @alice", "To withdraw it", "`aipb playbook grant-ask --off ", "https://chat.example.test/plug/ai-playbooks/grant/"} {
+	for _, want := range []string{"alice-builder may ask for runs of playbooks tag:incident now", "given by @alice", "To withdraw it", "`aipb playbook grant-ask --off ", "https://chat.example.test/plug/ai-playbooks/grant/"} {
 		if !strings.Contains(post, want) {
 			t.Fatalf("the grant give post lacks %q: %q", want, post)
 		}
 	}
-	if strings.Count(post, "@alice-builder") != 1 {
-		t.Fatalf("the role is mentioned twice: %q", post)
+	if strings.Contains(post, "@alice-builder") || !strings.HasPrefix(post, "alice-builder may ask for runs of playbooks tag:incident now") {
+		t.Fatalf("the role is named plainly: %q", post)
 	}
 	if len(e.cards.order) != 1 {
 		t.Fatalf("giving the grant orders no withdraw card: %v", e.cards.order)
@@ -186,7 +186,7 @@ func TestGrantGivePostMentionsTheRoleSaysHowToWithdrawAndOrdersNoWithdrawCard(t 
 	}
 	e.answerGrantCard(decode(t, w)["card"].(string), "carol", 2)
 	post = e.lastSaid()
-	if !strings.Contains(post, "@alice-builder may no longer ask for runs of playbooks tag:incident") || !strings.Contains(post, "withdrawn by @carol") {
+	if !strings.Contains(post, "alice-builder may no longer ask for runs of playbooks tag:incident") || strings.Contains(post, "@alice-builder") || !strings.Contains(post, "withdrawn by @carol") {
 		t.Fatalf("the grant withdraw post: %q", post)
 	}
 }
@@ -198,7 +198,7 @@ func TestGrantWithdrawnByAnEditMentionsTheRole(t *testing.T) {
 	e.srv.posts[gs[0].Card].ChannelId = starterChannel
 	e.shareGrantRaw("roll", fmt.Sprintf(rollConcept, "tags: incident", "")+"\nA note.\n", "HOST=host-a\nTAG=v1\n")
 	post := e.lastSaid()
-	if !strings.Contains(post, "@alice-builder may no longer ask for runs of playbooks tag:incident") || !strings.Contains(post, "playbook roll was edited") {
+	if !strings.HasPrefix(post, "alice-builder may no longer ask for runs of playbooks tag:incident") || strings.Contains(post, "@alice-builder") || !strings.Contains(post, "playbook roll was edited") {
 		t.Fatalf("the edit withdrawal of the grant: %q", post)
 	}
 }
@@ -207,7 +207,7 @@ func TestGrantNotesSpeakRussianToo(t *testing.T) {
 	e := newTrigEnv(t)
 	e.srv.settings["Lang"] = "ru"
 	post, _ := e.givenGrantByCard("alice-builder")
-	if !strings.Contains(post, "@alice-builder") || !strings.Contains(post, "теперь может") || !strings.Contains(post, "grant-ask --off") {
+	if !strings.Contains(post, "alice-builder") || strings.Contains(post, "@alice-builder") || !strings.Contains(post, "теперь может") || !strings.Contains(post, "grant-ask --off") {
 		t.Fatalf("the Russian grant give post: %q", post)
 	}
 }
@@ -237,11 +237,11 @@ func (e *trigEnv) askStandingWithdrawCard() string {
 func TestAPersonOrABotOfAnotherOwnerNamedInByIsNamedPlainly(t *testing.T) {
 	e := newTrigEnv(t)
 	post := e.givenStanding("carol, bob-builder, alice-builder")
-	if strings.Contains(post, "@carol") || strings.Contains(post, "@bob-builder") || !strings.Contains(post, "@alice-builder") {
-		t.Fatalf("only a bot the request path would accept is pinged: %q", post)
+	if strings.Contains(post, "@carol") || strings.Contains(post, "@bob-builder") || strings.Contains(post, "@alice-builder") {
+		t.Fatalf("a role named in a post mentions no account: %q", post)
 	}
-	if !strings.Contains(post, "carol") || !strings.Contains(post, "bob-builder") {
-		t.Fatalf("the others are named in plain words: %q", post)
+	if !strings.Contains(post, "carol, bob-builder, alice-builder") {
+		t.Fatalf("the roles are named in plain words (Decisions 82 and 103): %q", post)
 	}
 }
 
@@ -249,8 +249,8 @@ func TestSeveralRolesAreJoinedByCommasAndTheTextIsPlural(t *testing.T) {
 	e := newTrigEnv(t)
 	e.srv.bots = []string{"ops-deploy"}
 	post := e.givenStanding("deploy, alice-builder")
-	if !strings.Contains(post, "@ops-deploy, @alice-builder may ask for runs of roll now") {
-		t.Fatalf("roles are joined by a comma: %q", post)
+	if !strings.Contains(post, "ops-deploy, alice-builder may ask for runs of roll now") || strings.Contains(post, "@ops-deploy") || strings.Contains(post, "@alice-builder") {
+		t.Fatalf("roles are joined by a comma, plainly: %q", post)
 	}
 	e2 := newTrigEnv(t)
 	e2.srv.settings["Lang"] = "ru"
@@ -481,7 +481,7 @@ func TestAnEditWithdrawalNamesTheRolesOfTheVersionOfTheAgreementsDigest(t *testi
 	e.by = "alice-ops"
 	e.shareConcept("tags: third", "") // version 3
 	last := e.srv.sent[len(e.srv.sent)-1]
-	if !strings.Contains(last.Message, "@alice-builder may no longer") || strings.Contains(last.Message, "@alice-ops") {
+	if !strings.Contains(last.Message, "alice-builder may no longer") || strings.Contains(last.Message, "@alice-builder") || strings.Contains(last.Message, "@alice-ops") {
 		t.Fatalf("the roles come from the version of the agreement's digest, not the version before: %q", last.Message)
 	}
 }

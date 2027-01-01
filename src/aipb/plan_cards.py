@@ -388,7 +388,7 @@ def _valid(c: dict, key: str, plan: dict, st: dict, sha: str) -> bool:
 
 def _text(cfg: dict, name: str, key: str, c: dict, plan: dict, now: float) -> str:
     key = base(key)
-    who = ", ".join("@" + x for x in c.get("to") or [])
+    who = ", ".join(at_name(cfg, x) for x in c.get("to") or [])
     hours = max(1, int((now - float(c.get("asked") or now)) // HOUR))
     if key == "agree":
         return tr(cfg, "remind.agree", name, who or tr(cfg, "remind.approvers"), hours)
@@ -569,31 +569,45 @@ def defuse(text: str) -> str:
     return text.replace("@", "@\u200b")
 
 
+def _bot_login(cfg: dict, n: str):
+    """The login of the bot `n` names (a bot's own login or the role of a bot), when the chat knows it as a bot (Decision 34);
+    None when `n` is no bot or the chat cannot be asked. Shared by `who_shown` and `at_name`."""
+    logins = None if _PLAIN[0] else bridge.bot_logins(cfg)
+    if logins is None:
+        return None
+    bare = n[1:] if n.startswith("@") else n  # `@login` is the login (once: `@@x` is not)
+    if not ((bare in logins.values() and bare) or bare in logins):
+        return None
+    # a candidate counts only when the chat knows it as a bot: the login guessed from the registry may not exist
+    # (a bot of a role can be named without the owner's prefix), and a mention of an unknown login refuses the post
+    cands = [bare] if bare in logins.values() else [bare, logins[bare]]  # the plugin's order: the exact login first
+    found = [bridge.login_exists(cfg, c) for c in cands]
+    return next((c for c, f in zip(cands, found) if f), None), (None in found)
+
+
 def who_shown(cfg: dict, who: str, esc=None, note: bool = True) -> str:
-    """The performers of a step as a person reads them in the chat (Decision 34), for DISPLAY only — the plan, its digest and the
-    agreed text keep the names as written. The order is the plugin's: a name that is exactly a bot's login (`@login` too), else a role
-    with a bot (`bridge.bot_logins`), else a person of `playbook.people` as written, else — with `note` — the name and "(no bot)";
-    with no `note` a name that is neither a login nor a role stays as written. Only the first two ever make a real mention: every
-    other name has its at-signs defused here, whatever the caller does with the text (`esc`, the markdown escape, goes on top of it
-    in the markdown post only, and replaces it there). Where the registry cannot be read the names are as written, defused, with no note."""
+    """The performers of a step as a person reads them in the chat (Decisions 34 and 103), for DISPLAY only — the plan, its digest
+    and the agreed text keep the names as written. The order is the plugin's: a name that is exactly a bot's login (`@login` too),
+    else a role with a bot (`bridge.bot_logins`), else a person of `playbook.people` as written, else — with `note` — the name and
+    "(no bot)"; with no `note` a name that is neither a login nor a role stays as written. A bot is shown by the PLAIN login of its
+    bot, never as a mention (Decision 103: a mention of a bot's login by a foreign bot makes ai-most route the turn as a peer and the
+    handler's guard marks that turn read-only, blocking the very session that must do the step); every name has its at-signs defused
+    here, whatever the caller does with the text (`esc`, the markdown escape, goes on top of it in the markdown post only, and
+    replaces it there). Where the registry cannot be read the names are as written, defused, with no note."""
     logins = None if _PLAIN[0] else bridge.bot_logins(cfg)
     people = set((cfg.get("playbook") or {}).get("people") or [])
     dull = esc or defuse
     names = [x.strip(WHITE) for x in who.split(",")] if "," in who else [who.strip(WHITE)]
     out = []
     for n in names:
-        bare = n[1:] if n.startswith("@") else n  # `@login` is the login (once: `@@x` is not)
+        found = _bot_login(cfg, n) if logins is not None else None
         if logins is None:
             out.append(dull(n))
-        elif (bare in logins.values() and bare) or bare in logins:
-            # a candidate is mentioned only when the chat knows it as a bot: the login guessed from the registry may not exist
-            # (a bot of a role can be named without the owner's prefix), and a mention of an unknown login refuses the post
-            cands = [bare] if bare in logins.values() else [bare, logins[bare]]  # the plugin's order: the exact login first
-            found = [bridge.login_exists(cfg, c) for c in cands]
-            hit = next((c for c, f in zip(cands, found) if f), None)
+        elif found is not None:
+            hit, unknown = found
             if hit:
-                out.append("@" + hit)
-            elif None in found:
+                out.append(dull(hit))
+            elif unknown:
                 out.append(dull(n))
             elif n in people:
                 out.append(dull(n))
@@ -608,6 +622,17 @@ def who_shown(cfg: dict, who: str, esc=None, note: bool = True) -> str:
         else:
             out.append(dull(n))
     return ", ".join(out)
+
+
+def at_name(cfg: dict, name: str) -> str:
+    """A name in a reminder or notice addressed to someone (Decision 103): a bot is named by the plain login of its bot, never
+    as a mention; every other name stays `@name` as before (a person's login the local tool cannot look up)."""
+    n = name.strip(WHITE)
+    if n:
+        found = _bot_login(cfg, n)
+        if found is not None and found[0]:
+            return defuse(found[0])
+    return "@" + n
 
 
 def name(s: dict) -> str:

@@ -414,13 +414,13 @@ func (p *Plugin) goAddressees(v Version, owner string) ([]string, *refusal) {
 }
 
 // goSpec is the description of the action the go card asks for (ai-most's confirm_spec): the command block is the one line the press
-// is read against.
+// is read against. requesterMention is who asked as a post writes a name (Decision 103): `@login` of a person, the plain login of a bot.
 func goSpec(run Run, name, requesterLogin, goal, line, link string) map[string]any {
-	return goSpecLang("en", run, name, requesterLogin, goal, line, link)
+	return goSpecLang("en", run, name, "@"+requesterLogin, goal, line, link)
 }
 
-func goSpecLang(lang string, run Run, name, requesterLogin, goal, line, link string) map[string]any {
-	why := trIn(lang, "go.why", requesterLogin, run.ID, name, triggerWord(lang, run.Trigger))
+func goSpecLang(lang string, run Run, name, requesterMention, goal, line, link string) map[string]any {
+	why := trIn(lang, "go.why", requesterMention, run.ID, name, triggerWord(lang, run.Trigger))
 	if goal != "" {
 		if run.Values != nil { // the goal may carry a value of the run: a secret masked, a mention and markup made plain
 			goal = plainText(secretHider(run.Values)(goal))
@@ -506,7 +506,7 @@ func (p *Plugin) orderGoErr(runID, old string, say bool) error {
 	line := goBlock(run, rc)
 	cid := newConfirmID()
 	card, err := p.orderer().Order(CardOrder{Channel: run.Channel, Root: run.Thread, TeamID: team, ID: cid,
-		Spec: goSpecLang(p.lang(), run, run.Playbook, run.RequestedBy, rc.plan.Goal, line, p.runLink(run.ID)), To: to, Mention: to,
+		Spec: goSpecLang(p.lang(), run, run.Playbook, p.actorBookOf(rc.owner).loginMention(run.RequestedBy), rc.plan.Goal, line, p.runLink(run.ID)), To: to, Mention: to,
 		TTL: int(p.clockSettings().forPlan(rc.plan).GoWithin / time.Second)})
 	if err != nil {
 		if say {
@@ -803,9 +803,10 @@ func (p *Plugin) waitsForAgreement(run Run) {
 	}
 	owner, _ := p.store.Owner(run.Playbook)
 	v, _ := p.store.Version(run.Playbook, run.Version)
+	book := p.actorBookOf(owner)
 	var who []string
 	for a := range p.approvers(v, owner) {
-		who = append(who, "@"+a)
+		who = append(who, book.loginMention(a))
 	}
 	sortStrings(who)
 	var waited string
@@ -815,7 +816,7 @@ func (p *Plugin) waitsForAgreement(run Run) {
 		waited = p.tr("waits.agreement", run.Playbook, vi.v.N, agreementLine(run.Playbook, vi.v.N, vi.digest))
 	}
 	p.say(run, p.tr("go.waits_agreement", run.ID, run.Playbook,
-		strings.Join(append(who, "@"+run.RequestedBy), " "), waited), p.playbookLink(run.Playbook))
+		strings.Join(append(who, book.loginMention(run.RequestedBy)), " "), waited), p.playbookLink(run.Playbook))
 }
 
 // announce says in the thread that the run started and mentions the actors of the steps that are ready (design.md, Decision 6: a post of

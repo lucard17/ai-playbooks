@@ -76,7 +76,7 @@ func TestLoopPassesRestartTheActorNoticesAndMaxStandsForAPerson(t *testing.T) {
 	c.shareTwoOf(loopRoll)
 	id := c.running()
 	c.tick()
-	if !strings.Contains(c.lastPost(id), "step 0100-more — @alice-builder: Check for jobs") {
+	if !strings.Contains(c.lastPost(id), "step 0100-more — alice-builder: Check for jobs") {
 		t.Fatalf("the condition is ready first: %q", c.lastPost(id))
 	}
 	if w := c.mark(id, "bot-alice", map[string]any{"ev": "start", "step": "0200-move", "sid": "early"}); w.code != http.StatusConflict ||
@@ -86,7 +86,7 @@ func TestLoopPassesRestartTheActorNoticesAndMaxStandsForAPerson(t *testing.T) {
 	if w := loopDecide(c, id, "d1", "jobs=3"); w.code != http.StatusOK {
 		t.Fatalf("decide yes: %d %s", w.code, w.body)
 	}
-	if !strings.Contains(c.lastPost(id), "step 0200-move — @alice-builder: Move a batch") {
+	if !strings.Contains(c.lastPost(id), "step 0200-move — alice-builder: Move a batch") {
 		t.Fatalf("the body step is called at its pass: %q", c.lastPost(id))
 	}
 	if w := loopDecide(c, id, "d-early", "again"); w.code != http.StatusConflict || !strings.Contains(w.body, "body of the loop goes first") {
@@ -97,13 +97,13 @@ func TestLoopPassesRestartTheActorNoticesAndMaxStandsForAPerson(t *testing.T) {
 			t.Fatalf("the body step: %d %s", w.code, w.body)
 		}
 	}
-	if !strings.Contains(c.lastPost(id), "step 0100-more — @alice-builder: Check for jobs") {
+	if !strings.Contains(c.lastPost(id), "step 0100-more — alice-builder: Check for jobs") {
 		t.Fatalf("after a pass the condition is called afresh: %q", c.lastPost(id))
 	}
 	if w := loopDecide(c, id, "d2", "jobs=2"); w.code != http.StatusOK {
 		t.Fatalf("second decide yes: %d %s", w.code, w.body)
 	}
-	if !strings.Contains(c.lastPost(id), "step 0200-move (iteration 2) — @alice-builder: Move a batch") {
+	if !strings.Contains(c.lastPost(id), "step 0200-move (iteration 2) — alice-builder: Move a batch") {
 		t.Fatalf("the notice of the second pass names the pass: %q", c.lastPost(id))
 	}
 	for _, w := range loopMove(c, id, "p2", "moved 2") {
@@ -135,7 +135,7 @@ func TestLoopPassesRestartTheActorNoticesAndMaxStandsForAPerson(t *testing.T) {
 	if r.Phase != PhaseRunning || r.StandCard != "" || r.StoodAt != 0 || r.StoodTotal != 600 {
 		t.Fatalf("the press returns the run to running and counts the stand: %+v", r)
 	}
-	if !strings.Contains(c.lastPost(id), "step 0100-more — @alice-builder: Check for jobs") {
+	if !strings.Contains(c.lastPost(id), "step 0100-more — alice-builder: Check for jobs") {
 		t.Fatalf("the condition is ready again after the press: %q", c.lastPost(id))
 	}
 	evs, _ := c.p.store.RunEvents(id)

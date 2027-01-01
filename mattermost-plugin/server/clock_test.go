@@ -534,7 +534,7 @@ func TestWindowGoAfterTheWindowTheRunStandsAndAskedForTheCard(t *testing.T) {
 	if st := last[len(last)-2]; st.Step != "0100-pre" || st.Value != CauseWindow || !strings.Contains(st.Why, "the window of step 0100-pre — Roll staging passed") {
 		t.Fatalf("the reason: %+v", st)
 	}
-	if c.threadPosts(id, "Ready now") != 0 && strings.Contains(c.lastPost(id), "@alice-builder") {
+	if c.threadPosts(id, "Ready now") != 0 && strings.Contains(c.lastPost(id), "alice-builder") {
 		t.Fatalf("nobody is called to a step that cannot run: %s", c.lastPost(id))
 	}
 	o := c.cards.orders[r.StandCard]
@@ -582,12 +582,12 @@ func TestWindowGoBeforeTheWindowTheStepIsReadyAtItsTimeAndItsActorIsMentionedOnc
 	}
 	c.at("2026-12-20T22:00:00Z")
 	c.tick()
-	if n := c.threadPosts(id, "@alice-builder"); n < 1 || !strings.Contains(c.lastPost(id), "step 0100-pre") {
-		t.Fatalf("the actor is mentioned at 22:00: %q", c.lastPost(id))
+	if n := c.threadPosts(id, "alice-builder"); n < 1 || !strings.Contains(c.lastPost(id), "step 0100-pre") {
+		t.Fatalf("the actor is named at 22:00: %q", c.lastPost(id))
 	}
-	before := c.threadPosts(id, "@alice-builder")
+	before := c.threadPosts(id, "alice-builder")
 	c.tick()
-	if c.threadPosts(id, "@alice-builder") != before {
+	if c.threadPosts(id, "alice-builder") != before {
 		t.Fatal("once")
 	}
 	if !strings.Contains(c.rows(id), "ready-wait/0100-pre/1") {
@@ -606,7 +606,7 @@ func TestWindowATimeThatPassedMakesTheStepReadyAtOnce(t *testing.T) {
 	c.shareTwo("", window3to5, "")
 	c.at("2026-12-20T04:00:00Z") // the go is pressed inside the window: the not-before is behind
 	id := c.running()
-	if !strings.Contains(c.lastPost(id), "@alice-builder") || !strings.Contains(c.lastPost(id), "step 0100-pre") {
+	if !strings.Contains(c.lastPost(id), "alice-builder") || !strings.Contains(c.lastPost(id), "step 0100-pre") {
 		t.Fatalf("the actor is called at the go: %q", c.lastPost(id))
 	}
 	if strings.Contains(c.rows(id), "window/0100-pre/0 ") || !strings.Contains(c.rows(id), "window-close/0100-pre/0") || !strings.Contains(c.rows(id), "ready-wait/0100-pre/1") {
@@ -687,8 +687,8 @@ func TestWindowRunNowFromTheCardLetsTheStepStartAndMentionsItsActor(t *testing.T
 	if r.Phase != PhaseRunning || r.StandCard != "" || r.StoodAt != 0 || r.StoodTotal != 600 {
 		t.Fatalf("the run runs again and says how long it stood: %+v", r)
 	}
-	if !strings.Contains(c.lastPost(id), "@alice-builder") {
-		t.Fatalf("the actor is called: %s", c.lastPost(id))
+	if !strings.Contains(c.lastPost(id), "alice-builder") || strings.Contains(c.lastPost(id), "@alice-builder") {
+		t.Fatalf("the actor is called plainly: %s", c.lastPost(id))
 	}
 	if w := c.mark(id, "bot-alice", map[string]any{"ev": "start", "step": "0100-pre", "sid": "s1"}); w.code != http.StatusOK {
 		t.Fatalf("the start is allowed after the person said run now: %d %s", w.code, w.body)
@@ -749,8 +749,8 @@ func TestStoodNobodyTakesAReadyStepAfterTheWaitingChain(t *testing.T) {
 	c := newClkEnv(t)
 	c.shareTwo("", "", "")
 	id := c.running()
-	if c.threadPosts(id, "@alice-builder") != 1 || !strings.Contains(c.rows(id), "ready-wait/0100-pre/1") {
-		t.Fatalf("the announcement is the first mention and the waiting starts: %s", c.rows(id))
+	if c.threadPosts(id, "alice-builder") != 1 || !strings.Contains(c.rows(id), "ready-wait/0100-pre/1") {
+		t.Fatalf("the announcement is the first naming and the waiting starts: %s", c.rows(id))
 	}
 	c.tickAfter(15 * time.Minute)
 	if got := c.due(id, ClockReadyWait) - c.now.Unix(); got != 30*60 {
@@ -772,8 +772,8 @@ func TestStoodNobodyTakesAReadyStepAfterTheWaitingChain(t *testing.T) {
 	if n := countOf(c.evs(id), "step-nudged"); n != 6 {
 		t.Fatalf("six mentions in all: %d", n)
 	}
-	if c.threadPosts(id, "still waits for @alice-builder to start step 0100-pre — Roll staging.") != 6 {
-		t.Fatalf("each mention is a new post in the thread: %d", c.threadPosts(id, "still waits for @alice-builder"))
+	if c.threadPosts(id, "still waits for alice-builder to start step 0100-pre — Roll staging.") != 6 || c.threadPosts(id, "@alice-builder") != 0 {
+		t.Fatalf("each nudge is a new post in the thread, naming the bot plainly: %d", c.threadPosts(id, "still waits for alice-builder"))
 	}
 	c.tickAfter(30 * time.Minute)
 	r := c.run(id)
@@ -854,7 +854,7 @@ func TestClockWithinTheCuratorIsToldOnceAndTheHolderIsWaitedForThenTheRunStands(
 	}
 	c.tickAfter(time.Minute)
 	// the watchdog (D83) counts from the moment the step became current, five minutes before the start: it asked at the tick before, and named the curator
-	if c.threadPosts(id, "@alice-ops") != 2 || c.threadPosts(id, "past its within") != 1 || !contains(c.evs(id), "overdue") {
+	if c.threadPosts(id, "alice-ops") != 2 || c.threadPosts(id, "past its within") != 1 || !contains(c.evs(id), "overdue") {
 		t.Fatalf("the curator is told by the overdue notice and `overdue` is written: %v", c.evs(id))
 	}
 	if c.threadPosts(id, "step 0100-pre — Roll staging is past its within") != 1 {
@@ -899,7 +899,7 @@ func TestClockALaptopIsClosedTheCuratorIsToldByThePluginWithNoLocalTimerInvolved
 	id := c.running()
 	c.mark(id, "bot-alice", map[string]any{"ev": "start", "step": "0100-pre", "sid": "s1"})
 	c.tickAfter(31 * time.Minute)
-	if !contains(c.evs(id), "overdue") || c.threadPosts(id, "@alice-ops") != 1 {
+	if !contains(c.evs(id), "overdue") || c.threadPosts(id, "alice-ops") != 1 {
 		t.Fatalf("%v", c.evs(id))
 	}
 }
@@ -1078,7 +1078,7 @@ func TestQuietHoursDoNotHoldTheWakingOfAnAgent(t *testing.T) {
 	c.at("2026-12-20T19:50:00Z") // 22:50
 	id := c.running()
 	c.tickAfter(15 * time.Minute) // the agent is mentioned again in the night
-	if c.threadPosts(id, "still waits for @alice-builder") != 1 {
+	if c.threadPosts(id, "still waits for alice-builder") != 1 {
 		t.Fatalf("an agent's wake-up is not held: %s", c.rows(id))
 	}
 }
@@ -1091,7 +1091,7 @@ func TestQuietHoursStartOfAWindowIsNotHeld(t *testing.T) {
 	id := c.running()
 	c.at("2026-12-20T23:00:00Z") // 02:00 on the 21st in Moscow
 	c.tick()
-	if !strings.Contains(c.lastPost(id), "@alice-builder") || !strings.Contains(c.lastPost(id), "step 0100-pre") {
+	if !strings.Contains(c.lastPost(id), "alice-builder") || !strings.Contains(c.lastPost(id), "step 0100-pre") {
 		t.Fatalf("the window opens in the night and its actor is called: %q", c.lastPost(id))
 	}
 }
@@ -1462,8 +1462,8 @@ func TestClockAReminderNamesTheStepByItsIdAndSayAndNeverRepeatsItsWhat(t *testin
 			t.Fatalf("a reminder repeats the step's raw what: %q", p.Message)
 		}
 	}
-	if c.threadPosts(id, "still waits for @alice-builder to start step 0100-pre — Roll staging.") < 1 {
-		t.Fatal("one line: who, which step")
+	if c.threadPosts(id, "still waits for alice-builder to start step 0100-pre — Roll staging.") < 1 || c.threadPosts(id, "@alice-builder") != 0 {
+		t.Fatal("one line: who, which step, never an at-sign of the bot")
 	}
 }
 
@@ -1510,12 +1510,12 @@ func TestClockTheCuratorAndTheHolderAreMentionedByTheLoginOfTheirBots(t *testing
 	srv.bots = []string{"zed-alice-builder", "zed-alice-ops"}
 	c.advance(59 * time.Minute)
 	c.tickAfter(2 * time.Minute)
-	if c.threadPosts(id, "@zed-alice-ops ") != 1 || c.threadPosts(id, "@alice-ops") != 0 {
-		t.Fatalf("the curator is mentioned by the login of her bot: %q", c.lastPost(id))
+	if c.threadPosts(id, "zed-alice-ops ") != 1 || c.threadPosts(id, "@zed-alice-ops") != 0 || c.threadPosts(id, "@alice-ops") != 0 {
+		t.Fatalf("the curator is named by the plain login of her bot: %q", c.lastPost(id))
 	}
 	c.personSays(id, "carol")
 	c.tickAfter(15 * time.Minute)
-	if c.threadPosts(id, "@zed-alice-builder — run") != 1 {
-		t.Fatalf("the holder is mentioned by the login of its bot: %q", c.lastPost(id))
+	if c.threadPosts(id, "zed-alice-builder — run") != 1 || c.threadPosts(id, "@zed-alice-builder") != 0 {
+		t.Fatalf("the holder is named by the plain login of its bot: %q", c.lastPost(id))
 	}
 }
