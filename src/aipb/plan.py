@@ -845,10 +845,18 @@ def _draft_bounds(cfg: dict, name: str, fplan: dict, raw_recs: list, step: dict,
     return probs, changed, new_rev, fp, st_sim, eff
 
 
+def _draft_go_record(s: dict, sha: str, rev: int, fp: str, press) -> dict:
+    by, record = press
+    return dict({"ev": "go", "step": s["num"], "by": by, "via": "chat", "sha": sha,
+                 "sid": _edge_sid("chat", by, record), "rev": rev, "fp": fp},
+                **({"record": record} if record else {}))
+
+
 def _draft_start_checks(cfg: dict, name: str, n: str, s: dict, plan: dict, st: dict, sha: str,
-                        variant: str, why: str):
+                        variant: str, why: str, rev: int = 0, fp: str = "", changed: bool = False):
     """The checks before any draft start is written (the same for the author with unchanged or changed text and for a
-    fixed revision): actor, state, predecessors, window, and the person's go of a Confirm step (the press is returned
+    fixed revision): actor, state, predecessors, window, the person's go of a Confirm step for the candidate revision and
+    the full start guard against the journal as it will be after the candidate revision and its go (the press is returned
     without writing it, so a refused start leaves no record)."""
     err = _actor_check(cfg, s)
     if err:
@@ -880,21 +888,26 @@ def _draft_start_checks(cfg: dict, name: str, n: str, s: dict, plan: dict, st: d
         if not why.strip():
             raise ValueError("why is required for start")
         att_new = ra["attempt"] + 1
+    recs = list(plan_store.journal(name))
+    if changed:
+        recs.append({"ev": "revision", "step": str(s["num"]), "rev": rev, "text": s, "fp": fp, "sha": sha})
     pending = None
-    if s.get("confirm") == "yes" and not (go_given(name, s["num"], sha, plan) or group_go(plan, name, s, sha)):
+    if s.get("confirm") == "yes" and not plan_guard.go_given(plan, recs, sha, s):
         press = ask_go_press(cfg, name, plan, s, sha)
         if press is None:
             raise ValueError("step %s needs the person's go at its start — the person: the chat button (aipb playbook ask %s %s), "
                              "or /playbook agree %s %s if the chat is unavailable" % (s["num"], name, s["num"], name, s["num"]))
         pending = press
+        recs = recs + [_draft_go_record(s, sha, rev, fp, press)]
+    st_go = plan_store.fold(plan, recs, sha, name=name)
+    bad = plan_guard.refusal(plan, st_go, recs, s, "start", _matched(cfg, s), False, digest=sha)
+    if bad:
+        raise ValueError("step %s cannot start (%s)" % (s["num"], bad))
     return chosen, att_new, ra, pending
 
 
 def _draft_record_go(name: str, s: dict, sha: str, rev: int, fp: str, press) -> None:
-    by, record = press
-    plan_store.append(name, dict({"ev": "go", "step": s["num"], "by": by, "via": "chat", "sha": sha,
-                                  "sid": _edge_sid("chat", by, record), "rev": rev, "fp": fp},
-                                 **({"record": record} if record else {})))
+    plan_store.append(name, _draft_go_record(s, sha, rev, fp, press))
 
 
 def _draft_start(cfg: dict, name: str, n: str, rev: int = 0, variant: str = "", why: str = "") -> int:
@@ -929,7 +942,8 @@ def _draft_start(cfg: dict, name: str, n: str, rev: int = 0, variant: str = "", 
             return _fail(probs[0])
         s_use = _draft_step(eff, n) or s_file
         try:
-            _chosen, _att, _ra, pending = _draft_start_checks(cfg, name, n, s_use, eff, st_sim, sha, variant, why)
+            _chosen, _att, _ra, pending = _draft_start_checks(cfg, name, n, s_use, eff, st_sim, sha, variant, why,
+                                                              rev=new_rev, fp=fp, changed=changed)
         except ValueError as e:
             return _fail(str(e))
         if changed:
@@ -957,7 +971,8 @@ def _draft_start(cfg: dict, name: str, n: str, rev: int = 0, variant: str = "", 
     if probs:
         return _fail(probs[0])
     try:
-        _chosen, _att, _ra, pending = _draft_start_checks(cfg, name, n, s_use, eff, st_sim, sha, variant, why)
+        _chosen, _att, _ra, pending = _draft_start_checks(cfg, name, n, s_use, eff, st_sim, sha, variant, why,
+                                                          rev=cur["rev"], fp=cur["fp"], changed=False)
     except ValueError as e:
         return _fail(str(e))
     if pending:

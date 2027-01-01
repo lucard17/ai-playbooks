@@ -244,7 +244,7 @@ def notify(cfg: dict, name: str) -> list:
                 msg += tr(cfg, "n.confirm_suffix")
             announce(cfg, once, key_of("actor", s), n, s["who"], L(msg + suffix))
             go = [r for r in recs if r.get("ev") == "go" and r.get("step") == n and r.get("sha") == sha]
-            if s.get("confirm") == "yes" and go and plan.go_given(name, n, sha):
+            if s.get("confirm") == "yes" and go and plan.go_given(name, n, sha, p):
                 key = "%s:%s" % (n, go[-1].get("ts") or go[-1].get("t"))
                 gmsg = tr(cfg, "n.go", name, plan_cards.name(s), plan_cards.spoken(s), name, n)
                 announce(cfg, once, "go", key, s["who"], L(gmsg))

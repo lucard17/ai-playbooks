@@ -134,18 +134,22 @@ def frame_lines(plan: dict) -> List[str]:
     return out
 
 
+def card_safe(text: str) -> str:
+    """A value of the frame inside a card line: cleared as `plan_cards.say` clears a card field (no command-like mark, a
+    step's code name keeps its back-ticks, a link and a code span are never halved), options and any word starting with a
+    hyphen shown with a non-breaking hyphen (U+2011) so an option does not read as a command flag."""
+    from . import plan_cards
+    t = plan_cards.say(str(text), 200).replace("\u2010", "\u2011")
+    return " ".join("\u2011" * (len(w) - len(w.lstrip("-"))) + w.lstrip("-") if w.startswith("-") else w
+                    for w in t.split(" "))
+
+
 def card_lines(plan: dict, say) -> List[str]:
     """The card's lines for a draft frame (D15): words that the card is a draft and the frame it agrees. `say` is
     `lang.say(cfg, key, *args)`. The lines are packed into at most 4 lines of at most 200 characters (the card's limit is
     seven lines with the three instruction lines); what does not fit ends with an ellipsis and the full frame is on the page."""
     fr = plan.get("frame") or {}
-    def safe(text: str) -> str:
-        """A value of the frame inside a card line: no command-like mark (the card's rules), options shown with a
-        non-breaking hyphen so an option does not read as a command flag."""
-        from . import plan_cards
-        t = plan_cards.say(str(text), 200).replace("\u2010", "\u2011")
-        return " ".join("\u2011" * (len(w) - len(w.lstrip("-"))) + w.lstrip("-") if w.startswith("-") else w
-                        for w in t.split(" "))
+    safe = card_safe
 
     items = [say("draft.card_intro")]
     if fr.get("author") or fr.get("performers"):
@@ -208,7 +212,8 @@ def check_frame(plan: dict, words: Iterable[str]) -> List[str]:
     allow = fr.get("allow") or {}
     if not allow:
         out.append("draft frame: no Allow: — one or more named operations")
-    for name, words_ in allow.items():
+    for name in sorted(allow):
+        words_ = allow[name]
         if not ALLOW_NAME.match(name):
             out.append("Allow %s: the name must be a-z, 0-9 and -, starting with a letter" % name)
         ws = list(words_ or [])

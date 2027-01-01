@@ -746,12 +746,39 @@ def _draft_defs(text: Optional[str], name: str) -> dict:
     return vals
 
 
+def _draft_template_steps(texts: dict, src: Optional[dict] = None) -> Optional[dict]:
+    """{step num: step} of a draft frame's template (the spliced concept with its `${NAME}` placeholders in place), or None
+    when the template cannot be read. The revision text in the journal is already expanded, so which values a step reads
+    is read from its template, not from the revision."""
+    from . import plan_source
+    concept = texts.get("concept")
+    if not isinstance(concept, str):
+        return None
+    includes = {}
+    for rel in plan_source.INCLUDE_LINE.findall(concept):
+        norm = posixpath.normpath(rel)
+        key = None
+        if src and src.get("concept"):
+            p = plan_source.resolve(src["concept"], rel)
+            key = next((k for k in texts if k.startswith(plan_source.INCLUDE) and src.get(k) == p), None)
+        if key is None:
+            key = next((k for k in texts if k.startswith(plan_source.INCLUDE) and
+                        (k[len(plan_source.INCLUDE):] == norm or k.endswith("/" + norm))), None)
+        if key is not None:
+            includes[norm] = texts[key]
+    spliced, _ = plan_source.assemble_splice(concept, includes)
+    p, errs = plan_format.parse(spliced)
+    if p is None or errs:
+        return None
+    return {str(s["num"]): s for s in p.get("steps") or [] if isinstance(s, dict) and "num" in s}
+
+
 def draft_carry_drops(name: str, steps: List[dict], old_sha: str, new_sha: str) -> set:
     """The draft steps whose marks of the frame digest `old_sha` are not carried to `new_sha` (D12, D6): the installed
-    revision text is unchanged (revisions live in the journal), and the values its text reads and the files its text
+    revision text is unchanged (revisions live in the journal), and the values its template reads and the files its text
     names are compared between the two frames (the old agreed copy and the source now); a changed value or file drops the
     step and its transitive `after` dependents. A plan-only draft has no values or files to compare (no drop); a missing
-    old copy of a concept fails closed (every step drops)."""
+    old copy of a concept, or a template that cannot be read, fails closed (every step drops)."""
     from . import plan_source
     ids = {str(s["num"]) for s in steps}
     if not name or not source(name):
@@ -762,6 +789,10 @@ def draft_carry_drops(name: str, steps: List[dict], old_sha: str, new_sha: str) 
     kept, shas = kept_at(name, old_sha)
     if not kept or shas is None:
         return set(ids)
+    old_tpl = _draft_template_steps(kept)
+    new_tpl = _draft_template_steps(cur.get("texts") or {}, source(name))
+    if old_tpl is None or new_tpl is None:
+        return set(ids)
     old_defs = _draft_defs(kept.get("values"), name)
     new_defs = _draft_defs((cur.get("texts") or {}).get("values"), name)
     old_files = _norm_carry_files(shas)
@@ -769,7 +800,9 @@ def draft_carry_drops(name: str, steps: List[dict], old_sha: str, new_sha: str) 
     by = {str(s["num"]): s for s in steps}
     changed = {}
     for n, st in by.items():
-        if not _values_same(st, st, old_defs, new_defs) or not _files_same(st, st, old_files, new_files):
+        ots, nts = old_tpl.get(n), new_tpl.get(n)
+        if ots is None or nts is None or not _values_same(ots, nts, old_defs, new_defs) or \
+                not _files_same(st, st, old_files, new_files):
             changed[n] = True
     memo = {}
 

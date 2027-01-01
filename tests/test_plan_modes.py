@@ -2824,6 +2824,136 @@ step 0400-independent
             self.assertTrue(any("variant is not allowed" in x for x in probs), (variants, probs))
         self.assertEqual(plan_draft.revision_problems(p2, dict(base, variants={}), {}, [], [], 0), [])
 
+    def test_a_changed_confirm_start_does_not_use_an_old_go_and_refuses_without_a_record(self):
+        from aipb import plan as _plan
+        step = DRAFT_STEP.replace("step 0100-check\n", "step 0100-check confirm\n", 1)
+        text = draft_text(step)
+        self.agree_draft("probe", text)
+        self.as_("builder")
+        self.assertEqual(pb("step", "probe", "0100-check")[0], 0)
+        cfg = config_mod.load()
+        ok, msg, wrote = _plan._person_ok(cfg, "probe", "0100-check", "terminal", "alice")
+        self.assertTrue(ok and wrote, msg)
+        plan_store.write("probe", text.replace("returns host-a", "returns host-a 1"))
+        known = {n: {"inbox": True, "wakes_closed": True} for n in ("builder", "ai-most", "devops")}
+        self.aimost(rc=1, known=known, confirm_json={"by": "", "record": ""})  # the person says no
+        rc, _out, err = pb("start", "probe", "0100-check")
+        self.assertEqual(rc, 1)
+        self.assertIn("needs the person's go", err)
+        # the old go is of revision 1: a refused changed start leaves revision 1 only, no rev 2, no go, no start
+        self.assertEqual(self.revs()["0100-check"]["rev"], 1)
+        self.assertEqual(len([r for r in self.journal() if r.get("ev") == "revision"]), 1)
+        self.assertEqual(len([r for r in self.journal() if r.get("ev") == "go"]), 1)
+        self.assertFalse(any(r.get("ev") == "start" for r in self.journal()))
+        # with the person's go the changed start records revision 2 and its go
+        self.aimost(0, known=known, confirm_json={"by": "alice", "record": "r2", "id": "c2"})
+        rc, out, err = pb("start", "probe", "0100-check")
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(self.revs()["0100-check"]["rev"], 2)
+        go = [r for r in self.journal() if r.get("ev") == "go"][-1]
+        start = [r for r in self.journal() if r.get("ev") == "start"][-1]
+        self.assertEqual((go.get("rev"), start.get("rev")), (2, 2))
+
+    def test_the_handover_go_notice_counts_only_the_current_revision(self):
+        from aipb import plan as _plan
+        from aipb import plan_handover
+        step = DRAFT_STEP.replace("step 0100-check\n", "step 0100-check confirm\n", 1)
+        text = draft_text(step)
+        self.agree_draft("probe", text)
+        self.as_("builder")
+        self.assertEqual(pb("step", "probe", "0100-check")[0], 0)
+        cfg = config_mod.load()
+        ok, msg, wrote = _plan._person_ok(cfg, "probe", "0100-check", "terminal", "alice")
+        self.assertTrue(ok and wrote, msg)
+        plan_store.write("probe", text.replace("returns host-a", "returns host-a 1"))
+        self.assertEqual(pb("step", "probe", "0100-check")[0], 0)
+        got = []
+        with mock.patch.object(plan_handover, "to_actor",
+                               side_effect=lambda cfg_, actor, text_: got.append(text_) or "aimost"):
+            plan_handover.notify(cfg, "probe")
+        self.assertTrue(got, "the ready step was not announced")
+        self.assertFalse(any("gave the go" in t for t in got), got)
+
+    def test_a_draft_carry_reads_the_values_a_step_reads_before_expansion(self):
+        d = os.path.join(self.tmp, "carry-e2e")
+        concept_p, values_p = os.path.join(d, "playbook.md"), os.path.join(d, "values.env")
+        concept = """# Playbook: draft carry e2e
+Goal: check the host ${VMID}
+Mode: draft
+Author: builder
+Performers: builder
+Allow probe: bin/dedic-ssh 19511041 hostname -s
+Must: host answers 200
+Attempts: 5
+
+## Proposal
+**Why.** a
+**What changes.** b
+**What does not change.** c
+**Risks.** d
+**Rollback.** e
+
+```playbook
+step 0100-vm
+  who:     builder
+  say:     Probe the vm
+  require the host ${VMID} answers
+  do      `bin/dedic-ssh 19511041 hostname -s`
+  ensure  host answers 200
+  else    stop
+
+step 0200-app
+  who:     builder
+  after:   0100-vm
+  say:     Check after the vm
+  do      `bin/dedic-ssh 19511041 hostname -s`
+  ensure  host answers 200
+  else    stop
+
+step 0300-free
+  who:     builder
+  say:     Check on its own
+  do      `bin/dedic-ssh 19511041 hostname -s`
+  ensure  host answers 200
+  else    stop
+```
+"""
+        self.write(concept_p, concept)
+        self.write(values_p, "VMID=101\n")
+        self.assertEqual(pb("new", "draft-carry-e2e", "--concept", concept_p, "--values", values_p)[0], 0)
+        out = self.agree_prompt({"session_id": "human", "prompt": "/playbook agree draft-carry-e2e", "cwd": self.project})
+        self.assertIn("agreed draft-carry-e2e", out)
+        self.as_("builder")
+        for sid in ("0100-vm", "0200-app", "0300-free"):
+            rc, _out, err = pb("start", "draft-carry-e2e", sid)
+            self.assertEqual(rc, 0, (sid, err))
+            self.assertEqual(pb("done", "draft-carry-e2e", sid, "--proof", "ok")[0], 0, sid)
+        # the revision is recorded expanded: its text no longer holds ${VMID}
+        self.assertEqual(self.revs("draft-carry-e2e")["0100-vm"]["text"]["require"], "the host 101 answers")
+        self.write(values_p, "VMID=102\n")
+        out = self.agree_prompt({"session_id": "human", "prompt": "/playbook agree draft-carry-e2e", "cwd": self.project})
+        self.assertIn("agreed draft-carry-e2e", out)
+        _, _, _, st = cli_load("draft-carry-e2e")
+        self.assertTrue(st["current"])
+        self.assertEqual(st["marks"], {"0100-vm": "wait", "0200-app": "wait", "0300-free": "done"})
+
+    def test_frame_problems_sort_allow_names(self):
+        allow = "Allow zeta: * 19511041 hostname -s\nAllow alpha: * 19511041 hostname -s"
+        out = problems(draft_text(DRAFT_STEP, allow=allow))
+        star = [p for p in out if "a * is only at word 4" in p]
+        self.assertGreaterEqual(len(star), 2, out)
+        self.assertIn("Allow alpha:", star[0])
+        self.assertIn("Allow zeta:", star[1])
+
+    def test_the_draft_card_safe_vector_both_sides_run(self):
+        from aipb import plan_draft
+        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tests", "vectors",
+                               "draft-card.json"), encoding="utf-8") as f:
+            vs = json.load(f)
+        self.assertGreaterEqual(len(vs), 10)
+        for v in vs:
+            self.assertEqual(plan_draft.card_safe(v["input"]), v["safe"], v["input"])
+
     def test_the_draft_card_words_match_the_card_rules(self):
         from aipb import plan_draft
         plan = {"frame": {"author": "builder", "performers": ["builder"],
@@ -2841,6 +2971,11 @@ step 0400-independent
         self.assertIn("\u2011a", joined)
         self.assertIn("\u2011\u2011why", joined)
         self.assertIn("Task: make disk bigger", joined)
+        # a step's code name keeps its back-ticks and a link is not cleared
+        plan["frame"]["must"] = ["see `0100-check` and https://example.test/x"]
+        joined = "\n".join(plan_draft.card_lines(plan, say))
+        self.assertIn("`0100-check`", joined)
+        self.assertIn("https://example.test/x", joined)
 
 def cli_load(name):
     from aipb import plan as cli
