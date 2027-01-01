@@ -3171,6 +3171,263 @@ step 0300-after
         self.assertIn("`0100-check`", joined)
         self.assertIn("https://example.test/x", joined)
 
+    def test_a_one_time_operation_is_reserved_once(self):
+        from aipb import plan_draft
+        # two distinct Once operations in one revision are refused on the revision side
+        allow = ("Allow probe: bin/dedic-ssh 19511041 hostname -s\n"
+                 "Allow scan: bin/dedic-ssh 19511041 hostname -a")
+        two = DRAFT_STEP.replace("do      `bin/dedic-ssh 19511041 hostname -s`",
+                                 "do      `bin/dedic-ssh 19511041 hostname -s` then `bin/dedic-ssh 19511041 hostname -a`")
+        text = draft_text(two, allow=allow, extra="Once: probe, scan")
+        self.agree_draft("probe", text)
+        self.as_("builder")
+        rc, _out, err = pb("start", "probe", "0100-check")
+        self.assertEqual(rc, 1, err)
+        self.assertIn("more than one one-time operation", err)
+        self.assertIn("Allow probe, Allow scan", err)
+        self.assertFalse(any(r.get("ev") == "revision" for r in self.journal()))
+        # two commands of the same Once name count as one revision operation
+        same = DRAFT_STEP.replace("do      `bin/dedic-ssh 19511041 hostname -s`",
+                                  "do      `bin/dedic-ssh 19511041 hostname -s` then `bin/dedic-ssh 19511041 hostname -s`")
+        text2 = draft_text(same, extra="Once: probe")
+        plan_store.write("probe2", text2)
+        out = self.agree_prompt({"session_id": "human", "prompt": "/playbook agree probe2", "cwd": self.project})
+        self.assertIn("agreed probe2", out)
+        rc, _out, err = pb("start", "probe2", "0100-check")
+        self.assertEqual(rc, 0, err)
+        # the card names the one-time operations and states the rule in short (both languages, within the card's limits)
+        rule = tr(config_mod.load(), "draft.card_once_rule")
+        for needle in ("check spends no permit", "reserve is taken on launch", "unknown result blocks a repeat until reconciled"):
+            self.assertIn(needle, rule)
+        plan_ = {"frame": {"author": "builder", "performers": ["builder"],
+                           "allow": {"probe": ["bin/dedic-ssh", "19511041", "hostname", "-s"]}, "once": ["probe"]}}
+        seen = []
+
+        def say(key, *args):
+            seen.append(key)
+            return " ".join(str(a) for a in args) if args else key
+
+        lines = plan_draft.card_lines(plan_, say)
+        self.assertIn("draft.card_once", seen)
+        self.assertIn("draft.card_once_rule", seen)
+        self.assertLessEqual(len(lines), 4)
+        self.assertTrue(all(len(l) <= 200 for l in lines))
+        # the local journal carries no permit records: the tool has no mandate route, so local marks never limit a Once
+        # operation (the check/reserve/permit settlement lives in the plugin's mandate route; D102)
+        self.assertEqual([r for r in self.journal() if r.get("ev") == "permit"], [])
+        self.assertIn("probe2", out)
+        self.as_("builder")
+        self.assertEqual(pb("done", "probe2", "0100-check", "--proof", "ok")[0], 0)
+        self.assertEqual([r for r in self.journal("probe2") if r.get("ev") == "permit"], [])
+
+    def test_finish_needs_an_evidence_per_criterion(self):
+        text = draft_text(DRAFT_STEP, must="Must: the output names host-a 200\nMust: the disk shows 40 free",
+                          extra="Require: the host answers")
+        self.agree_draft("probe", text)
+        self.as_("builder")
+        # a step in an open attempt refuses the finish and records nothing
+        self.assertEqual(pb("start", "probe", "0100-check")[0], 0)
+        rc, _out, err = pb("draft", "finish", "probe", "--must", "1=hostname host-a", "--must", "2=40G free")
+        self.assertEqual(rc, 1)
+        self.assertIn("0100-check", err)
+        self.assertIn("attempt", err)
+        self.assertFalse(any(r.get("ev") == "finish" for r in self.journal()))
+        self.assertEqual(pb("wait", "probe", "0100-check", "--why", "require: not yet")[0], 0)
+        # a missing criterion is refused naming it and records nothing
+        n = len(self.journal())
+        rc, _out, err = pb("draft", "finish", "probe", "--must", "1=hostname host-a")
+        self.assertEqual(rc, 1)
+        self.assertIn("the disk shows 40 free", err)
+        self.assertIn("no evidence", err)
+        self.assertEqual(len(self.journal()), n)
+        # malformed, out-of-range, duplicate and empty evidences are refused too
+        for bad, needle in ((["1hostname"], "an evidence is --must <n>=<evidence>"),
+                            (["1=hostname host-a", "2=x", "3=x"], "3 is not one of them"),
+                            (["1=hostname host-a", "1=again", "2=40G free"], "Must: 1 is given twice"),
+                            (["1=", "2=40G free"], "has no evidence")):
+            args = ["draft", "finish", "probe"]
+            for x in bad:
+                args += ["--must", x]
+            rc, _out, err = pb(*args)
+            self.assertEqual(rc, 1, bad)
+            self.assertIn(needle, err, bad)
+            self.assertEqual(len(self.journal()), n)
+        # another role may not finish the draft
+        self.as_("worker-7")
+        rc, _out, err = pb("draft", "finish", "probe", "--must", "1=hostname host-a", "--must", "2=40G free")
+        self.assertEqual(rc, 1)
+        self.assertIn("author or a performer", err)
+        self.as_("builder")
+        # finish with every evidence: recorded with the actor and the time, no card, no press
+        rc, _out, err = pb("draft", "finish", "probe", "--must", "1=hostname host-a", "--must", "2=40G free")
+        self.assertEqual(rc, 0, err)
+        fins = [r for r in self.journal() if r.get("ev") == "finish"]
+        self.assertEqual(len(fins), 1)
+        self.assertEqual(fins[0]["by"], "builder")
+        self.assertEqual(fins[0]["proof"], "the output names host-a 200: hostname host-a; the disk shows 40 free: 40G free")
+        self.assertTrue(fins[0].get("t"))
+        _t, _p, _sha, st = cli_load("probe")
+        self.assertEqual(st["status"], "done")
+        self.assertTrue(st.get("finished"))
+        self.assertEqual(plan_cards.cards("probe"), {})
+        self.assertEqual(self.spawned, [])
+        rc, out, _err = pb("show", "probe")
+        self.assertIn("draft finished", out)
+        self.assertIn("hostname host-a", out)
+        # finished is finished: a second finish is refused
+        rc, _out, err = pb("draft", "finish", "probe", "--must", "1=a", "--must", "2=b")
+        self.assertEqual(rc, 1)
+        self.assertIn("already finished", err)
+        # an ordinary playbook is not finished as a draft
+        plan_store.write("flex", FLEX)
+        rc, _out, err = pb("draft", "finish", "flex", "--must", "1=a")
+        self.assertEqual(rc, 1)
+        self.assertIn("not a draft playbook", err)
+
+    def test_export_writes_a_checked_concept_and_carries_no_marks(self):
+        text = draft_text(DRAFT_STEP + "\n\n" + DRAFT_STEP2, must="Must: the output names host-a 200\nMust: the disk shows 40 free")
+        self.agree_draft("probe", text)
+        self.as_("builder")
+        self.assertEqual(pb("start", "probe", "0100-check")[0], 0)
+        self.assertEqual(pb("done", "probe", "0100-check", "--proof", "ok")[0], 0)
+        self.assertEqual(pb("start", "probe", "0200-more")[0], 0)
+        self.assertEqual(pb("done", "probe", "0200-more", "--proof", "ok")[0], 0)
+        before_journal = list(self.journal())
+        _t0, _p0, _sha0, st0 = cli_load("probe")
+        outdir = os.path.join(self.tmp, "exported")
+        rc, out, err = pb("draft", "export", "probe", outdir)
+        self.assertEqual(rc, 0, err)
+        self.assertTrue(os.path.isfile(os.path.join(outdir, "playbook.md")))
+        self.assertTrue(os.path.isfile(os.path.join(outdir, "values.env")))
+        with open(os.path.join(outdir, "playbook.md"), encoding="utf-8") as f:
+            md = f.read()
+        with open(os.path.join(outdir, "values.env"), encoding="utf-8") as f:
+            self.assertIn("# concept:", f.read())
+        self.assertIn("# Playbook: draft probe", md)
+        self.assertIn("Goal: check the host", md)
+        self.assertIn("Mode: strict", md)
+        self.assertIn("step 0100-check", md)
+        self.assertIn("step 0200-more", md)
+        self.assertLess(md.index("step 0100-check"), md.index("step 0200-more"))
+        for bad in ("Author:", "Performers:", "Allow ", "Order:", "Once:", "Require:", "Must:", "Attempts:"):
+            self.assertNotIn(bad, md)
+        # every Must: criterion is a checkable ensure of the last step, after its own ensure (the first step carries none)
+        self.assertIn("ensure `bin/dedic-ssh 19511041 hostname -s` returns host-a; the output names host-a 200; the disk shows 40 free",
+                      md.replace("  ", " "))
+        first_part = md.split("step 0200-more")[0]
+        self.assertNotIn("the output names host-a 200", first_part)
+        self.assertNotIn("the disk shows 40 free", first_part)
+        # the exported folder passes check as a separate playbook, with nothing carried from the draft run
+        self.assertEqual(pb("new", "exported", "--concept", os.path.join(outdir, "playbook.md"), "--values",
+                            os.path.join(outdir, "values.env"))[0], 0)
+        rc, _out, err = pb("check", "exported")
+        self.assertEqual(rc, 0, err)
+        _t1, _p1, _sha1, st1 = cli_load("exported")
+        self.assertEqual(st1["status"], "draft")
+        self.assertTrue(all(m == "wait" for m in st1["marks"].values()))
+        self.assertFalse(any(r.get("ev") == "approve" for r in plan_store.journal("exported")))
+        # the export changed no record of the draft run
+        self.assertEqual(self.journal(), before_journal)
+        _t2, _p2, _sha2, st2 = cli_load("probe")
+        self.assertEqual((st2["status"], st2.get("finished")), (st0["status"], st0.get("finished")))
+        # --inline-values writes one playbook.md, no values.env, and it checks too
+        outdir2 = os.path.join(self.tmp, "exported-inline")
+        rc, _out, err = pb("draft", "export", "probe", outdir2, "--inline-values")
+        self.assertEqual(rc, 0, err)
+        self.assertTrue(os.path.isfile(os.path.join(outdir2, "playbook.md")))
+        self.assertFalse(os.path.exists(os.path.join(outdir2, "values.env")))
+        self.assertEqual(pb("new", "inline-export", "--from", os.path.join(outdir2, "playbook.md"))[0], 0)
+        rc, _out, err = pb("check", "inline-export")
+        self.assertEqual(rc, 0, err)
+        # a draft run with no revisions has nothing to export
+        self.write_draft(draft_text(DRAFT_STEP), "fresh")
+        rc, _out, err = pb("draft", "export", "fresh", os.path.join(self.tmp, "none"))
+        self.assertEqual(rc, 1)
+        self.assertIn("no step revisions", err)
+        # an ordinary playbook is not exported as a draft
+        plan_store.write("flex", FLEX)
+        rc, _out, err = pb("draft", "export", "flex", os.path.join(self.tmp, "export-flex"))
+        self.assertEqual(rc, 1)
+        self.assertIn("not a draft playbook", err)
+
+    def test_export_keeps_the_criteria_as_ensure_and_closes_nothing(self):
+        step_note = DRAFT_STEP.replace("  say:     Check the host", "  say:     Check the host\n  note:    why this step")
+        text = draft_text(step_note + "\n\n" + DRAFT_STEP2, must="Must: the output names host-a 200\nMust: the disk shows 40 free")
+        self.agree_draft("probe", text)
+        self.as_("builder")
+        self.assertEqual(pb("start", "probe", "0100-check")[0], 0)  # the step stays open
+        before = list(self.journal())
+        _t0, _p0, _sha0, st0 = cli_load("probe")
+        outdir = os.path.join(self.tmp, "open-export")
+        rc, _out, err = pb("draft", "export", "probe", outdir)
+        self.assertEqual(rc, 0, err)
+        with open(os.path.join(outdir, "playbook.md"), encoding="utf-8") as f:
+            md = f.read()
+        # a note needs flexible, chosen as the default here
+        self.assertIn("Mode: flexible", md)
+        self.assertIn("note:", md)
+        self.assertIn("ensure `bin/dedic-ssh 19511041 hostname -s` returns host-a; the output names host-a 200; the disk shows 40 free",
+                      md.replace("  ", " "))
+        for bad in ("Author:", "Performers:", "Allow ", "Order:", "Once:", "Require:", "Must:", "Attempts:"):
+            self.assertNotIn(bad, md)
+        self.assertEqual(pb("new", "exported-open", "--concept", os.path.join(outdir, "playbook.md"), "--values",
+                            os.path.join(outdir, "values.env"))[0], 0)
+        rc, _out, err = pb("check", "exported-open")
+        self.assertEqual(rc, 0, err)
+        # the export changed no record and closed nothing: the open step is still open
+        self.assertEqual(self.journal(), before)
+        self.assertFalse(any(r.get("ev") == "finish" for r in self.journal()))
+        _t1, _p1, _sha1, st1 = cli_load("probe")
+        self.assertEqual(st1["marks"]["0100-check"], "run")
+        self.assertEqual(st1["status"], st0["status"])
+        self.assertTrue(st1["current"])
+        # --mode strict refuses a note
+        strict_dir = os.path.join(self.tmp, "strict-refused")
+        rc, _out, err = pb("draft", "export", "probe", strict_dir, "--mode", "strict")
+        self.assertEqual(rc, 1)
+        self.assertIn("step 0100-check has note: a strict playbook refuses a note — export with --mode flexible", err)
+        self.assertFalse(os.path.exists(os.path.join(strict_dir, "playbook.md")))
+
+    def test_export_of_a_concept_keeps_its_values_or_inlines_them(self):
+        concept = draft_text(DRAFT_STEP).replace("Goal: check the host", "Goal: check ${HOST} of ${PLAN}")
+        d = os.path.join(self.tmp, "valued-src")
+        os.makedirs(d)
+        concept_p, values_p = os.path.join(d, "playbook.md"), os.path.join(d, "values.env")
+        with open(concept_p, "w", encoding="utf-8") as f:
+            f.write(concept)
+        with open(values_p, "w", encoding="utf-8") as f:
+            f.write('HOST="host-a"\n')
+        self.assertEqual(pb("new", "valued", "--concept", concept_p, "--values", values_p)[0], 0)
+        out = self.agree_prompt({"session_id": "human", "prompt": "/playbook agree valued", "cwd": self.project})
+        self.assertIn("agreed valued", out)
+        self.as_("builder")
+        self.assertEqual(pb("start", "valued", "0100-check")[0], 0)
+        self.assertEqual(pb("done", "valued", "0100-check", "--proof", "ok")[0], 0)
+        outdir = os.path.join(self.tmp, "valued-export")
+        rc, _out, err = pb("draft", "export", "valued", outdir)
+        self.assertEqual(rc, 0, err)
+        with open(os.path.join(outdir, "playbook.md"), encoding="utf-8") as f:
+            md = f.read()
+        with open(os.path.join(outdir, "values.env"), encoding="utf-8") as f:
+            vals = f.read()
+        self.assertIn("Goal: check ${HOST} of ${PLAN}", md)
+        self.assertIn('HOST="host-a"', vals)
+        self.assertNotIn("PLAN", vals)
+        self.assertEqual(pb("new", "valued-export", "--concept", os.path.join(outdir, "playbook.md"),
+                            "--values", os.path.join(outdir, "values.env"))[0], 0)
+        rc, _out, err = pb("check", "valued-export")
+        self.assertEqual(rc, 0, err)
+        inline = os.path.join(self.tmp, "valued-inline")
+        rc, _out, err = pb("draft", "export", "valued", inline, "--inline-values")
+        self.assertEqual(rc, 0, err)
+        with open(os.path.join(inline, "playbook.md"), encoding="utf-8") as f:
+            md2 = f.read()
+        self.assertIn("Goal: check host-a of valued", md2)
+        self.assertFalse(os.path.exists(os.path.join(inline, "values.env")))
+        self.assertEqual(pb("new", "valued-export-inline", "--from", os.path.join(inline, "playbook.md"))[0], 0)
+        rc, _out, err = pb("check", "valued-export-inline")
+        self.assertEqual(rc, 0, err)
+
 def cli_load(name):
     from aipb import plan as cli
     return cli.load(name)

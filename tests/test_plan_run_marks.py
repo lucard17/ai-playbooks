@@ -43,6 +43,8 @@ class Server:
         self.calls = []
         self.detail = detail()
         self.mark = None   # a fixed (kind, body) answer to a mark
+        self.finish = None  # a fixed (kind, body) answer to the draft finish route
+        self.version_text = ""
         self.approvers = ["alice"]
         self.agreement_approvers = []
 
@@ -50,6 +52,9 @@ class Server:
         self.calls.append((method, route, json.loads(body) if body else None))
         if route == "/api/v1/runs/%s" % RUN and method == "GET":
             return bridge.ApiResult("ok", json.dumps(self.detail))
+        if route == "/api/v1/runs/%s/finish" % RUN:
+            kind, answer = self.finish or ("ok", {"run": RUN, "finished": True, "dup": False, "event": {"ev": "finish"}})
+            return bridge.ApiResult(kind, json.dumps(answer))
         if route == "/api/v1/runs/%s/marks" % RUN:
             if self.mark:
                 return bridge.ApiResult(self.mark[0], json.dumps(self.mark[1]))
@@ -60,7 +65,8 @@ class Server:
                                                       "fold": {"marks": marks, "status": "running"}}))
         m = re.fullmatch(r"/api/v1/playbooks/([^/]+)/versions/(\d+)", route)
         if method == "GET" and m:
-            return bridge.ApiResult("ok", json.dumps({"n": int(m.group(2)), "approvers": self.approvers, "playbook": m.group(1)}))
+            return bridge.ApiResult("ok", json.dumps({"n": int(m.group(2)), "approvers": self.approvers, "playbook": m.group(1),
+                                                      "text": self.version_text}))
         m = re.fullmatch(r"/api/v1/playbooks/([^/]+)/agreement", route)
         if method == "GET" and m:
             return bridge.ApiResult("ok", json.dumps({"playbook": m.group(1), "approvers": self.agreement_approvers}))
@@ -333,6 +339,85 @@ class RunMarks(PlanWorld):
         self.assertIn("wait", out)
         self.assertIn("require: not yet", out)
 
+
+
+    def test_draft_finish_posts_the_evidence_and_prints_the_refusal(self):
+        import os
+        self.server.detail = detail(phase="running")
+        self.server.detail.update({"mode": "draft", "frame": {"must": ["the output names host-a 200"]}, "digest": DIGEST})
+        rc, out, err = pb("draft", "finish", RUN, "--must", "1=printed host-a 200")
+        self.assertEqual(rc, 0, err)
+        calls = [c for c in self.server.calls if c[1] == "/api/v1/runs/%s/finish" % RUN]
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0][0], "POST")
+        self.assertEqual(calls[0][2]["evidence"], [{"must": "the output names host-a 200", "evidence": "printed host-a 200"}])
+        self.assertIn("sid", calls[0][2])
+        self.assertIn("finished", out)
+        # a repeated finish of the same session says it was already finished
+        self.server.finish = ("ok", {"run": RUN, "finished": True, "dup": True, "event": {"ev": "finish"}})
+        rc, out, err = pb("draft", "finish", RUN, "--must", "1=printed host-a 200")
+        self.assertEqual(rc, 0, err)
+        self.assertIn("(already finished)", out)
+        # a missing criterion is refused here, before the finish route is asked
+        n = len([c for c in self.server.calls if c[1].endswith("/finish")])
+        rc, _out, err = pb("draft", "finish", RUN)
+        self.assertEqual(rc, 1)
+        self.assertIn("no evidence", err)
+        self.assertEqual(len([c for c in self.server.calls if c[1].endswith("/finish")]), n)
+        # the plugin's refusal is printed as it said it
+        self.server.finish = ("client", {"error": "the criterion «the output names host-a 200» has no evidence"})
+        rc, _out, err = pb("draft", "finish", RUN, "--must", "1=printed host-a 200")
+        self.assertEqual(rc, 1)
+        self.assertIn("the criterion «the output names host-a 200» has no evidence", err)
+        # a run that is not a draft is refused before the route
+        self.server.finish = None
+        self.server.detail["mode"] = ""
+        del self.server.detail["frame"]
+        n = len(self.server.calls)
+        rc, _out, err = pb("draft", "finish", RUN, "--must", "1=x")
+        self.assertEqual(rc, 1)
+        self.assertIn("not a draft", err)
+        self.assertEqual([c for c in self.server.calls[n:] if c[1].endswith("/finish")], [])
+        _ = os
+
+    def test_draft_export_reads_the_version_and_revisions_and_show_reads_the_finish(self):
+        import os
+        import tempfile
+        rev = {"num": "0100-check", "who": "builder", "say": "Check", "do": "do `probe -s`",
+               "done": "`probe -s` returns 0", "if_not": {"kind": "stop", "n": 0, "text": "", "run": ""}}
+        concept = ("# Playbook: probe\nGoal: check\nMode: draft\nAuthor: builder\nPerformers: builder\n"
+                   "Allow probe: probe -s\nMust: the output names host-a 200\nAttempts: 5\n\n```playbook\n"
+                   "step 0100-check\n  who:     builder\n  do      `probe -s`\n  ensure  `probe -s` returns 0\n"
+                   "  else    stop\n```\n")
+        self.server.detail = detail(phase="running", marks=("wait",), who=("builder",), events=[
+            {"ev": "revision", "step": "0100-check", "rev": 1, "text": rev, "fp": "x"}])
+        self.server.detail.update({"mode": "draft", "playbook": "probe", "version": 1, "frame": {
+            "must": ["the output names host-a 200"], "allow": {"probe": ["probe", "-s"]},
+            "author": "builder", "performers": ["builder"]}})
+        self.server.version_text = concept
+        with tempfile.TemporaryDirectory() as tmp:
+            outdir = os.path.join(tmp, "plugin-export")
+            rc, _out, err = pb("draft", "export", RUN, outdir)
+            self.assertEqual(rc, 0, err)
+            with open(os.path.join(outdir, "playbook.md"), encoding="utf-8") as f:
+                md = f.read()
+            self.assertIn("step 0100-check", md)
+            self.assertIn("ensure `probe -s` returns 0; the output names host-a 200", md.replace("  ", " "))
+            self.assertNotIn("Author:", md)
+            self.assertEqual([c for c in self.server.calls if c[0] != "GET"], [])
+            # a run that is not a draft is refused
+            self.server.detail.pop("mode")
+            self.server.detail.pop("frame")
+            rc, _out, err = pb("draft", "export", RUN, os.path.join(tmp, "plugin-export-2"))
+            self.assertEqual(rc, 1)
+            self.assertIn("not a draft", err)
+        # show reads the finish record of the current digest
+        self.server.detail = detail(phase="finished", marks=("done",), who=("builder",), events=[
+            {"ev": "finish", "by": "builder", "proof": "the output names host-a 200: printed host-a 200", "sha": DIGEST}])
+        self.server.detail.update({"mode": "draft", "digest": DIGEST})
+        rc, out, err = pb("show", RUN)
+        self.assertEqual(rc, 0, err)
+        self.assertIn("draft finished by builder: the output names host-a 200: printed host-a 200", out)
 
 class Skip(PlanWorld):
     """`skip <run-id> <step> --why "…"` of a plugin run sends the mark; a short ordinary step may be done or failed as its first mark;
@@ -969,7 +1054,6 @@ class DraftConfirmGo(ConfirmGoBase):
         gos = [e for e in self.server.events if e["ev"] == "go"]
         starts = [e for e in self.server.events if e["ev"] == "start"]
         self.assertEqual((gos[-1]["rev"], starts[-1]["rev"]), (2, 2))
-
 
 class VariantRunMarks(RunMarks):
     def _variant_detail(self):

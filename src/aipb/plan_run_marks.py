@@ -20,6 +20,7 @@ from . import bridge, plan_cards, plan_format, plan_guard, plan_links, plan_runs
 RUN_ID = re.compile(r"run-[0-9a-f]{12}")  # the plugin's ids: `run-` and six random bytes in hex (server/request.go newRunID)
 ROUTE = "/api/v1/runs/%s"
 REVISION = "/api/v1/runs/%s/revision"
+FINISH = "/api/v1/runs/%s/finish"
 PAUSE = "/api/v1/runs/%s/pause"
 PAUSE_FOR = re.compile(r"([0-9]+)([mh])")
 PAUSE_MIN, PAUSE_MAX = 60, 14400  # 1m to 4h
@@ -397,6 +398,37 @@ def register_step(cfg: dict, run: str, step: str) -> int:
     return 0
 
 
+def finish(cfg: dict, run: str, specs: List[str]) -> int:
+    """`aipb playbook draft finish <run-id> --must <n>=<evidence> …`: the completion record of a plugin draft run through the
+    plugin's finish route (D16, D102). The plugin judges the evidence and the state again; a refusal is printed as it said it."""
+    from . import plan_draft
+    d, err = fetch(cfg, run)
+    if d is None:
+        return _fail(err)
+    if d.get("mode") != "draft" and not isinstance(d.get("frame"), dict):
+        return _fail("run %s is not a draft run: a draft finish is for Mode: draft" % run)
+    frame = d.get("frame") if isinstance(d.get("frame"), dict) else {}
+    crit = [str(c) for c in (frame.get("must") or [])]
+    evs, err = plan_draft.must_evidence(crit, specs)
+    if err:
+        return _fail(err)
+    body = {"evidence": [{"must": c, "evidence": e} for c, e in evs],
+            "sid": os.environ.get("CLAUDE_CODE_SESSION_ID", "")}
+    res = bridge.api(cfg, "POST", FINISH % run, json.dumps(body), timeout=plan_runs.TIMEOUT * 5, grace=plan_runs.GRACE)
+    if not res.ok:
+        return _fail("the plugin refuses: " + plan_runs._reason(res)) if res.kind == "client" else _fail(
+            "the plugin did not answer (%s): nothing was marked" % res.reason())
+    answer = res.json()
+    if not isinstance(answer, dict) or answer.get("finished") is not True:
+        return _fail("the plugin's answer is not understood: %.200s" % res.out.strip())
+    print("aipb playbook: draft %s finished with evidence for %d Must: criteria%s." % (
+        run, len(crit), " (already finished)" if answer.get("dup") else ""))
+    link = plan_links.run_link(plan_links.site(cfg), run)
+    if link:
+        print("link: " + link)
+    return 0
+
+
 def pause_seconds(for_: str) -> int:
     """The seconds of a pause's `--for`, or 0 when it is not a number and m or h from 1m to 4h."""
     m = PAUSE_FOR.fullmatch(for_ or "")
@@ -479,6 +511,10 @@ def show(cfg: dict, run: str, explanations: bool = False) -> int:
         print("Mode: flexible — %d variants in %d steps" % (n, m))
     elif d.get("mode") == "draft":
         print("Mode: draft")
+        fin = next((e for e in reversed(d.get("events") or [])
+                    if isinstance(e, dict) and e.get("ev") == "finish" and e.get("sha") == (d.get("digest") or "")), None)
+        if fin:
+            print("draft finished by %s: %s" % (fin.get("by") or "?", fin.get("proof") or ""))
     for s in d["steps"]:
         vs = [str(x) for x in (s.get("variants") or []) if isinstance(x, str)]
         print("  step %s «%s» — %s — %s%s%s%s%s" % (plan_cards.name(s), plan_cards.spoken(s), s.get("who") or "?", s.get("mark") or "wait",

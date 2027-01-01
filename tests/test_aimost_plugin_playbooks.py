@@ -25,14 +25,18 @@ def load_plugin():
 class Fake:
     """Stands in for aimost.cli_api: records the call and answers what the test set."""
 
-    def __init__(self, status=200, body=None, error=None):
+    def __init__(self, status=200, body=None, error=None, answers=None):
         self.status, self.body, self.error = status, body, error
+        self.answers = list(answers) if answers is not None else None
         self.calls = []
 
     def call(self, role, via, method, path, data, timeout):
         self.calls.append({"role": role, "via": via, "method": method, "path": path, "data": data, "timeout": timeout})
         if self.error is not None:
             raise self.error
+        if self.answers is not None:
+            i = min(len(self.calls) - 1, len(self.answers) - 1)
+            return self.answers[i]
         return self.status, self.body
 
 
@@ -64,7 +68,7 @@ class PlaybooksPlugin(unittest.TestCase):
 
     def test_name_version_and_kinds(self):
         self.assertEqual(self.plugin.NAME, "playbooks")
-        self.assertEqual(self.plugin.VERSION, "0.5.0")
+        self.assertEqual(self.plugin.VERSION, "0.6.0")
         self.assertEqual(tuple(self.plugin.KINDS), ("grant",))
 
     def test_register_registers_the_grant(self):
@@ -183,6 +187,71 @@ class PlaybooksPlugin(unittest.TestCase):
         self.install(status=200, body=b'["ok"]')
         self.assertIsNone(self.plugin.grant("deployer", "echo hi", {}))
 
+
+    def test_a_plain_command_makes_one_call_without_reserve(self):
+        for body in ({"ok": True, "why": "covered: step's command", "run": "run-1", "step": "0100"},
+                     {"ok": True, "why": "covered: step's command", "run": "run-1", "step": "0100", "once": ""}):
+            self.install(status=200, body=json.dumps(body).encode())
+            self.assertEqual(self.plugin.grant("ops", "echo hi", {}), "ai-playbooks: covered: step's command")
+            self.assertEqual(len(self.fake.calls), 1)
+            self.assertNotIn("reserve", self.fake.calls[0]["path"])
+
+    def test_a_one_time_operation_checks_then_reserves(self):
+        ok = json.dumps({"ok": True, "why": "covered: step's command", "run": "run-1", "step": "0100", "once": "probe"}).encode()
+        self.install(answers=[(200, ok), (200, ok)])
+        command = "bin/dedic-ssh 19511041 hostname -s"
+        self.assertEqual(self.plugin.grant("ops", command, {}), "ai-playbooks: covered: step's command")
+        self.assertEqual(len(self.fake.calls), 2)
+        c1, c2 = self.fake.calls
+        self.assertNotIn("reserve", c1["path"])
+        self.assertIn("reserve=1", c2["path"])
+        q1 = urllib.parse.parse_qs(urllib.parse.urlsplit(c1["path"]).query)
+        q2 = urllib.parse.parse_qs(urllib.parse.urlsplit(c2["path"]).query)
+        self.assertEqual(q1.get("command"), [command])
+        self.assertEqual(q2.get("command"), [command])
+        self.assertEqual(q2.get("reserve"), ["1"])
+        self.assertEqual(q1.get("role"), q2.get("role"))
+
+    def test_a_refused_reserve_returns_the_reason(self):
+        class NoGrant:
+            def __init__(self, why):
+                self.why = why
+
+            def __bool__(self):
+                return False
+
+        check = json.dumps({"ok": True, "why": "covered", "run": "run-1", "step": "0100", "once": "probe"}).encode()
+        why = "the command is not of step 0100 of run run-1: the operation «probe» is one-time: its permit was given to alice at 2027-01-01 12:00 UTC"
+        refused = json.dumps({"ok": False, "kind": "command", "why": why, "run": "run-1", "step": "0100"}).encode()
+        self.install(no_grant=NoGrant, answers=[(200, check), (200, refused)])
+        got = self.plugin.grant("ops", "bin/dedic-ssh 19511041 hostname -s", {})
+        self.assertIsInstance(got, NoGrant)
+        self.assertFalse(got)
+        self.assertEqual(got.why, why)
+        self.assertEqual(len(self.fake.calls), 2)
+        self.assertIn("reserve=1", self.fake.calls[1]["path"])
+
+    def test_a_reserve_that_fails_abstains_without_a_retry(self):
+        check = json.dumps({"ok": True, "why": "covered", "run": "run-1", "step": "0100", "once": "probe"}).encode()
+        for second in ((500, check), (200, b"not json"), (200, json.dumps({"ok": False, "why": "the run has no go"}).encode())):
+            self.install(answers=[(200, check), second])
+            self.assertIsNone(self.plugin.grant("ops", "bin/dedic-ssh 19511041 hostname -s", {}))
+            self.assertEqual(len(self.fake.calls), 2)
+
+    def test_a_refused_check_makes_no_reserve_call(self):
+        class NoGrant:
+            def __init__(self, why):
+                self.why = why
+
+            def __bool__(self):
+                return False
+
+        refused = json.dumps({"ok": False, "kind": "command", "why": "not in the frame", "run": "run-1", "step": "0100"}).encode()
+        self.install(no_grant=NoGrant, status=200, body=refused)
+        got = self.plugin.grant("ops", "bin/dedic-ssh 19511041 hostname -s", {})
+        self.assertEqual(got.why, "not in the frame")
+        self.assertEqual(len(self.fake.calls), 1)
+        self.assertNotIn("reserve", self.fake.calls[0]["path"])
 
     def test_a_step_mark_asks_the_mandate_for_its_run(self):
         self.install(status=200, body=json.dumps({"ok": True, "why": "the grant #1 to role ops covers the command: step's mark", "run": "run-37bd56371c68", "step": "0100-spec"}).encode())
