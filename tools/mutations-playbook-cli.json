@@ -55,8 +55,8 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "    if s.get(\"confirm\") == \"yes\" and not (go_given(name, s[\"num\"], sha) or group_go(plan, name, s, sha)):",
-  "new": "    if False:",
+  "old": "    if s.get(\"confirm\") == \"yes\" and not (go_given(name, s[\"num\"], sha, plan) or group_go(plan, name, s, sha)):\n        if not ask_go(cfg, name, plan, s, sha):",
+  "new": "    if False:\n        if not ask_go(cfg, name, plan, s, sha):",
   "why": "a Confirm step starts without the go"
  },
  {
@@ -67,8 +67,8 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "        if p is None or p.returncode != 0:\n            return False\n        record = bridge.confirm_record(p)",
-  "new": "        if False:\n            return False\n        record = bridge.confirm_record(p)",
+  "old": "        if p is None or p.returncode != 0:\n            return None\n        record = bridge.confirm_record(p)",
+  "new": "        if False:\n            return None\n        record = bridge.confirm_record(p)",
   "why": "a declined go counts"
  },
  {
@@ -103,8 +103,8 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "    if s.get(\"confirm\") == \"yes\" and not (go_given(name, s[\"num\"], sha) or group_go(plan, name, s, sha)):",
-  "new": "    if s.get(\"confirm\") == \"yes\" and not (go_given(name, s[\"num\"], sha) or True):",
+  "old": "    pending = None\n    if s.get(\"confirm\") == \"yes\" and not (go_given(name, s[\"num\"], sha, plan) or group_go(plan, name, s, sha)):\n        press = ask_go_press(cfg, name, plan, s, sha)",
+  "new": "    pending = None\n    if s.get(\"confirm\") == \"yes\" and not (go_given(name, s[\"num\"], sha, plan) or True):\n        press = ask_go_press(cfg, name, plan, s, sha)",
   "why": "a confirm step starts without the go"
  },
  {
@@ -247,7 +247,7 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "    if why and ev == \"wait\" and not (s.get(\"require\") or \"\").strip():\n        raise ValueError(\"step %s has nothing to wait for: it has no require\" % s[\"num\"])",
+  "old": "    if why and ev == \"wait\" and not (s.get(\"require\") or \"\").strip() and not ((plan or {}).get(\"frame\") or {}).get(\"require\"):\n        raise ValueError(\"step %s has nothing to wait for: it has no require\" % s[\"num\"])",
   "new": "    if False:\n        raise ValueError(\"step %s has nothing to wait for: it has no require\" % s[\"num\"])",
   "why": "a local wait is allowed on a step without require"
  },

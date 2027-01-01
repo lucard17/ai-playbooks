@@ -654,7 +654,7 @@ def _hash_git(p: str) -> str:
 
 def files(src: dict) -> Dict[str, Optional[str]]:
     """{key: sha256 | None} of the files now (None — missing or unreadable), of the bytes as git reads them; a file of the
-    case folder carries a `\tx` suffix after the hash when it is executable. In a flexible playbook a plan-carrying file
+    case folder carries a `\tx` suffix after the hash when it is executable. In a flexible or draft playbook a plan-carrying file
     (`concept`, `include:`) carries its contract sha instead."""
     out, texts = {}, {}
     for k in keys(src):
@@ -807,7 +807,7 @@ def _mask_lines(text: str, cuts: set, drops: set) -> str:
 
 
 def contract_shas(concept_text: str, includes: Dict[str, str], plan_key: str = "concept") -> Optional[Tuple[Dict[str, str], Dict[str, str]]]:
-    """(masked texts, contract shas) of a flexible playbook's plan-carrying file and its includes; None when the text does not
+    """(masked texts, contract shas) of a flexible or draft playbook's plan-carrying file and its includes; None when the text does not
     parse (or cannot be masked). The say/note spans come from the parse of the spliced text and are mapped back to the
     file each line is written in. For a strict playbook (or a table plan) masked is the text itself and the contract sha is
     the sha256 of the bytes. `includes` maps the cleaned directive path to the file's text."""
@@ -822,13 +822,20 @@ def contract_shas(concept_text: str, includes: Dict[str, str], plan_key: str = "
         body = plan_blocks.block_body_lines(spliced)
         if body is None:
             return None
-        drops: Dict[str, set] = {}
+        total: Dict[str, Dict[int, int]] = {}
+        hit: Dict[str, Dict[int, int]] = {}
+        for kind, key, line in origins:
+            dest = plan_key if kind == "concept" else "include:" + key
+            total.setdefault(dest, {})[line] = total.get(dest, {}).get(line, 0) + 1
         for idx in body:
             if idx < 0 or idx >= len(origins):
                 return None
             kind, key, line = origins[idx]
             dest = plan_key if kind == "concept" else "include:" + key
-            drops.setdefault(dest, set()).add(line)
+            hit.setdefault(dest, {})[line] = hit.get(dest, {}).get(line, 0) + 1
+        drops: Dict[str, set] = {}
+        for dest, lines in total.items():
+            drops[dest] = {ln for ln, n in lines.items() if hit.get(dest, {}).get(ln, 0) >= n}
         m = _mask_lines(concept_text, set(), drops.get(plan_key, set()))
         masked[plan_key], shas[plan_key] = m, plan_format.sha(DRAFT_HEAD + m)
         for k, t in includes.items():
@@ -894,7 +901,7 @@ def _contract_map_for_src(src: dict, texts: Dict[str, Optional[str]]) -> Optiona
     res = contract_shas(concept_text, includes, plan_key="concept")
     if res is None:
         if _has_nonstrict_mode(concept_text, *includes.values()):
-            raise ValueError("the flexible playbook has no contract sha: the concept as written does not parse "
+            raise ValueError("the playbook has no contract sha: the concept as written does not parse "
                              "(a value inside Mode or a step can change how the playbook reads)")
         return None
     _, shas = res

@@ -730,6 +730,13 @@ class ConfirmGo(PlanWorld):
         self.assertTrue(plan_run_marks.go_given(g, member))  # a start of a member does not take the group's go back
         g["events"].append({"ev": "take", "step": "2", "sha": "d"})
         self.assertFalse(plan_run_marks.go_given(g, member))  # a take does
+        # a draft go counts only for the current revision (rev and fp)
+        dr = {"digest": "d", "mode": "draft", "steps": [member],
+              "events": [{"ev": "revision", "step": "1", "rev": 1, "fp": "f1"},
+                         {"ev": "go", "step": "1", "sha": "d", "rev": 1, "fp": "f1"}]}
+        self.assertTrue(plan_run_marks.go_given(dr, member))
+        dr["events"].append({"ev": "revision", "step": "1", "rev": 2, "fp": "f2"})
+        self.assertFalse(plan_run_marks.go_given(dr, member))
 
 
 class VariantRunMarks(RunMarks):

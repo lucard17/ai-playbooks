@@ -95,8 +95,10 @@ def _check(cfg: dict, d: dict, step: str, ev: str) -> Tuple[Optional[dict], str,
     if ev != "decide":
         mark = s.get("mark") or "wait"
         st = {"marks": {s["num"]: mark}, "holder": {s["num"]: {"as": s.get("by")}} if s.get("by") and mark in READY else {}}
+        frame_req = "\n".join(d.get("frame", {}).get("require") or []) if isinstance(d.get("frame"), dict) else ""
         why = plan_guard.state_refusal(st, {"num": s["num"], "who": s.get("who") or "", "kind": "step",
-                                            "require": s.get("require") or "", "confirm": s.get("confirm") or ""}, ev, me)
+                                            "require": s.get("require") or frame_req, "confirm": s.get("confirm") or ""}, ev, me,
+                                       plan={"frame": d.get("frame") or {}} if isinstance(d.get("frame"), dict) else None)
         if why == "taken":
             if ev == "wait":
                 return None, "", "step %s is held by %s: only its holder may mark it wait" % (s["num"], s.get("by"))
@@ -135,10 +137,22 @@ def go_given(d: dict, s: dict) -> bool:
     if group:
         members |= {str(x.get("num")) for x in d.get("steps") or [] if (x.get("group") or "") == group}
     digest = d.get("digest") or ""
+    draft = d.get("mode") == "draft" or isinstance(d.get("frame"), dict)
+    revs = {}
+    if draft:
+        for e in d.get("events") or []:
+            if isinstance(e, dict) and e.get("ev") == "revision":
+                rv = e.get("rev")
+                if isinstance(rv, int) and rv >= 1:
+                    revs[str(e.get("step"))] = (rv, e.get("fp") or "")
     given = False
     for e in d.get("events") or []:
         if not isinstance(e, dict) or str(e.get("step")) not in members or e.get("sha") != digest:
             continue
+        if draft:
+            cur = revs.get(str(e.get("step")))
+            if not cur or e.get("rev") != cur[0] or (e.get("fp") or "") != cur[1]:
+                continue
         if e.get("ev") == "go":
             given = True
         elif e.get("ev") == "take" or (not group and e.get("ev") == "start"):
@@ -324,6 +338,8 @@ def mark(cfg: dict, ev: str, run: str, step: str, proof: str = "", why: str = ""
     if ev == "start":
         if s.get("require"):
             print(require_hint(run, s["num"], s["require"]))
+        for rq in answer.get("require") or [] if isinstance(answer.get("require"), list) else []:
+            print(require_hint(run, s["num"], rq))
         if s.get("variants"):
             print("done when it is done: aipb playbook done %s %s --attempt %s --variant %s --proof \"…\"" % (
                 run, s["num"], att if isinstance(att, int) and att > 0 else "<n>",
@@ -331,8 +347,10 @@ def mark(cfg: dict, ev: str, run: str, step: str, proof: str = "", why: str = ""
         else:
             print("done when it is done: aipb playbook done %s %s --proof \"…\"" % (run, s["num"]))
     elif ev == "wait":
+        fr = d.get("frame") if isinstance(d.get("frame"), dict) else {}
+        cond = "; ".join([x for x in [s.get("require") or ""] + list(fr.get("require") or []) if x])
         print("waits for: %s — repeat aipb playbook start %s %s when it holds." % (
-            (s.get("require") or "").replace("\n", "; "), run, s["num"]))
+            cond.replace("\n", "; "), run, s["num"]))
     link = plan_links.run_link(plan_links.site(cfg), run)
     if link:
         print("link: " + link)
@@ -443,6 +461,8 @@ def show(cfg: dict, run: str, explanations: bool = False) -> int:
         n = sum(len(s.get("variants") or []) for s in d["steps"] if isinstance(s, dict))
         m = sum(1 for s in d["steps"] if isinstance(s, dict) and s.get("variants"))
         print("Mode: flexible — %d variants in %d steps" % (n, m))
+    elif d.get("mode") == "draft":
+        print("Mode: draft")
     for s in d["steps"]:
         vs = [str(x) for x in (s.get("variants") or []) if isinstance(x, str)]
         print("  step %s «%s» — %s — %s%s%s%s%s" % (plan_cards.name(s), plan_cards.spoken(s), s.get("who") or "?", s.get("mark") or "wait",
@@ -456,7 +476,8 @@ def show(cfg: dict, run: str, explanations: bool = False) -> int:
     ev = d.get("explanations_version")
     if isinstance(ev, int) and ev > 0:
         if not explanations:
-            line = "explanations: version %d has the same contract; say and note differ — aipb playbook show %s --explanations" % (ev, run)
+            line = "explanations: version %d has the same %s; say and note differ — aipb playbook show %s --explanations" % (
+                ev, "frame" if d.get("mode") == "draft" else "contract", run)
             if d.get("playbook_link"):
                 line += " — " + str(d["playbook_link"])
             print(line)
@@ -467,11 +488,14 @@ def show(cfg: dict, run: str, explanations: bool = False) -> int:
             new_text, err = _version_text(cfg, str(d.get("playbook") or ""), ev)
             if new_text is None:
                 return _fail(err)
-            print("explanations: version %d has the same contract; say and note differ (the object, operations and criteria are unchanged)" % ev)
+            print("explanations: version %d has the same %s; say and note differ (%s)" % (
+                ev, "frame" if d.get("mode") == "draft" else "contract",
+                "the frame is unchanged, the steps are revisions inside it" if d.get("mode") == "draft"
+                else "the object, operations and criteria are unchanged"))
             for line in _explanation_diff(old_text, new_text):
                 print(line)
     elif explanations:
-        print("explanations: no newer version of this contract with other explanations")
+        print("explanations: no newer version of this %s with other explanations" % ("frame" if d.get("mode") == "draft" else "contract"))
     link = plan_links.run_link(plan_links.site(cfg), run)
     if link:
         print("link: " + link)

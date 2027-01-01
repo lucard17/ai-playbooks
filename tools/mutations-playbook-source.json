@@ -391,8 +391,8 @@
  },
  {
   "file": "src/aipb/plan_source.py",
-  "old": "    if res is None:\n        if _has_nonstrict_mode(concept_text, *includes.values()):\n            raise ValueError(\"the flexible playbook has no contract sha: the concept as written does not parse \"\n                             \"(a value inside Mode or a step can change how the playbook reads)\")\n        return None",
-  "new": "    if res is None:\n        if False and _has_nonstrict_mode(concept_text, *includes.values()):\n            raise ValueError(\"the flexible playbook has no contract sha: the concept as written does not parse \"\n                             \"(a value inside Mode or a step can change how the playbook reads)\")\n        return None",
+  "old": "    if res is None:\n        if _has_nonstrict_mode(concept_text, *includes.values()):\n            raise ValueError(\"the playbook has no contract sha: the concept as written does not parse \"\n                             \"(a value inside Mode or a step can change how the playbook reads)\")\n        return None",
+  "new": "    if res is None:\n        if False and _has_nonstrict_mode(concept_text, *includes.values()):\n            raise ValueError(\"the playbook has no contract sha: the concept as written does not parse \"\n                             \"(a value inside Mode or a step can change how the playbook reads)\")\n        return None",
   "why": "a flexible concept that does not parse silently falls back to raw shas"
  },
  {

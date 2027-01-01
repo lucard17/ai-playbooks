@@ -583,8 +583,8 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "    if not root:\n        print(\"aipb playbook: \" + NO_THREAD, file=sys.stderr)\n        return False\n",
-  "new": "",
+  "old": "    if not root:\n        print(\"aipb playbook: \" + NO_THREAD, file=sys.stderr)\n        return None\n",
+  "new": "    if False:\n        print(\"aipb playbook: \" + NO_THREAD, file=sys.stderr)\n        return None\n",
   "why": "the go card is built without a thread"
  },
  {

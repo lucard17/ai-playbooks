@@ -79,9 +79,11 @@ def parse_frame(lines: Iterable[str]):
             continue
         if not seen_order:
             seen_order.append(name)
-        if name in ("Allow", "Must"):
+        if name in ("Allow", "Must", "Require"):
             if name == "Must":
                 frame.setdefault("must", []).append(value)
+            elif name == "Require":
+                frame.setdefault("require", []).append(value)
             continue
         counts[name] = counts.get(name, 0) + 1
         if counts[name] > 1:
@@ -94,8 +96,6 @@ def parse_frame(lines: Iterable[str]):
         elif name in ("Order", "Once"):
             key = name.lower()
             frame[key] = [re.strip(x) for x in value.split(",") if re.strip(x)] if value else []
-        elif name == "Require":
-            frame["require"] = value
         elif name == "Attempts":
             if _pyre.fullmatch(r"[0-9]+", value) and value:
                 try:
@@ -105,10 +105,6 @@ def parse_frame(lines: Iterable[str]):
             else:
                 frame["attempts"] = value
     return frame, errors, (seen_order[0] if seen_order else "")
-
-
-def frame_line_problem(plan: dict) -> str:
-    return "a frame header is only for a draft playbook — add Mode: draft"
 
 
 def allow_text(words: List[str]) -> str:
@@ -129,8 +125,8 @@ def frame_lines(plan: dict) -> List[str]:
         out.append("Order: %s" % ", ".join(fr.get("order") or []))
     if "once" in fr:
         out.append("Once: %s" % ", ".join(fr.get("once") or []))
-    if "require" in fr:
-        out.append("Require: %s" % fr.get("require", ""))
+    for rq in fr.get("require") or []:
+        out.append("Require: %s" % rq)
     for m in fr.get("must") or []:
         out.append("Must: %s" % m)
     if "attempts" in fr:
@@ -159,7 +155,7 @@ def card_lines(plan: dict, say) -> List[str]:
     if fr.get("once"):
         items.append(say("draft.card_once", safe(", ".join(fr["once"]))))
     if fr.get("require"):
-        items.append(say("draft.card_require", safe(fr["require"])))
+        items.append(say("draft.card_require", safe("; ".join(fr["require"]))))
     if fr.get("must"):
         items.append(say("draft.card_must", safe("; ".join(fr["must"]))))
     if fr.get("order"):
@@ -219,8 +215,16 @@ def check_frame(plan: dict, words: Iterable[str]) -> List[str]:
         if not ws:
             out.append("Allow %s: the pattern is empty — write the operation words" % name)
             continue
-        if ws[0] == "*":
-            out.append("Allow %s: the program is literal — a * is not allowed as the first word" % name)
+        for i, w in enumerate(ws):
+            if "*" in w and w != "*":
+                out.append("Allow %s: word %d %r — a * is a word of its own, not part of a word" % (name, i + 1, w))
+            if w != "*":
+                continue
+            if i < 3:
+                out.append("Allow %s: word %d is literal (%s) — a * is only at word 4 or later, not at an option's value"
+                           % (name, i + 1, "program" if i == 0 else "target" if i == 1 else "subcommand"))
+            elif ws[i - 1].startswith("-"):
+                out.append("Allow %s: word %d is the value of option %s — literal, not a *" % (name, i + 1, ws[i - 1]))
     for key, head in (("order", "Order"), ("once", "Once")):
         if key not in fr:
             continue
@@ -234,8 +238,8 @@ def check_frame(plan: dict, words: Iterable[str]) -> List[str]:
             seen.add(x)
             if x not in allow:
                 out.append("%s: %s is not an Allow name of the frame" % (head, x))
-    if "require" in fr:
-        req = str(fr.get("require") or "")
+    for req in fr.get("require") or []:
+        req = str(req)
         if not re.strip(req):
             out.append("Require: is empty — give the condition or leave the line out")
         elif any(ord(c) < 32 and c not in "\t\n" or c == "\x7f" for c in req):
@@ -260,17 +264,20 @@ def check_frame(plan: dict, words: Iterable[str]) -> List[str]:
     return out
 
 
+URL_SPAN = _pyre.compile(r"^[A-Za-z][A-Za-z0-9+.-]*://\S+$")
+INT_SPAN = _pyre.compile(r"^[0-9]+$")
+
+
 def ops_of_text(text: str) -> List[str]:
-    """The operations of one field's text: every backticked span whose first word is a program."""
+    """The operations of one field's text: every backticked span except a lone URL or a lone integer; the command is its
+    whitespace-collapsed words. Everything else is an operation (fails closed; a shell assignment, quotes or a substitution
+    still form a command and match no pattern unless one allows it word for word)."""
     out: List[str] = []
     for m in BACKTICK.finditer(str(text or "")):
         inner = re.strip(m.group(1))
-        if not inner:
+        if not inner or URL_SPAN.match(inner) or INT_SPAN.match(inner):
             continue
-        words = inner.split()
-        if not words or not PROGRAM_WORD.match(words[0]):
-            continue
-        out.append(" ".join(words))
+        out.append(" ".join(inner.split()))
     return out
 
 
@@ -295,7 +302,8 @@ def match_allow(frame: dict, op_words: List[str], values: Set[str]) -> List[str]
     """The Allow names a command matches (word count equal, literal words equal, `*` one word from the frame's values or the
     literals of the same pattern)."""
     hits: List[str] = []
-    for name, pwords in (frame.get("allow") or {}).items():
+    for name in sorted(frame.get("allow") or {}):
+        pwords = (frame.get("allow") or {})[name]
         pwords = list(pwords or [])
         if len(pwords) != len(op_words):
             continue
@@ -329,10 +337,14 @@ def revision_problems(plan: dict, step: dict, values: Dict[str, str], words: Ite
     for x in plan_format.performers(who):
         if x and x not in perfs:
             out.append("step %s: who %s is not one of the frame's Performers: %s" % (num, x, ", ".join(sorted(perfs))))
-    if step.get("variants"):
-        out.append("step %s: variant is not allowed in a draft playbook — write one step per variant" % num)
+    if "variants" in step and step.get("variants") is not None:
+        vs = step.get("variants")
+        if not isinstance(vs, dict) or len(vs) > 0:
+            out.append("step %s: variant is not allowed in a draft playbook — write one step per variant" % num)
     kind = step.get("kind") or "step"
-    if kind not in ("if", "while") and not plan_format.checkable(step.get("done") or "", list(words)):
+    if kind != "step":
+        out.append("step %s: a draft revision is a step — kind %r is not allowed" % (num, kind))
+    elif not plan_format.checkable(step.get("done") or "", list(words)):
         out.append("step %s: 'ensure' cannot be checked — give a number, a link, a command or a state" % num)
     dvals = declared_values(values)
     order = list(fr.get("order") or [])

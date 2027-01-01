@@ -117,5 +117,95 @@
    }
   ],
   "digest": "63e0416a5d4442e3a69ddb2ea978979c5ab9aaac3e2f445c9a7b6e0b04880020"
+ },
+ {
+  "name": "draft-include-inside-edit",
+  "key": "concept",
+  "path": "plans/probe/playbook.md",
+  "concept": "# Playbook: draft probe\nGoal: check the host\nMode: draft\nAuthor: builder\nPerformers: builder, ai-most\nAllow probe: bin/dedic-ssh 19511041 hostname -s\nMust: the output names host-a 200\nAttempts: 2\n\n## Proposal\n**Why.** a\n**What changes.** b\n**What does not change.** c\n**Risks.** d\n**Rollback.** e\n\n```playbook\nstep 0100-check\n  who:     builder\n  say:     Check the host\n  do      `bin/dedic-ssh 19511041 hostname -s`\n  ensure  `bin/dedic-ssh 19511041 hostname -s` returns host-a\n  else    stop\n\n# include: lib/steps.md\n```\n",
+  "includes": {
+   "lib/steps.md": "step 0200-inc\n  who:     builder\n  say:     Included step changed\n  do      included work\n  ensure  1 result\n  else    stop\n"
+  },
+  "frames": {
+   "concept": "# Playbook: draft probe\nGoal: check the host\nMode: draft\nAuthor: builder\nPerformers: builder, ai-most\nAllow probe: bin/dedic-ssh 19511041 hostname -s\nMust: the output names host-a 200\nAttempts: 2\n\n## Proposal\n**Why.** a\n**What changes.** b\n**What does not change.** c\n**Risks.** d\n**Rollback.** e\n\n```playbook\n```\n",
+   "include:lib/steps.md": ""
+  },
+  "shas": {
+   "concept": "8318236c93b6aecb125d229f7b68dadc8f4081e5688d168a18d6a50c7f328b3d",
+   "include:lib/steps.md": "f57f477eb35a35bf0f27b8d84628e7817459f1249a6d23f0fac8f77587f9b642"
+  },
+  "files": [
+   {
+    "key": "concept",
+    "path": "plans/probe/playbook.md",
+    "sha256": "a810f2cc63f2eba94fa5aef529af7e378ec242a68095a641769fcfd2ac1e677f"
+   },
+   {
+    "key": "include:lib/steps.md",
+    "path": "lib/steps.md",
+    "sha256": "2d58608c1abbc1cd60acf700d913f041d4fcf76541c181414ecdd501381f2fb8"
+   }
+  ],
+  "digest": "5ab86b7c359903f8bc6dc9128bb5dca23fd5367aadf5893fd6dcb44e692483b4"
+ },
+ {
+  "name": "draft-include-both",
+  "key": "concept",
+  "path": "plans/probe/playbook.md",
+  "concept": "# Playbook: draft probe\nGoal: check the host\nMode: draft\nAuthor: builder\nPerformers: builder, ai-most\nAllow probe: bin/dedic-ssh 19511041 hostname -s\nMust: the output names host-a 200\nAttempts: 2\n\n## Proposal\n# include: lib/steps.md\n**Why.** a\n**What changes.** b\n**What does not change.** c\n**Risks.** d\n**Rollback.** e\n\n```playbook\nstep 0100-check\n  who:     builder\n  say:     Check the host\n  do      `bin/dedic-ssh 19511041 hostname -s`\n  ensure  `bin/dedic-ssh 19511041 hostname -s` returns host-a\n  else    stop\n\n# include: lib/steps.md\n```\n",
+  "includes": {
+   "lib/steps.md": "step 0200-inc\n  who:     builder\n  say:     Included step\n  do      included work\n  ensure  1 result\n  else    stop\n"
+  },
+  "frames": {
+   "concept": "# Playbook: draft probe\nGoal: check the host\nMode: draft\nAuthor: builder\nPerformers: builder, ai-most\nAllow probe: bin/dedic-ssh 19511041 hostname -s\nMust: the output names host-a 200\nAttempts: 2\n\n## Proposal\n# include: lib/steps.md\n**Why.** a\n**What changes.** b\n**What does not change.** c\n**Risks.** d\n**Rollback.** e\n\n```playbook\n```\n",
+   "include:lib/steps.md": "step 0200-inc\n  who:     builder\n  say:     Included step\n  do      included work\n  ensure  1 result\n  else    stop\n"
+  },
+  "shas": {
+   "concept": "62b57f0f4c8592dc6c7bcd529efc03a9800275217801ed5d9e6c58eeafb14aa9",
+   "include:lib/steps.md": "d11d37368325581401939aa67a83a7254866dfd40a360bf1ab70764327743a5d"
+  },
+  "files": [
+   {
+    "key": "concept",
+    "path": "plans/probe/playbook.md",
+    "sha256": "441b31c6ad198fec9ff2e35624179221bbe661807696a6d0026368bf4f266eeb"
+   },
+   {
+    "key": "include:lib/steps.md",
+    "path": "lib/steps.md",
+    "sha256": "aa84300e32c1454247c44bb36d9dce4a87be476e7a25c908348442b36380c9f8"
+   }
+  ],
+  "digest": "2884a64967aea3038dd7c58350072aa6a5d61cfd0a5c618560d1b0717ffd6117"
+ },
+ {
+  "name": "draft-include-both-edit",
+  "key": "concept",
+  "path": "plans/probe/playbook.md",
+  "concept": "# Playbook: draft probe\nGoal: check the host\nMode: draft\nAuthor: builder\nPerformers: builder, ai-most\nAllow probe: bin/dedic-ssh 19511041 hostname -s\nMust: the output names host-a 200\nAttempts: 2\n\n## Proposal\n# include: lib/steps.md\n**Why.** a\n**What changes.** b\n**What does not change.** c\n**Risks.** d\n**Rollback.** e\n\n```playbook\nstep 0100-check\n  who:     builder\n  say:     Check the host\n  do      `bin/dedic-ssh 19511041 hostname -s`\n  ensure  `bin/dedic-ssh 19511041 hostname -s` returns host-a\n  else    stop\n\n# include: lib/steps.md\n```\n",
+  "includes": {
+   "lib/steps.md": "step 0200-inc\n  who:     builder\n  say:     Included step changed\n  do      included work\n  ensure  1 result\n  else    stop\n"
+  },
+  "frames": {
+   "concept": "# Playbook: draft probe\nGoal: check the host\nMode: draft\nAuthor: builder\nPerformers: builder, ai-most\nAllow probe: bin/dedic-ssh 19511041 hostname -s\nMust: the output names host-a 200\nAttempts: 2\n\n## Proposal\n# include: lib/steps.md\n**Why.** a\n**What changes.** b\n**What does not change.** c\n**Risks.** d\n**Rollback.** e\n\n```playbook\n```\n",
+   "include:lib/steps.md": "step 0200-inc\n  who:     builder\n  say:     Included step changed\n  do      included work\n  ensure  1 result\n  else    stop\n"
+  },
+  "shas": {
+   "concept": "62b57f0f4c8592dc6c7bcd529efc03a9800275217801ed5d9e6c58eeafb14aa9",
+   "include:lib/steps.md": "18f7ddaa371dec547e0500078814317e975560cff4503b507fbdcb0997165256"
+  },
+  "files": [
+   {
+    "key": "concept",
+    "path": "plans/probe/playbook.md",
+    "sha256": "441b31c6ad198fec9ff2e35624179221bbe661807696a6d0026368bf4f266eeb"
+   },
+   {
+    "key": "include:lib/steps.md",
+    "path": "lib/steps.md",
+    "sha256": "2d58608c1abbc1cd60acf700d913f041d4fcf76541c181414ecdd501381f2fb8"
+   }
+  ],
+  "digest": "e7da4c9300dc68d38678f8fda0d8fbbb9f567da080fe4f5e23f0790f0836aa0e"
  }
 ]

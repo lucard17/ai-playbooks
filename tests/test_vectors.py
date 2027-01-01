@@ -119,6 +119,11 @@ class ParseDraft(unittest.TestCase):
         for v in vectors:
             plan, errors = plan_format.parse(v["text"])
             self.assertEqual(errors, v["errors"], v["name"])
+            if v["errors"]:
+                self.assertIsNone(plan, v["name"])
+                self.assertEqual(v["plan"], None, v["name"])
+                self.assertEqual(v["fingerprints"], {}, v["name"])
+                continue
             self.assertIsNotNone(plan, v["name"])
             self.assertEqual(json.loads(json.dumps(plan)), v["plan"], v["name"])
             self.assertEqual({str(s["num"]): plan_store.step_fp(s, "draft") for s in plan["steps"]}, v["fingerprints"], v["name"])
@@ -151,6 +156,14 @@ class DraftContract(unittest.TestCase):
         self.assertEqual(by["draft-plan"]["digest"], by["draft-plan-step-edit"]["digest"])
         self.assertNotEqual(by["draft-plan"]["digest"], by["draft-plan-frame-edit"]["digest"])
         self.assertNotEqual(by["draft-plan"]["shas"]["plan"], by["draft-plan-frame-edit"]["shas"]["plan"])
+        # the frame of an include inside the block only is masked: an edit inside it keeps the digest
+        self.assertEqual(by["draft-concept-include"]["digest"], by["draft-include-inside-edit"]["digest"])
+        self.assertEqual(by["draft-concept-include"]["shas"]["include:lib/steps.md"],
+                         by["draft-include-inside-edit"]["shas"]["include:lib/steps.md"])
+        # the same include inside the block and outside it: the outside lines are the frame, so its edit changes the digest
+        self.assertNotEqual(by["draft-include-both-edit"]["digest"], by["draft-include-both"]["digest"])
+        self.assertNotEqual(by["draft-include-both-edit"]["shas"]["include:lib/steps.md"],
+                            by["draft-include-both"]["shas"]["include:lib/steps.md"])
 
 
 class VariantsRounds(unittest.TestCase):

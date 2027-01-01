@@ -265,7 +265,7 @@ def _explanation_lines(cfg: dict, s: dict) -> List[str]:
 
 
 def flex_step_block(cfg: dict, s: dict, plan: Optional[dict] = None) -> List[str]:
-    """One step of a flexible playbook: its agreed part (`who`, `after`, the windows, `require`, `do`, `ensure`, `else`, the
+    """One step of a flexible or draft playbook: its agreed part (`who`, `after`, the windows, `require`, `do`, `ensure`, `else`, the
     condition and loop of an `if`/`while`) apart from its explanations (`say`, `note`), each under a label the tool makes
     (design.md, D9)."""
     out = ["**%s %s**" % (tr(cfg, "md.step"), plan_cards.name(s))]
@@ -327,7 +327,7 @@ def flex_step_block(cfg: dict, s: dict, plan: Optional[dict] = None) -> List[str
 def step_block(cfg: dict, s: dict, plan: Optional[dict] = None) -> List[str]:
     """One step as markdown lines: its name and who, then what it says and requires, does, ends with, and does if it fails — and
     what changes when it runs: the branch it belongs to, that it is a recovery, its window, that nothing may be rolled back after it.
-    In a flexible playbook the agreed part and the explanations are shown apart (`flex_step_block`)."""
+    In a flexible or draft playbook the agreed part and the explanations are shown apart (`flex_step_block`)."""
     if (plan or {}).get("mode") == "flexible":
         return flex_step_block(cfg, s, plan)
     out = ["**%s %s — %s**" % (tr(cfg, "md.step"), plan_cards.name(s), plan_cards.who_shown(cfg, str(s["who"]), escape))]
@@ -532,7 +532,7 @@ def _squash(text: str) -> str:
 
 def _required(plan: dict) -> List[str]:
     """The words of the plan, in the order the post shows them: title, goal, then per step what it says, requires, does and ends
-    with; in a flexible playbook the agreed part first (require, do, ensure, else), then the explanations (say, note)."""
+    with; in a flexible or draft playbook the agreed part first (require, do, ensure, else), then the explanations (say, note)."""
     flexible = plan.get("mode") == "flexible"
     out = [plan.get("title") or "", plan.get("goal") or ""]
     for s in plan["steps"]:

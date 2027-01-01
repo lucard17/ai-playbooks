@@ -197,7 +197,7 @@ def server_state(cfg: dict, name: str) -> Tuple[Optional[dict], str]:
 
 
 def _contract_files(name: str, ag: dict, files: dict) -> None:
-    """For a flexible playbook the server keeps the raw byte shas of the files while the local comparison uses the contract
+    """For a flexible or draft playbook the server keeps the raw byte shas of the files while the local comparison uses the contract
     sha of the plan-carrying files: put the contract sha in the agreed record when the digest is the current one, or when
     the raw bytes of a file are the ones the server agreed (an unchanged include after a contract edit)."""
     try:

@@ -46,8 +46,11 @@ On this machine (a playbook never shared, or a plugin that cannot be reached; a 
                                              for it (no card); any other is cancelled on a person's card
   aipb playbook pause <run-id> <step> --why "<…>" --for <30m|1h>   hold the reminders (nudges and stand) of a step of a running run
                                              for 1m to 4h; only the actor of the step, through its bot; a mark of the step lifts the pause
-  aipb playbook start <name> <n> [--variant <name> --why "<…>"]   start step n — only inside the agreed playbook, only its
-                                             actor, only after the steps it waits for; a step with variants names one
+  aipb playbook step <name> <n>                    a draft playbook: the author records or changes the step revision from the
+                                             local file, without starting it (the plugin run: `step <run-id> <step>`)
+  aipb playbook start <name> <n> [--variant <name> --why "<…>"] [--rev <n>]   start step n — only inside the agreed playbook, only its
+                                             actor, only after the steps it waits for; a step with variants names one; a draft's
+                                             author starts the step text from the file, --rev <n> starts the recorded fixed revision
   aipb playbook choose <name> <n> <variant> --why "<…>"   a preliminary variant choice of a step in hand, not started
   aipb playbook done <name> <n> [--attempt <n> --variant <name>] --proof "<…>"   the step is done — a proof is required (a link, a number, an output)
   aipb playbook fail <name> <n> [--attempt <n> --variant <name>] --why "<…>" [--rolled-back]   the step failed: follows its "If not"
@@ -59,7 +62,8 @@ On this machine (a playbook never shared, or a plugin that cannot be reached; a 
   aipb playbook adopt <name>                      a shared playbook's local run becomes the plugin's when the plugin's fold of its lines
                                              equals the local one (else: the first step that differs); its marks then go through the plugin
   aipb playbook start|done|fail|take|stop|wait|skip|decide|choose <run-id> <step> …   mark a run the plugin made (`new --run` of a shared concept; id `run-…`):
-                                             no local playbook is needed, the plugin judges the mark; `aipb playbook show <run-id>` reads it
+                                             no local playbook is needed, the plugin judges the mark; `aipb playbook show <run-id>` reads it; a draft's
+                                             `start <run-id> <step> [--rev <n>]` and `step <run-id> <step>` work as for a local draft file
   aipb playbook thread <name>                     the playbook's chat thread (created at the agreement when the bridge is)
   aipb playbook thread <name> <root> [--move]     use an existing thread (the 26-character id of its root post) as the playbook's thread;
                                              with --move, move a bound thread to another root (its earlier cards and notices stay in the old one)
@@ -625,7 +629,7 @@ def _guard(cfg: dict, name: str, n: str, ev: str):
                          % (s["num"], name, s["num"]))
     if why and ev == "decide" and s.get("kind") == "if":
         raise ValueError("condition %s was decided" % s["num"])
-    if why and ev == "wait" and not (s.get("require") or "").strip():
+    if why and ev == "wait" and not (s.get("require") or "").strip() and not ((plan or {}).get("frame") or {}).get("require"):
         raise ValueError("step %s has nothing to wait for: it has no require" % s["num"])
     if why:
         raise ValueError("step %s is %s (%s)" % (s["num"], mark, plan_store.MARKS[mark]))
@@ -718,7 +722,7 @@ def start(cfg: dict, name: str, n: str, variant: str = "", why: str = "", rev: i
 def _start(cfg: dict, name: str, n: str, variant: str = "", why: str = "", rev: int = 0) -> int:
     _ftext, fplan, _ferrs = plan_store.read(name)
     if fplan and fplan.get("mode") == "draft":
-        return _draft_start(cfg, name, n, rev)
+        return _draft_start(cfg, name, n, rev, variant, why)
     if rev:
         return _fail("--rev is for a draft playbook", 2)
     try:
@@ -754,7 +758,7 @@ def _start_tail(cfg: dict, name: str, n: str, variant: str, why: str, plan: dict
         if not why.strip():
             return _fail("why is required for start", 2)
         att_new = ra["attempt"] + 1
-    if s.get("confirm") == "yes" and not (go_given(name, s["num"], sha) or group_go(plan, name, s, sha)):
+    if s.get("confirm") == "yes" and not (go_given(name, s["num"], sha, plan) or group_go(plan, name, s, sha)):
         if not ask_go(cfg, name, plan, s, sha):
             return _fail("step %s needs the person's go at its start — the person: the chat button (aipb playbook ask %s %s), or /playbook agree %s %s if the chat is unavailable"
                          % (s["num"], name, s["num"], name, s["num"]))
@@ -766,6 +770,8 @@ def _start_tail(cfg: dict, name: str, n: str, variant: str, why: str, plan: dict
         _record(name, "start", s, sha, plan, **extra)
     if s.get("require"):
         print(plan_run_marks.require_hint(name, s["num"], s["require"]))
+    for rq in ((plan.get("frame") or {}).get("require") or []) if plan.get("mode") == "draft" else []:
+        print(plan_run_marks.require_hint(name, s["num"], rq))
     do_text = s.get("do", "") if not vs else vs[chosen]["do"]
     done_text = s.get("done", "") if not vs else vs[chosen]["ensure"]
     if do_text:
@@ -810,25 +816,91 @@ def _draft_values(name: str) -> dict:
     return vals
 
 
-def _draft_attempts_problem(frame: dict, starts: int) -> Optional[str]:
-    att = (frame or {}).get("attempts")
-    if isinstance(att, int) and not isinstance(att, bool) and starts >= att:
-        return "the draft has used all %d attempts (Attempts: %d) — a person agrees a new frame" % (att, att)
-    return None
-
-
-def _draft_bounds(cfg: dict, name: str, fplan: dict, st: dict, raw_recs: list, step: dict) -> List[str]:
+def _draft_bounds(cfg: dict, name: str, fplan: dict, raw_recs: list, step: dict, sha: str,
+                  cur: Optional[dict] = None, changed: Optional[bool] = None, by: str = ""):
     from . import plan_draft
+    """(problems, changed, rev, fp, state, playbook) of a candidate revision (or the current one when unchanged). The Order
+    evidence is read from the fold as it is AFTER the candidate revision replaces its step's stale marks; Attempts is the
+    run's start records. The same check is used for recording a revision and for every start (D14)."""
     revs = plan_store.draft_revisions(raw_recs)
-    done_steps = [r["text"] for sid, r in revs.items() if st["marks"].get(sid) == "done"]
+    if cur is None:
+        cur = revs.get(str(step["num"]))
+    if changed is None:
+        changed = cur is None or _draft_canon(cur["text"]) != _draft_canon(step)
+    if changed:
+        new_rev = (cur["rev"] + 1) if cur else 1
+        fp = plan_store.step_fp(step, "draft")
+        sim = list(raw_recs) + [{"ev": "revision", "step": str(step["num"]), "rev": new_rev, "text": step,
+                                 "fp": fp, "by": by, "sha": sha, "t": "", "ts": 0}]
+    else:
+        new_rev, fp = cur["rev"], cur["fp"]
+        sim = list(raw_recs)
+    eff = plan_store.draft_plan(fplan, sim)
+    st_sim = plan_store.fold(eff, sim, sha, name=name)
+    revs_sim = plan_store.draft_revisions(sim)
+    done_steps = [revs_sim[k]["text"] for k in sorted(revs_sim) if st_sim["marks"].get(k) == "done"]
     words = (cfg.get("playbook") or {}).get("check_words") or []
-    return plan_draft.revision_problems(fplan, step, _draft_values(name), words, done_steps,
+    probs = plan_draft.revision_problems(fplan, step, _draft_values(name), words, done_steps,
                                         plan_store.draft_starts(raw_recs))
+    return probs, changed, new_rev, fp, st_sim, eff
 
 
-def _draft_start(cfg: dict, name: str, n: str, rev: int = 0) -> int:
+def _draft_start_checks(cfg: dict, name: str, n: str, s: dict, plan: dict, st: dict, sha: str,
+                        variant: str, why: str):
+    """The checks before any draft start is written (the same for the author with unchanged or changed text and for a
+    fixed revision): actor, state, predecessors, window, and the person's go of a Confirm step (the press is returned
+    without writing it, so a refused start leaves no record)."""
+    err = _actor_check(cfg, s)
+    if err:
+        raise ValueError(err)
+    mark = st["marks"].get(str(s["num"]), "wait")
+    if mark != "wait":
+        raise ValueError("step %s is %s (%s)" % (s["num"], mark, plan_store.MARKS.get(mark, mark)))
+    missing = _waits_for(st, s)
+    if missing:
+        raise ValueError("step %s waits for step %s — not done yet" % (s["num"], ", ".join(str(a) for a in missing)))
+    lw = plan_store.loop_wait(plan, st, s)
+    if lw:
+        raise ValueError(lw)
+    where = plan_format.window_state(s.get("not_before") or "", s.get("not_after") or "", state.now(), _begun(name, sha))
+    if where != "open":
+        raise ValueError("step %s is not started %s its window (not-before %s, not-after %s)" % (
+            s["num"], "before" if where == "before" else "after", s.get("not_before") or "-", s.get("not_after") or "-"))
+    vs = s.get("variants") or {}
+    if not vs and variant:
+        raise ValueError("step %s has no variants: --variant is for a step with variants" % s["num"])
+    chosen, att_new, ra = "", 0, None
+    if vs:
+        ra = plan_store.round_attempt(plan, plan_store.journal(name), sha, str(s["num"]), name=name)
+        chosen = variant or ra["choice"]
+        if not chosen:
+            raise ValueError("the step has variants: name one — variant %s" % ", ".join(vs))
+        if chosen not in vs:
+            raise ValueError("the step has no variant %r — its variants: %s" % (chosen, ", ".join(vs)))
+        if not why.strip():
+            raise ValueError("why is required for start")
+        att_new = ra["attempt"] + 1
+    pending = None
+    if s.get("confirm") == "yes" and not (go_given(name, s["num"], sha, plan) or group_go(plan, name, s, sha)):
+        press = ask_go_press(cfg, name, plan, s, sha)
+        if press is None:
+            raise ValueError("step %s needs the person's go at its start — the person: the chat button (aipb playbook ask %s %s), "
+                             "or /playbook agree %s %s if the chat is unavailable" % (s["num"], name, s["num"], name, s["num"]))
+        pending = press
+    return chosen, att_new, ra, pending
+
+
+def _draft_record_go(name: str, s: dict, sha: str, rev: int, fp: str, press) -> None:
+    by, record = press
+    plan_store.append(name, dict({"ev": "go", "step": s["num"], "by": by, "via": "chat", "sha": sha,
+                                  "sid": _edge_sid("chat", by, record), "rev": rev, "fp": fp},
+                                 **({"record": record} if record else {})))
+
+
+def _draft_start(cfg: dict, name: str, n: str, rev: int = 0, variant: str = "", why: str = "") -> int:
     """`start` of a draft playbook: the author's start with the step text of the local file, or a fixed revision (--rev or
-    a performer) already recorded (D13, D14)."""
+    a performer) already recorded (D13, D14). Every check runs before any record is written; the revision and the start
+    are written only when the start succeeds."""
     try:
         _text, plan, sha, st = load(name)
     except ValueError as e:
@@ -849,41 +921,27 @@ def _draft_start(cfg: dict, name: str, n: str, rev: int = 0) -> int:
             return _fail("no step %s in playbook %s" % (n, name))
         step = str(s_file["num"])
         cur = revs.get(step)
-        if cur and st["marks"].get(step) in ("run", "rollback"):
+        if st["marks"].get(step) in ("run", "rollback"):
             return _fail("the step is in its attempt %d; close it with fail or wait" % plan_store.draft_starts(raw, step))
-        err = _actor_check(cfg, s_file)
-        if err:
-            return _fail(err)
-        probs = _draft_bounds(cfg, name, fplan, st, raw, s_file)
+        probs, changed, new_rev, fp, st_sim, eff = _draft_bounds(cfg, name, fplan, raw, s_file, sha,
+                                                                cur=cur, changed=None, by=name_c or role_c)
         if probs:
             return _fail(probs[0])
-        missing = _waits_for(st, s_file)
-        if missing:
-            return _fail("step %s waits for step %s — not done yet" % (step, ", ".join(str(a) for a in missing)))
-        where = plan_format.window_state(s_file.get("not_before") or "", s_file.get("not_after") or "", state.now(), _begun(name, sha))
-        if where != "open":
-            return _fail("step %s is not started %s its window (not-before %s, not-after %s)" % (
-                step, "before" if where == "before" else "after", s_file.get("not_before") or "-", s_file.get("not_after") or "-"))
-        changed = cur is None or _draft_canon(cur["text"]) != _draft_canon(s_file)
+        s_use = _draft_step(eff, n) or s_file
+        try:
+            _chosen, _att, _ra, pending = _draft_start_checks(cfg, name, n, s_use, eff, st_sim, sha, variant, why)
+        except ValueError as e:
+            return _fail(str(e))
         if changed:
-            new_rev = (cur["rev"] + 1) if cur else 1
-            fp = plan_store.step_fp(s_file, "draft")
             plan_store.append(name, {"ev": "revision", "step": step, "rev": new_rev, "text": s_file, "fp": fp,
                                      "by": name_c or role_c, "sha": sha})
-            try:
-                _text, plan, sha, st = load(name)
-            except ValueError as e:
-                return _fail(str(e))
-            use_rev, use_fp = new_rev, fp
-            s = _draft_step(plan, n) or s_file
-        else:
-            use_rev, use_fp = cur["rev"], cur["fp"]
-            s = _draft_step(plan, n) or cur["text"]
+        if pending:
+            _draft_record_go(name, s_use, sha, new_rev, fp, pending)
         try:
             plan2, sha2, st2, s2 = _guard(cfg, name, n, "start")
         except ValueError as e:
             return _fail(str(e))
-        return _start_tail(cfg, name, n, "", "", plan2, sha2, st2, s2, rev=use_rev, fp=use_fp)
+        return _start_tail(cfg, name, n, variant, why, plan2, sha2, st2, s2, rev=new_rev, fp=fp)
     # a fixed revision (--rev, or any caller that is not the author)
     step = str(n).strip()
     cur = revs.get(step)
@@ -891,14 +949,24 @@ def _draft_start(cfg: dict, name: str, n: str, rev: int = 0) -> int:
         return _fail("the step %s has no revision — the author records one first" % step)
     if rev and rev != cur["rev"]:
         return _fail("the step is at revision %d; rev %d is not current" % (cur["rev"], rev))
-    err = _draft_attempts_problem(frame, plan_store.draft_starts(raw))
-    if err:
-        return _fail(err)
+    if st["marks"].get(step) in ("run", "rollback"):
+        return _fail("the step is in its attempt %d; close it with fail or wait" % plan_store.draft_starts(raw, step))
+    s_use = _draft_step(plan, n) or cur["text"]
+    probs, _changed, _new_rev, fp, st_sim, eff = _draft_bounds(cfg, name, fplan, raw, s_use, sha,
+                                                               cur=cur, changed=False, by=name_c or role_c)
+    if probs:
+        return _fail(probs[0])
+    try:
+        _chosen, _att, _ra, pending = _draft_start_checks(cfg, name, n, s_use, eff, st_sim, sha, variant, why)
+    except ValueError as e:
+        return _fail(str(e))
+    if pending:
+        _draft_record_go(name, s_use, sha, cur["rev"], cur["fp"], pending)
     try:
         plan2, sha2, st2, s2 = _guard(cfg, name, n, "start")
     except ValueError as e:
         return _fail(str(e))
-    return _start_tail(cfg, name, n, "", "", plan2, sha2, st2, s2, rev=cur["rev"], fp=cur["fp"])
+    return _start_tail(cfg, name, n, variant, why, plan2, sha2, st2, s2, rev=cur["rev"], fp=cur["fp"])
 
 
 @_refusals()
@@ -933,12 +1001,11 @@ def step_revision(cfg: dict, name: str, n: str) -> int:
         cur = revs.get(step)
         if st["marks"].get(step) in ("run", "rollback"):
             return _fail("the step is in its attempt %d; close it with fail or wait" % plan_store.draft_starts(raw, step))
-        probs = _draft_bounds(cfg, name, fplan, st, raw, s_file)
+        probs, changed, new_rev, fp, _st_sim, _eff = _draft_bounds(cfg, name, fplan, raw, s_file, sha,
+                                                                  cur=cur, changed=None, by=name_c or role_c)
         if probs:
             return _fail(probs[0])
-        if cur is None or _draft_canon(cur["text"]) != _draft_canon(s_file):
-            new_rev = (cur["rev"] + 1) if cur else 1
-            fp = plan_store.step_fp(s_file, "draft")
+        if changed:
             plan_store.append(name, {"ev": "revision", "step": step, "rev": new_rev, "text": s_file, "fp": fp,
                                      "by": name_c or role_c, "sha": sha})
             print("aipb playbook: step %s «%s» is at revision %d" % (step, plan_cards.spoken(s_file), new_rev))
@@ -957,26 +1024,42 @@ def _begun(name: str, sha: str):
 
 
 def group_go(plan: dict, name: str, s: dict, sha: str) -> bool:
-    """`for … confirm:` — one go for the whole loop: a go given to any of its iterations in this agreement."""
+    """`for … confirm:` — one go for the whole loop: a go given to any of its iterations in this agreement. A draft step's
+    go counts only for its current revision (rev and fp)."""
     if not s.get("group"):
         return False
     members = {x["num"] for x in plan["steps"] if x.get("group") == s["group"]}
+    recs = plan_store.journal(name)
+    revs = plan_store.draft_revisions(recs) if (plan or {}).get("mode") == "draft" else {}
     given = False
-    for r in plan_store.journal(name):
-        if r.get("step") in members and r.get("sha") == sha:
-            if r.get("ev") == "go":
-                given = True
-            elif r.get("ev") == "take":
-                given = False  # a take hands the step to another performer: the group's go is asked again
+    for r in recs:
+        if r.get("step") not in members or r.get("sha") != sha:
+            continue
+        if (plan or {}).get("mode") == "draft":
+            cur = revs.get(str(r.get("step")))
+            if not cur or r.get("rev") != cur["rev"] or (r.get("fp") or "") != cur["fp"]:
+                continue
+        if r.get("ev") == "go":
+            given = True
+        elif r.get("ev") == "take":
+            given = False  # a take hands the step to another performer: the group's go is asked again
     return given
 
 
-def go_given(name: str, n: int, sha: str) -> bool:
-    """The person's go for step n of this content, given after the step's last start (one go — one run)."""
+def go_given(name: str, n: int, sha: str, plan: Optional[dict] = None) -> bool:
+    """The person's go for step n of this content, given after the step's last start (one go — one run). A draft step's go
+    counts only for its current revision (rev and fp)."""
+    recs = plan_store.journal(name)
+    draft = (plan or {}).get("mode") == "draft"
+    revs = plan_store.draft_revisions(recs) if draft else {}
     given = False
-    for r in plan_store.journal(name):
+    for r in recs:
         if r.get("step") != n or r.get("sha") != sha:
             continue
+        if draft:
+            cur = revs.get(str(r.get("step")))
+            if not cur or r.get("rev") != cur["rev"] or (r.get("fp") or "") != cur["fp"]:
+                continue
         if r.get("ev") == "go":
             given = True
         elif r.get("ev") in ("start", "take"):
@@ -984,23 +1067,44 @@ def go_given(name: str, n: int, sha: str) -> bool:
     return given
 
 
+def _draft_mark_extra(plan: Optional[dict], name: str, s: dict) -> dict:
+    """The current revision's rev and fp for a mark of a draft step (the plugin fills the same on its own marks)."""
+    if (plan or {}).get("mode") != "draft":
+        return {}
+    cur = plan_store.draft_revisions(plan_store.journal(name)).get(str(s["num"]))
+    return {"rev": cur["rev"], "fp": cur["fp"]} if cur else {}
+
+
 def ask_go(cfg: dict, name: str, plan: dict, s: dict, sha: str) -> bool:
     """Ask the person for the go of a Confirm step through the bridge's owner confirmation; True — given."""
+    got = ask_go_press(cfg, name, plan, s, sha)
+    if got is None:
+        return False
+    by, record = got
+    plan_store.append(name, dict({"ev": "go", "step": s["num"], "by": by, "via": "chat", "sha": sha,
+                                  "sid": _edge_sid("chat", by, record), **_draft_mark_extra(plan, name, s)},
+                                 **({"record": record} if record else {})))
+    return True
+
+
+def ask_go_press(cfg: dict, name: str, plan: dict, s: dict, sha: str):
+    """(by, record) of the person's press on the go card of a Confirm step, without writing the journal line; None when
+    not given."""
     import json
     if not chat_bridge(cfg):
-        return False
+        return None
     from . import plan_cards, plan_handover
     root = plan_handover.ensure_thread(cfg, name)  # the go card belongs in the plan's thread, not in a new post of its own
     if not root:
         print("aipb playbook: " + NO_THREAD, file=sys.stderr)
-        return False
+        return None
     posts, spec, bad = card_go(cfg, name, plan, s, sha)
     if bad:
         print("aipb playbook: the card is not in form, nothing is sent:\n- " + "\n- ".join(bad), file=sys.stderr)
-        return False
+        return None
     if not _send(cfg, name, posts, root):  # a go is never asked for a step that was not shown
         print("aipb playbook: the step did not reach the thread: no card is sent, because the person must read what is agreed", file=sys.stderr)
-        return False
+        return None
     t = plan_cards.life(cfg, plan, "go", fallback=ask_timeout(cfg))
     cand = approvers(cfg, plan)
     deadline, wrong = state.now() + t, 0
@@ -1008,7 +1112,7 @@ def ask_go(cfg: dict, name: str, plan: dict, s: dict, sha: str) -> bool:
         left = t if not wrong else max(1.0, deadline - state.now())
         p, by = bridge.confirm_person(cfg, json.dumps(plan_cards.with_ttl(spec, left), ensure_ascii=False), ",".join(cand), root, timeout=left, wait=left + 60)
         if p is None or p.returncode != 0:
-            return False
+            return None
         record = bridge.confirm_record(p)  # the edge's press record: the plugin takes the go of a run of its own only with it
         who, why = agreer(cfg, plan, by or "", "chat")
         if who:
@@ -1021,10 +1125,8 @@ def ask_go(cfg: dict, name: str, plan: dict, s: dict, sha: str) -> bool:
                         why="playbook %s: %s pressed the go of step %s but may not give it; a new card follows" % (name, by, s["num"]))
             continue
         print("aipb playbook: %s" % why, file=sys.stderr)  # a press of someone who may not give the go is not the go
-        return False
-    plan_store.append(name, dict({"ev": "go", "step": s["num"], "by": who if who != UNKNOWN else _person(cfg), "via": "chat", "sha": sha,
-                                  "sid": _edge_sid("chat", who, record)}, **({"record": record} if record else {})))
-    return True
+        return None
+    return (who if who != UNKNOWN else _person(cfg)), (record or "")
 
 
 def ask_timeout(cfg: dict) -> float:
@@ -1259,8 +1361,9 @@ def wait(cfg: dict, name: str, n: str, why: str, attempt: int = 0, variant: str 
         if err:
             return _fail(err)
         _record(name, "wait", s, sha, plan, why=why.strip(), **extra)
+    cond = "; ".join([x for x in [s.get("require") or ""] + list(((plan or {}).get("frame") or {}).get("require") or []) if x])
     print("aipb playbook: step %s «%s» waits for its condition: %s — repeat aipb playbook start %s %s when it holds." % (
-        plan_cards.name(s), plan_cards.spoken(s), (s.get("require") or "").replace("\n", "; "), name, s["num"]))
+        plan_cards.name(s), plan_cards.spoken(s), cond.replace("\n", "; "), name, s["num"]))
     return 0
 
 
@@ -2265,10 +2368,10 @@ def _person_ok(cfg: dict, name: str, n: str, via: str, by: str, record: str = ""
         return False, "no step %s in %s" % (n, name), False
     if s["who"] not in people(cfg):
         if s.get("confirm") == "yes" and st["marks"][s["num"]] == "wait":
-            if go_given(name, s["num"], sha) or group_go(plan, name, s, sha):  # one go, one start: a second press adds no line
+            if go_given(name, s["num"], sha, plan) or group_go(plan, name, s, sha):  # one go, one start: a second press adds no line
                 return False, "the go of step %s is given already — %s may start it" % (s["num"], s["who"]), False
-            plan_store.append(name, dict({"ev": "go", "step": s["num"], "by": by, "via": via, "sha": sha, "sid": _edge_sid(via, by, record)},
-                                         **({"record": record} if record else {})))
+            plan_store.append(name, dict({"ev": "go", "step": s["num"], "by": by, "via": via, "sha": sha, "sid": _edge_sid(via, by, record),
+                                          **_draft_mark_extra(plan, name, s)}, **({"record": record} if record else {})))
             _log("%s step %s go by %s via %s" % (name, s["num"], by, via))
             return True, "go for step %s «%s» of %s (%s may start it now)" % (
                 plan_cards.name(s), plan_cards.spoken(s), name, s["who"]), True
@@ -2282,7 +2385,8 @@ def _person_ok(cfg: dict, name: str, n: str, via: str, by: str, record: str = ""
     if st["marks"][s["num"]] == "done":
         return True, "step %s is already done" % s["num"], False
     plan_store.append(name, dict({"ev": "done", "step": s["num"], "by": by, "via": via, "sha": sha, "sid": _edge_sid(via, by, record),
-                                  "sfp": plan_store.step_fp(s, plan.get("mode") or "strict"), "proof": "%s: ok from %s" % (via, by)}, **({"record": record} if record else {})))
+                                  "sfp": plan_store.step_fp(s, plan.get("mode") or "strict"), "proof": "%s: ok from %s" % (via, by),
+                                  **_draft_mark_extra(plan, name, s)}, **({"record": record} if record else {})))
     _log("%s step %s ok by %s via %s" % (name, s["num"], by, via))
     return True, "step %s «%s» of %s done (ok from %s)" % (plan_cards.name(s), plan_cards.spoken(s), name, by), True
 
@@ -2307,7 +2411,8 @@ def _person_cannot(cfg: dict, name: str, n: str, via: str, by: str, record: str 
     if st["marks"][s["num"]] != "wait":
         return False, "step %s is %s (%s) — it cannot fail now" % (s["num"], st["marks"][s["num"]], plan_store.MARKS[st["marks"][s["num"]]]), False
     plan_store.append(name, dict({"ev": "fail", "step": s["num"], "by": by, "via": via, "sha": sha, "sfp": plan_store.step_fp(s, plan.get("mode") or "strict"),
-                                  "sid": _edge_sid(via, by, record), "why": "%s: cannot — pressed by %s" % (via, by)}, **({"record": record} if record else {})))
+                                  "sid": _edge_sid(via, by, record), "why": "%s: cannot — pressed by %s" % (via, by),
+                                  **_draft_mark_extra(plan, name, s)}, **({"record": record} if record else {})))
     _log("%s step %s cannot by %s via %s" % (name, s["num"], by, via))
     return True, "", True
 
