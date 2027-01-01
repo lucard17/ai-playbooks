@@ -352,7 +352,7 @@ The check fails closed: a shell assignment, a quoted command or a substitution i
 
 The frame digest is `sha256("draft v1\n" + the concept text with every line inside the ```playbook block dropped)`; an `include:` entry is hashed the same way (its text with its block lines dropped), and the concept's values, README and files are digested as usual.
 A **step edit** changes no frame digest — the author's file may be edited and published as an allowed edit (a git agreement press accepts an earlier version of the same frame, and the thread note says only step revisions changed); a **frame edit** (anything outside the block: a header, the goal, prose, a value, a file, `Allow`, `Order`, `Require`, `Must`, `Attempts`) is a contract edit: the agreement ends, a standing agreement and a grant are withdrawn, and a running run is offered the re-agreement card.
-A mark of an older frame is carried only when the values its text reads and the files its text names are unchanged between the old and the new frame; a changed value or file drops that step and its transitive `after` dependents, and a missing old copy drops every mark.
+A mark of an older frame is carried only when the values its template reads (the revision text is already expanded; the template is the spliced concept before expansion) and the files its text names are unchanged between the old and the new frame; a changed value or file drops that step and its transitive `after` dependents, every earlier digest is compared with its own old version, and a missing old copy or old version drops every mark of that digest.
 Switching a playbook between strict, flexible and draft is also a new digest.
 
 The two starts:
@@ -365,7 +365,8 @@ The two starts:
 
 A revision is refused while the step has an open attempt (`the step is in its attempt <N>; close it with fail or wait`), and so is the author's start with changed text at that time.
 Every revision is checked against the frame: `who:` within `Performers`; it is a step (not `if`/`while`) with no `variants`; every operation matches one `Allow`; `Order:` holds; the attempt limit is not spent; `ensure` is checkable.
-The same checks run for every start — the author's with changed or unchanged text, `aipb playbook step`, and a fixed revision: a refused start leaves no revision, start or go, and a same-text start is refused when `Order:` no longer holds or the attempts are spent.
+A revision text from a client has the parsed step shape: `after` a list of strings; `who`, `do`, `ensure`, `done`, `require`, `num`, `group`, `not_before`, `not_after` strings; `confirm` yes or no or empty; `kind` step; a malformed field is refused, never dropped silently.
+The same checks run for every start — the author's with changed or unchanged text, `aipb playbook step`, and a fixed revision — with the person's go checked for the candidate revision and the full start guard checked before anything is written: a refused start leaves no revision, start or go, and a same-text start is refused when `Order:` no longer holds or the attempts are spent.
 A refusal names the operation or the rule (`the operation «ssh …» is not an allowed operation of the frame`).
 There is no publication per step: an edit of the file and its start record the revision by the ordinary mark path — no agreement card, no share.
 
@@ -378,7 +379,7 @@ When the right ends by its term or withdrawal, marks are refused naming the righ
 A new standing agreement or grant of the same frame digest re-binds the same run at its next accepted mark (the run's `standing_id` or `grant_id` becomes the new right's id), with the same steps, marks and the same attempt count.
 The card of a draft says in words that it is a draft and shows the frame (author, performers, allowed operations with their parameters, `Once`, `Require`, `Must`, `Order`, `Attempts`), packed into at most four lines of at most 200 characters per frame; the whole card stays within ai-most's seven steps including the flexible lines, and the playbook's name before a frame's first line counts in the 200 characters.
 When several frames share the budget the longest are cut first, each frame keeps at least one line and the rest end with an ellipsis; the ask card keeps the same four-line frame budget and the full frame is on the playbook's and the run's page.
-Card-command characters are cleared on both sides alike (`&&` becomes `and then`, `$(` becomes `$ (`, a backtick the apostrophe, `;` a comma, `|` a slash), a value starting like a command is prefixed `Task: `, and option-looking words appear with a non-breaking hyphen so they do not read as commands.
+Card-command characters are cleared on both sides alike (`&&` becomes `and then`, `$(` becomes `$ (`, a backtick around a step's code name such as `0100-check` is kept and any other backtick becomes the apostrophe, `;` a comma, `|` a slash), a value starting like a command is prefixed `Task: `, and option-looking words appear with a non-breaking hyphen so they do not read as commands; a cut ends at a word and never inside a link or a code span.
 
 ## The person's agreement
 
