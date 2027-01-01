@@ -48,7 +48,7 @@ type clockEnv struct {
 	shown     func(who, sep string) string // how the performers of a step are written in a notice (actors.go, foldActors); nil: as written
 	iters     map[string]int               // loop condition -> pass, as the last reconcile read it
 	lang      string                       // the plugin setting Lang (D66): the language of the notices this clock env says
-	dropped   map[string]bool              // the steps whose marks of an earlier digest a re-agreement drops (D6)
+	dropped   dropsBySHA                   // the steps whose marks of each earlier digest a re-agreement drops (D6)
 }
 
 // tr is one phrase of the clock env in the configured language.

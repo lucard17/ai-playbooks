@@ -177,11 +177,22 @@ func TestModVariantsRoundVectors(t *testing.T) {
 		if plan == nil {
 			t.Fatalf("%s: %v", v.Name, errs)
 		}
-		var dropped map[string]bool
+		var dropped dropsBySHA
 		if v.Dropped != nil {
-			dropped = map[string]bool{}
-			for _, d := range v.Dropped {
-				dropped[d] = true
+			dropped = dropsBySHA{}
+			for _, e := range v.Events {
+				if e.SHA != "" && e.SHA != v.Digest {
+					dropped[e.SHA] = map[string]bool{}
+					for _, d := range v.Dropped {
+						dropped[e.SHA][d] = true
+					}
+				}
+			}
+			if len(dropped) == 0 {
+				dropped[""] = map[string]bool{}
+				for _, d := range v.Dropped {
+					dropped[""][d] = true
+				}
 			}
 		}
 		got := roundAttemptOf(plan.Steps, v.Events, v.Digest, v.Step, planMode(plan), dropped)
@@ -3683,6 +3694,53 @@ func TestDraftTheCardStatesTheFrame(t *testing.T) {
 			t.Fatalf("the draft card lacks %q: %v", want, draftCardLines("en", tricky))
 		}
 	}
+	// a step's code name keeps its back-ticks and a link is not cleared or halved
+	tricky.Frame.Must = []string{"see `0100-check` and https://example.test/x"}
+	joined = strings.Join(draftCardLines("en", tricky), "\n")
+	if !strings.Contains(joined, "`0100-check`") || !strings.Contains(joined, "https://example.test/x") {
+		t.Fatalf("the draft card clears a code name or a link: %v", draftCardLines("en", tricky))
+	}
+}
+
+// TestDraftCardSafeVector: the draft card clears and cuts its values as plan_draft.card_safe does in the tool
+// (tests/vectors/draft-card.json, read by both sides).
+func TestDraftCardSafeVector(t *testing.T) {
+	raw, err := os.ReadFile("../../tests/vectors/draft-card.json")
+	if err != nil {
+		t.Fatalf("the vectors are not mounted: %v", err)
+	}
+	var vs []struct {
+		Input string `json:"input"`
+		Safe  string `json:"safe"`
+	}
+	if err := json.Unmarshal(raw, &vs); err != nil {
+		t.Fatal(err)
+	}
+	if len(vs) < 10 {
+		t.Fatalf("%d vectors", len(vs))
+	}
+	for _, v := range vs {
+		if got := draftCardSafe(v.Input); got != v.Safe {
+			t.Errorf("draftCardSafe(%q) = %q, want %q", v.Input, got, v.Safe)
+		}
+	}
+}
+
+// TestDraftFrameProblemsSortAllowNames: the first Allow problem is the alphabetically first Allow name on both sides.
+func TestDraftFrameProblemsSortAllowNames(t *testing.T) {
+	p := &Plan{Mode: "draft", Frame: &DraftFrame{
+		Author: "builder", AuthorSet: true, Performers: []string{"builder"}, PerformerSet: true,
+		Allow: map[string][]string{
+			"zeta":  {"*", "19511041", "hostname", "-s"},
+			"alpha": {"*", "19511041", "hostname", "-s"},
+		},
+		AllowOrder: []string{"zeta", "alpha"},
+		Must:       []string{"host answers 200"}, MustSet: true,
+		Attempts: 5, AttemptsSet: true,
+	}}
+	if got := draftFrameProblems(p); !strings.Contains(got, "Allow alpha:") {
+		t.Fatalf("the first Allow problem is not the sorted first: %q", got)
+	}
 }
 
 func TestDraftTheDependentTailIsRecheckedOnANewRevision(t *testing.T) {
@@ -3918,7 +3976,8 @@ func TestDraftCarryDropsAChangedValueFileAndDependents(t *testing.T) {
 	e.agreeLatest()
 	id := e.requested("alice", nil)
 	e.draftRun(id, "carol")
-	plain := draftPlainText(plainSteps)
+	// the author's local file is expanded: the recorded revision text holds the value, not ${VMID}
+	plain := strings.ReplaceAll(draftPlainText(plainSteps), "${VMID}", "101")
 	if w := e.draftRevision(id, "bot-alice", "0400-next", draftStepMap(t, plain, "0400-next")); w.Code != http.StatusOK {
 		t.Fatalf("revision 0400-next: %d %s", w.Code, w.Body.String())
 	}
@@ -4001,8 +4060,21 @@ func TestDraftRevisionRouteValidation(t *testing.T) {
 		{map[string]any{"step": "0100-check", "text": "oops", "sid": "v"}, http.StatusBadRequest, "bad body"},
 		{map[string]any{"step": "0100-check", "text": map[string]any{"num": "0200-other", "who": "alice-builder", "do": draftCheckDo, "done": draftCheckEnsure}, "sid": "v"},
 			http.StatusBadRequest, "the step text is of step 0200-other, not 0100-check"},
-		{map[string]any{"step": "0100-check", "text": with("kind", "if"), "sid": "v"}, http.StatusConflict, "a draft revision is a step"},
-		{map[string]any{"step": "0100-check", "text": with("kind", "while"), "sid": "v"}, http.StatusConflict, "a draft revision is a step"},
+		{map[string]any{"step": "0100-check", "text": with("kind", "if"), "sid": "v"}, http.StatusBadRequest, "the step field kind is step"},
+		{map[string]any{"step": "0100-check", "text": with("kind", "while"), "sid": "v"}, http.StatusBadRequest, "the step field kind is step"},
+		{map[string]any{"step": "0100-check", "text": with("kind", 5), "sid": "v"}, http.StatusBadRequest, "the step field kind is step"},
+		{map[string]any{"step": "0100-check", "text": with("after", "0100-other"), "sid": "v"}, http.StatusBadRequest, "the step field after is not a list of strings"},
+		{map[string]any{"step": "0100-check", "text": with("after", []any{"0100-other", 2}), "sid": "v"}, http.StatusBadRequest, "the step field after is not a list of strings"},
+		{map[string]any{"step": "0100-check", "text": with("who", []any{"alice-builder"}), "sid": "v"}, http.StatusBadRequest, "the step field who is not text"},
+		{map[string]any{"step": "0100-check", "text": with("do", 7), "sid": "v"}, http.StatusBadRequest, "the step field do is not text"},
+		{map[string]any{"step": "0100-check", "text": with("done", []any{draftCheckEnsure}), "sid": "v"}, http.StatusBadRequest, "the step field done is not text"},
+		{map[string]any{"step": "0100-check", "text": with("require", []any{"x"}), "sid": "v"}, http.StatusBadRequest, "the step field require is not text"},
+		{map[string]any{"step": "0100-check", "text": with("num", 100), "sid": "v"}, http.StatusBadRequest, "the step field num is not text"},
+		{map[string]any{"step": "0100-check", "text": with("group", []any{"g"}), "sid": "v"}, http.StatusBadRequest, "the step field group is not text"},
+		{map[string]any{"step": "0100-check", "text": with("not_before", 5), "sid": "v"}, http.StatusBadRequest, "the step field not_before is not text"},
+		{map[string]any{"step": "0100-check", "text": with("not_after", []any{"t"}), "sid": "v"}, http.StatusBadRequest, "the step field not_after is not text"},
+		{map[string]any{"step": "0100-check", "text": with("confirm", true), "sid": "v"}, http.StatusBadRequest, "the step field confirm is yes or no"},
+		{map[string]any{"step": "0100-check", "text": with("confirm", "maybe"), "sid": "v"}, http.StatusBadRequest, "the step field confirm is yes or no"},
 		{map[string]any{"step": "0100-check", "text": with("variants", "fresh"), "sid": "v"}, http.StatusConflict, "variant is not allowed in a draft playbook"},
 		{map[string]any{"step": "0100-check", "text": with("variants", []any{"a"}), "sid": "v"}, http.StatusConflict, "variant is not allowed in a draft playbook"},
 		{map[string]any{"step": "0100-check", "text": with("who", "ghost"), "sid": "v"}, http.StatusConflict, "Performers: alice-builder, alice-ops"},
@@ -4019,6 +4091,184 @@ func TestDraftRevisionRouteValidation(t *testing.T) {
 	}
 	if w := rev(map[string]any{"step": "0100-check", "text": with("variants", map[string]any{}), "sid": "v"}); w.Code != http.StatusOK {
 		t.Fatalf("an empty variants map: %d %s", w.Code, w.Body.String())
+	}
+}
+
+// TestDraftAnOldGoDoesNotStartAChangedConfirmRevision: a go of revision 1 must not start the author's changed revision
+// 2 of a Confirm step; the refused start leaves no revision and no start.
+func TestDraftAnOldGoDoesNotStartAChangedConfirmRevision(t *testing.T) {
+	e := newTrigEnv(t)
+	step := strings.Replace(draftStepText("0100-check", "alice-builder", draftCheckDo, draftCheckEnsure, "", ""),
+		"step 0100-check\n", "step 0100-check confirm\n", 1)
+	text := draftPlainText(step)
+	e.shareDraftPlain(text)
+	e.agreeLatest()
+	id := e.requested("alice", nil)
+	e.draftRun(id, "carol")
+	s1 := draftStepMap(t, text, "0100-check")
+	if w := e.draftRevision(id, "bot-alice", "0100-check", s1); w.Code != http.StatusOK {
+		t.Fatalf("revision 1: %d %s", w.Code, w.Body.String())
+	}
+	e.giveStepGo(id, "0100-check")
+	s2 := map[string]any{}
+	for k, v := range s1 {
+		s2[k] = v
+	}
+	s2["done"] = draftCheckEnsure + " 1"
+	w := e.draftStart(id, "bot-alice", "0100-check", s2)
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "needs the person's go") {
+		t.Fatalf("a changed start with an old go: %d %s", w.Code, w.Body.String())
+	}
+	evs := e.draftEvents(id)
+	if draftCount(evs, "revision", "") != 1 || draftCount(evs, "start", "") != 0 {
+		t.Fatalf("a refused changed start wrote a record: revisions %d, starts %d", draftCount(evs, "revision", ""), draftCount(evs, "start", ""))
+	}
+}
+
+// TestDraftCarryComparesEachEarlierDigest: after two re-agreements the earlier digest whose file change dropped a step
+// is still compared; the latest old version alone must not resurrect its mark.
+func TestDraftCarryComparesEachEarlierDigest(t *testing.T) {
+	e := newTrigEnv(t)
+	steps := draftStepText("0100-vm", "alice-builder", draftCheckDo, draftCheckEnsure, "", "the host ${VMID} answers") + "\n\n" +
+		draftStepText("0200-app", "alice-builder", draftCheckDo, draftCheckEnsure, "0100-vm", "") + "\n\n" +
+		draftStepText("0300-report", "alice-builder", "run scripts/report.sh", draftCheckEnsure, "", "") + "\n\n" +
+		draftStepText("0400-next", "alice-builder", draftCheckDo, draftCheckEnsure, "", "")
+	concept := strings.Replace(draftConceptText(steps, ""), "Goal: check ${HOST}", "Goal: check ${HOST} ${VMID}", 1)
+	values := "HOST=host-a\nVMID=101\n"
+	publish := func(c, script string) {
+		t.Helper()
+		text, ok := Assemble(c, values, nil, e.name)
+		if !ok {
+			t.Fatal("the concept does not assemble")
+		}
+		w := e.do("POST", "/api/v1/playbooks/"+e.name+"/versions", "bot-alice", map[string]any{"text": text, "structure": "{}",
+			"files": []map[string]any{file("concept", "plans/"+e.name+"/playbook.md", c), file("values", "runs/v.env", values),
+				file("file:scripts/report.sh", "scripts/report.sh", script)}})
+		if w.Code != http.StatusCreated && w.Code != http.StatusOK {
+			t.Fatalf("share: %d %s", w.Code, w.Body.String())
+		}
+		e.refresh()
+	}
+	script := "#!/bin/sh\necho report\n"
+	publish(concept, script)
+	e.agreeLatest()
+	id := e.requested("alice", nil)
+	e.draftRun(id, "carol")
+	expanded := strings.ReplaceAll(draftPlainText(steps), "${VMID}", "101")
+	for _, sid := range []string{"0100-vm", "0200-app", "0300-report", "0400-next"} {
+		if w := e.draftRevision(id, "bot-alice", sid, draftStepMap(t, expanded, sid)); w.Code != http.StatusOK {
+			t.Fatalf("revision %s: %d %s", sid, w.Code, w.Body.String())
+		}
+	}
+	for _, sid := range []string{"0100-vm", "0200-app", "0300-report"} {
+		if w := e.draftPost(id, "bot-alice", map[string]any{"ev": "start", "step": sid}); w.Code != http.StatusOK {
+			t.Fatalf("start %s: %d %s", sid, w.Code, w.Body.String())
+		}
+		if w := e.draftPost(id, "bot-alice", map[string]any{"ev": "done", "step": sid, "proof": "ok"}); w.Code != http.StatusOK {
+			t.Fatalf("done %s: %d %s", sid, w.Code, w.Body.String())
+		}
+	}
+	// v2 is a frame edit of the file: 0300-report is dropped, the others stay
+	before := len(e.cards.order)
+	publish(concept, "#!/bin/sh\necho report 2\n")
+	if len(e.cards.order) != before+1 {
+		t.Fatalf("a file edit orders one re-agreement card: %v", e.cards.order[before:])
+	}
+	e.pressReagree(e.cards.order[len(e.cards.order)-1], "alice", "yes")
+	marks := e.reagreeMarks(id)
+	if marks["0100-vm"] != "done" || marks["0200-app"] != "done" || marks["0300-report"] != "wait" {
+		t.Fatalf("after the file edit: %v", marks)
+	}
+	// a mark under v2 (the latest old digest)
+	if w := e.draftPost(id, "bot-alice", map[string]any{"ev": "start", "step": "0400-next"}); w.Code != http.StatusOK {
+		t.Fatalf("start 0400-next: %d %s", w.Code, w.Body.String())
+	}
+	if w := e.draftPost(id, "bot-alice", map[string]any{"ev": "done", "step": "0400-next", "proof": "ok"}); w.Code != http.StatusOK {
+		t.Fatalf("done 0400-next: %d %s", w.Code, w.Body.String())
+	}
+	// v3 is a frame edit of the goal only. A run that has already agreed a later version stays on it (no new card), so
+	// the second re-agreement is put on the run directly; the earlier digest A must still be compared with v1.
+	concept3 := strings.Replace(concept, "Goal: check ${HOST} ${VMID}", "Goal: check ${HOST} ${VMID} again", 1)
+	publish(concept3, "#!/bin/sh\necho report 2\n")
+	vs, _ := e.p.store.Versions(e.name)
+	digest3, err := e.p.VersionDigest(vs[len(vs)-1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	ms := e.p.store.(*MemoryStore)
+	ms.mu.Lock()
+	ms.runs[id].Version, ms.runs[id].Digest, ms.runs[id].Reagreed = vs[len(vs)-1].N, digest3, digest3
+	ms.mu.Unlock()
+	e.p.reagreeDropsMu.Lock()
+	e.p.reagreeDrops = nil
+	e.p.reagreeDropsMu.Unlock()
+	marks = e.reagreeMarks(id)
+	if marks["0100-vm"] != "done" || marks["0200-app"] != "done" || marks["0300-report"] != "wait" || marks["0400-next"] != "done" {
+		t.Fatalf("an earlier dropped mark came back: %v", marks)
+	}
+}
+
+// TestDraftCarryWithoutAnOldVersionDropsEveryMark: an earlier digest with no old version left fails closed.
+func TestDraftCarryWithoutAnOldVersionDropsEveryMark(t *testing.T) {
+	e := newTrigEnv(t)
+	text := draftPlainText(draftStepText("0100-check", "alice-builder", draftCheckDo, draftCheckEnsure, "", "") + "\n\n" +
+		draftStepText("0200-next", "alice-builder", draftCheckDo, draftCheckEnsure, "0100-check", ""))
+	e.shareDraftPlain(text)
+	e.agreeLatest()
+	id := e.requested("alice", nil)
+	e.draftRun(id, "carol")
+	if w := e.draftRevision(id, "bot-alice", "0100-check", draftStepMap(t, text, "0100-check")); w.Code != http.StatusOK {
+		t.Fatalf("revision: %d %s", w.Code, w.Body.String())
+	}
+	if w := e.draftRevision(id, "bot-alice", "0200-next", draftStepMap(t, text, "0200-next")); w.Code != http.StatusOK {
+		t.Fatalf("revision 0200-next: %d %s", w.Code, w.Body.String())
+	}
+	if w := e.draftPost(id, "bot-alice", map[string]any{"ev": "start", "step": "0100-check"}); w.Code != http.StatusOK {
+		t.Fatalf("start: %d %s", w.Code, w.Body.String())
+	}
+	if w := e.draftPost(id, "bot-alice", map[string]any{"ev": "done", "step": "0100-check", "proof": "ok"}); w.Code != http.StatusOK {
+		t.Fatalf("done: %d %s", w.Code, w.Body.String())
+	}
+	text2 := strings.Replace(text, "Must: the output names host-a 200", "Must: the output names host-a 200 and host-b", 1)
+	before := len(e.cards.order)
+	e.shareDraftPlain(text2)
+	if len(e.cards.order) != before+1 {
+		t.Fatalf("the frame edit orders one re-agreement card: %v", e.cards.order[before:])
+	}
+	e.pressReagree(e.cards.order[len(e.cards.order)-1], "alice", "yes")
+	// no version of the old digest is readable any more (its copy is gone) and the cache is cold: the earlier digest
+	// has no old version to compare, so every mark of it drops
+	ms := e.p.store.(*MemoryStore)
+	ms.mu.Lock()
+	vs := ms.versions[e.name]
+	if len(vs[0].Files) == 0 {
+		ms.mu.Unlock()
+		t.Fatal("version 1 has no files to make unreadable")
+	}
+	vs[0].Files[0].SHA256 = strings.Repeat("0", 64)
+	ms.versions[e.name] = vs
+	ms.mu.Unlock()
+	e.p.reagreeDropsMu.Lock()
+	e.p.reagreeDrops = nil
+	e.p.reagreeDropsMu.Unlock()
+	if marks := e.reagreeMarks(id); marks["0100-check"] != "wait" || marks["0200-next"] != "wait" {
+		t.Fatalf("a mark of an earlier digest with no old version stayed: %v", marks)
+	}
+}
+
+func TestDropsBySHAMissingDigestFailsClosed(t *testing.T) {
+	if dropsBySHA(nil).dropped("old", "0100-check") {
+		t.Fatal("nil drops must keep every mark")
+	}
+	d := dropsBySHA{"old": {"0100-check": true}}
+	if !d.dropped("old", "0100-check") || d.dropped("old", "0200-next") {
+		t.Fatal("a present old digest must drop only the steps in its set")
+	}
+	if !d.dropped("missing", "0100-check") {
+		t.Fatal("a digest absent from the drop map must fail closed and drop its marks")
+	}
+	if !(dropsBySHA{"old": nil}).dropped("old", "0100-check") {
+		t.Fatal("a nil set must drop every mark of its digest")
 	}
 }
 

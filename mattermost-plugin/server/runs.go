@@ -329,7 +329,7 @@ func FoldRun(steps []Step, recs []RunEvent, currentSHA string, mode ...string) F
 // (design.md, D6): a record of another digest is not kept for such a step. dropped nil — none (strict, or never re-agreed).
 // In mode draft the records are first filtered by the step revisions (D13, D14): a mark counts only under its step's
 // current revision and after a revision change that dropped the step.
-func FoldRunWith(steps []Step, recs []RunEvent, currentSHA string, keepDropped map[string]bool, mode ...string) Fold {
+func FoldRunWith(steps []Step, recs []RunEvent, currentSHA string, keepDropped dropsBySHA, mode ...string) Fold {
 	if len(mode) > 0 && mode[0] == "draft" {
 		recs = draftFilterRecs(recs)
 	}
@@ -998,7 +998,7 @@ func derive(r Run, steps []Step, evs []RunEvent, digest, agreement string, mode 
 }
 
 // deriveWith is derive with the steps a re-agreement dropped the marks of (design.md, D6).
-func deriveWith(r Run, steps []Step, evs []RunEvent, digest, agreement string, dropped map[string]bool, mode ...string) RunDetail {
+func deriveWith(r Run, steps []Step, evs []RunEvent, digest, agreement string, dropped dropsBySHA, mode ...string) RunDetail {
 	recs := foldRecords(evs, agreement)
 	f := FoldRunWith(steps, recs, digest, dropped, mode...)
 	md := ""

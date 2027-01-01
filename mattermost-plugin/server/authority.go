@@ -405,7 +405,7 @@ type markCtx struct {
 	// where is the step's window at this moment: `before`, `after` or `open` (design.md, Decision 24); a start outside it is refused
 	where string
 	// dropped is the steps whose marks of an earlier digest a re-agreement of a flexible or draft playbook drops (design.md, D6).
-	dropped map[string]bool
+	dropped dropsBySHA
 	// draft mode fields (D13, D14): the frame, the revision steps, the current revision and fingerprint of the step,
 	// and the records written before this one in the same transition (a new revision before its start).
 	uid, owner string
@@ -524,16 +524,17 @@ func (c *markCtx) decide(run Run, evs []RunEvent, ags []Agreement) (MarkDecision
 			return refuse(addCard(why))
 		}
 	}
-	recs := foldRecords(evs, c.digest)
+	seen := evs
 	if c.mode == "draft" && len(c.extra) > 0 {
-		recs = foldRecords(append(append([]RunEvent(nil), evs...), c.extra...), c.digest)
+		seen = append(append([]RunEvent(nil), evs...), c.extra...)
 	}
+	recs := foldRecords(seen, c.digest)
 	f := FoldRunWith(c.steps, recs, c.digest, c.dropped, c.mode)
 	if f.Status == "done" || f.Status == "stopped" {
 		return refuse(refuseMark(http.StatusConflict, "final", num, "the run is final (%s): it takes no more marks", f.Status))
 	}
 	c.where = windowOf(c.step, evs, run, int64(c.now))
-	if why := c.guard(f, evs); why != nil {
+	if why := c.guard(f, seen); why != nil {
 		return refuse(why)
 	}
 	for _, e := range evs { // one press, one act
@@ -542,7 +543,7 @@ func (c *markCtx) decide(run Run, evs []RunEvent, ags []Agreement) (MarkDecision
 		}
 	}
 	if len(stepVariants(c.step)) > 0 {
-		ra := roundAttemptOf(c.steps, evs, c.digest, num, c.mode, c.dropped)
+		ra := roundAttemptOf(c.steps, seen, c.digest, num, c.mode, c.dropped)
 		c.round = ra.Round
 		switch c.req.Ev {
 		case "variant":

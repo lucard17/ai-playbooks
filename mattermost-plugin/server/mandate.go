@@ -439,7 +439,7 @@ const mandateCapMax = 7 * 86400
 // without any), a pass of its loop, the moment a failure or the end of its loop sent the run to a recovery step, the failure of
 // its own `else fix` or `else rollback` when the step was taken (held by a start): a new round, a new count. The loop may renew
 // the count at most `max` passes — the playbook's own bound, agreed by the person. 0 means the start is unknown.
-func mandateStepStart(steps []Step, recs []RunEvent, digest, num string, run Run, dropped map[string]bool, mode ...string) (float64, string) {
+func mandateStepStart(steps []Step, recs []RunEvent, digest, num string, run Run, dropped dropsBySHA, mode ...string) (float64, string) {
 	cur := stepByNum(steps, num)
 	if cur == nil {
 		return 0, ""

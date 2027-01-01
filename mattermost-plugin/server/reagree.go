@@ -571,6 +571,17 @@ func draftCarry(oldVi, newVi *verInfo, run Run, steps []Step) (dropped map[strin
 	if oldVi == nil || newVi == nil {
 		return nil, nil, false
 	}
+	oldTpl, newTpl := d6TemplatePlan(oldVi), d6TemplatePlan(newVi)
+	if oldTpl == nil || newTpl == nil {
+		return nil, nil, false
+	}
+	oldTpls, newTpls := map[string]Step{}, map[string]Step{}
+	for _, s := range oldTpl.Steps {
+		oldTpls[StepNum(s)] = s
+	}
+	for _, s := range newTpl.Steps {
+		newTpls[StepNum(s)] = s
+	}
 	oldDefs, newDefs := d6Defs(oldVi, run), d6Defs(newVi, run)
 	oldFiles, newFiles := d6Files(oldVi.v), d6Files(newVi.v)
 	by := map[string]Step{}
@@ -579,9 +590,14 @@ func draftCarry(oldVi, newVi *verInfo, run Run, steps []Step) (dropped map[strin
 	}
 	changed := map[string]string{}
 	for n, s := range by {
-		if !d6ValuesSame(s, s, oldDefs, newDefs) {
+		ots, oOk := oldTpls[n]
+		nts, nOk := newTpls[n]
+		switch {
+		case !oOk || !nOk:
+			changed[n] = "reagree.why_step"
+		case !d6ValuesSame(ots, nts, oldDefs, newDefs):
 			changed[n] = "reagree.why_value"
-		} else if d6NamedFiles(s, oldFiles) != d6NamedFiles(s, newFiles) {
+		case d6NamedFiles(s, oldFiles) != d6NamedFiles(s, newFiles):
 			changed[n] = "reagree.why_file"
 		}
 	}
@@ -624,9 +640,10 @@ func draftCarry(oldVi, newVi *verInfo, run Run, steps []Step) (dropped map[strin
 	return dropped, reasons, true
 }
 
-// reagreeDropped is the steps whose marks of an earlier digest a re-agreement of a flexible playbook drops (D6): nil when the
-// run was not re-agreed over a flexible playbook, or when there is nothing to compare.
-func (p *Plugin) reagreeDropped(run Run) map[string]bool {
+// reagreeDropped is the steps whose marks of each earlier digest a re-agreement of a flexible or draft playbook drops (D6,
+// D101): nil when the run was not re-agreed over one of them, or when there is nothing to compare. Each earlier digest is
+// compared with the version it names; a digest with no old version left fails closed (every step drops).
+func (p *Plugin) reagreeDropped(run Run) dropsBySHA {
 	if run.Reagreed == "" || run.Authority != AuthorityPlugin {
 		return nil
 	}
@@ -656,7 +673,7 @@ func (p *Plugin) reagreeDropped(run Run) map[string]bool {
 	if err != nil {
 		return nil
 	}
-	var oldVi *verInfo
+	oldVis := map[string]*verInfo{}
 	for i := len(vs) - 1; i >= 0; i-- {
 		if vs[i].N >= run.Version {
 			continue
@@ -666,58 +683,74 @@ func (p *Plugin) reagreeDropped(run Run) map[string]bool {
 			continue
 		}
 		if oldDigests[vi.digest] {
-			oldVi = vi
-			break
+			if _, has := oldVis[vi.digest]; !has {
+				oldVis[vi.digest] = vi
+			}
 		}
 	}
-	if oldVi == nil {
-		return nil
-	}
-	var dropped map[string]bool
+	var steps []Step
 	if draft {
-		steps := draftStepsOf(draftRevisions(evs))
+		steps = draftStepsOf(draftRevisions(evs))
+	} else if plan, _, perr := p.runPlanOf(run); perr == nil {
+		steps = plan.Steps
+	} else if viNew.plan != nil {
+		steps = viNew.plan.Steps
+	}
+	dropAll := func() map[string]bool {
+		dropped := map[string]bool{}
+		for _, s := range steps {
+			dropped[StepNum(s)] = true
+		}
+		return dropped
+	}
+	drops := dropsBySHA{}
+	for sha := range oldDigests {
+		oldVi := oldVis[sha]
+		if oldVi == nil {
+			drops[sha] = dropAll()
+			if len(steps) == 0 {
+				drops[sha] = nil
+			}
+			continue
+		}
+		var dropped map[string]bool
 		var ok bool
-		dropped, _, ok = draftCarry(oldVi, viNew, run, steps)
+		if draft {
+			dropped, _, ok = draftCarry(oldVi, viNew, run, steps)
+		} else {
+			dropped, _, ok = d6Carry(oldVi, viNew, run)
+		}
 		if !ok {
-			dropped = map[string]bool{}
-			for _, s := range steps {
-				dropped[StepNum(s)] = true
+			dropped = dropAll()
+			if len(steps) == 0 {
+				drops[sha] = nil
+				continue
 			}
 		}
-	} else {
-		var ok bool
-		dropped, _, ok = d6Carry(oldVi, viNew, run)
-		if !ok {
+		if dropped == nil {
 			dropped = map[string]bool{}
-			if plan, _, perr := p.runPlanOf(run); perr == nil {
-				for _, s := range plan.Steps {
-					dropped[StepNum(s)] = true
-				}
-			}
 		}
+		drops[sha] = dropped
 	}
-	if dropped == nil {
-		dropped = map[string]bool{}
-	}
-	p.reagreeDropPut(key, dropped)
-	return dropped
+	p.reagreeDropPut(key, drops)
+	return drops
 }
 
 // maxReagreeDrops bounds the per-run cache of dropped steps (a small cap; the oldest arbitrary entry is evicted).
 const maxReagreeDrops = 512
 
-func (p *Plugin) reagreeDropGet(key string) (map[string]bool, bool) {
+func (p *Plugin) reagreeDropGet(key string) (dropsBySHA, bool) {
 	p.reagreeDropsMu.Lock()
 	defer p.reagreeDropsMu.Unlock()
 	v, ok := p.reagreeDrops[key]
 	return v, ok
 }
 
-func (p *Plugin) reagreeDropPut(key string, v map[string]bool) {
+func (p *Plugin) reagreeDropPut(key string, v dropsBySHA) {
 	p.reagreeDropsMu.Lock()
 	defer p.reagreeDropsMu.Unlock()
 	if p.reagreeDrops == nil {
-		p.reagreeDrops = map[string]map[string]bool{}
+		p.reagreeDrops = map[string]dropsBySHA{}
 	}
 	if _, ok := p.reagreeDrops[key]; !ok && len(p.reagreeDrops) >= maxReagreeDrops {
 		for k := range p.reagreeDrops {

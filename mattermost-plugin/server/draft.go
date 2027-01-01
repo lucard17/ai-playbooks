@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -258,7 +259,12 @@ func draftFrameProblems(plan *Plan) string {
 	if len(f.Allow) == 0 {
 		return "draft frame: no Allow: — one or more named operations"
 	}
-	for _, name := range f.AllowOrder {
+	allowNames := make([]string, 0, len(f.Allow))
+	for name := range f.Allow {
+		allowNames = append(allowNames, name)
+	}
+	sort.Strings(allowNames)
+	for _, name := range allowNames {
 		if !reDraftAllowName.MatchString(name) {
 			return "Allow " + name + ": the name must be a-z, 0-9 and -, starting with a letter"
 		}
@@ -786,29 +792,126 @@ func draftFrameText(f *DraftFrame) string {
 	return strings.Join(parts, "; ")
 }
 
-// draftCardSafe makes a value of the frame safe for a card line as plan_cards.say/_clear does in the tool: one line, no
-// backticked command, flag, chain or semicolon (the card's rules), a field that starts like a command prefixed, cut to 200
-// characters; an option keeps its look with a non-breaking hyphen (U+2011) so it does not read as a flag.
+var (
+	draftStepIDPattern = "[0-9]{4}(?:\\.[0-9]{4})*-[a-z][a-z0-9-]*(?:\\[[^\\]\\s`]*\\])?"
+	draftIDCode        = regexp.MustCompile("`(" + draftStepIDPattern + ")`")
+	draftIDPlace       = regexp.MustCompile("\x00([0-9]+)\x00")
+	draftURLRe         = regexp.MustCompile(`https?://\S+`)
+)
+
+// draftCardSafe makes a value of the frame safe for a card line as plan_draft.card_safe / plan_cards.say/_clear/_cut does
+// in the tool: one line, no command-like mark (the card's rules), a step's code name keeps its back-ticks, an option keeps
+// its look with a non-breaking hyphen (U+2011), a field that starts like a command is prefixed, cut to 200 characters at a
+// word and never inside a link or a pair of back-ticks.
 func draftCardSafe(s string) string {
 	s = strings.Join(strings.Fields(s), " ")
+	ids := []string{}
+	s = draftIDCode.ReplaceAllStringFunc(s, func(m string) string {
+		ids = append(ids, draftIDCode.FindStringSubmatch(m)[1])
+		return "\x00" + strconv.Itoa(len(ids)-1) + "\x00"
+	})
 	s = strings.NewReplacer("&&", "and then", "`", "'", ";", ",", "|", "/", "$(", "$ (").Replace(s)
-	s, _ = plainFlags(s)
+	s = draftFlags(s)
 	if cardLeads.MatchString(s) {
 		s = "Task: " + s
 	}
-	s = cutWords(s, maxCardStep)
+	s = draftIDPlace.ReplaceAllStringFunc(s, func(m string) string {
+		i, _ := strconv.Atoi(draftIDPlace.FindStringSubmatch(m)[1])
+		if i < len(ids) {
+			return "`" + ids[i] + "`"
+		}
+		return m
+	})
+	s = draftCut(s, maxCardStep)
 	s = strings.ReplaceAll(s, "\u2010", "\u2011")
 	fields := strings.Split(s, " ")
 	for i, w := range fields {
-		if strings.HasPrefix(w, "-") {
-			n := 0
-			for n < len(w) && w[n] == '-' {
-				n++
-			}
+		if n := len(w) - len(strings.TrimLeft(w, "-")); n > 0 {
 			fields[i] = strings.Repeat("\u2011", n) + w[n:]
 		}
 	}
 	return strings.Join(fields, " ")
+}
+
+// draftFlagBefore is plan_cards._FLAG's lookbehind: a hyphen after a word character, a slash, a dot or a hyphen is no flag.
+func draftFlagBefore(r rune) bool {
+	return unicode.IsLetter(r) || unicode.IsNumber(r) || r == '_' || r == '/' || r == '.' || r == '-'
+}
+
+func draftFlagWord(r rune) bool {
+	return unicode.IsLetter(r) || unicode.IsNumber(r) || r == '_' || r == '-'
+}
+
+func draftFlagDelim(r rune) bool {
+	return unicode.IsSpace(r) || r == '`' || r == '='
+}
+
+// draftFlags is plan_cards._FLAG: a flag word (`-a`, `--why`, not `-5`, not part of a word or path) has its dashes
+// replaced with U+2010.
+func draftFlags(s string) string {
+	rs := []rune(s)
+	out := make([]rune, 0, len(rs))
+	for i := 0; i < len(rs); {
+		if rs[i] == '-' && (i == 0 || !draftFlagBefore(rs[i-1])) {
+			if i+1 < len(rs) && rs[i+1] == '-' {
+				if i+2 < len(rs) && rs[i+2] >= 'a' && rs[i+2] <= 'z' {
+					j := i + 3
+					for j < len(rs) && draftFlagWord(rs[j]) {
+						j++
+					}
+					if j > i+3 && (j == len(rs) || draftFlagDelim(rs[j])) {
+						out = append(out, '\u2010', '\u2010')
+						i += 2
+						continue
+					}
+				}
+			} else if i+1 < len(rs) && ((rs[i+1] >= 'a' && rs[i+1] <= 'z') || (rs[i+1] >= 'A' && rs[i+1] <= 'Z')) {
+				if i+2 == len(rs) || draftFlagDelim(rs[i+2]) {
+					out = append(out, '\u2010')
+					i++
+					continue
+				}
+			}
+		}
+		out = append(out, rs[i])
+		i++
+	}
+	return string(out)
+}
+
+// draftCut is plan_cards._cut: a text longer than limit cut at a word, never inside a link (a half link does not open) and
+// never inside a pair of back-ticks (an odd one is an unclosed code span).
+func draftCut(t string, limit int) string {
+	rs := []rune(t)
+	if len(rs) <= limit {
+		return t
+	}
+	end := limit - 1
+	for _, loc := range draftURLRe.FindAllStringIndex(t, -1) {
+		start := utf8.RuneCountInString(t[:loc[0]])
+		last := start + utf8.RuneCountInString(t[loc[0]:loc[1]])
+		if start < end && end < last {
+			if start > 0 {
+				end = start
+			}
+			break
+		}
+	}
+	ticks := 0
+	opening := -1
+	for i := 0; i < end && i < len(rs); i++ {
+		if rs[i] == '`' {
+			ticks++
+			opening = i
+		}
+	}
+	if ticks%2 == 1 && opening > 0 {
+		end = opening
+	}
+	if end > len(rs) {
+		end = len(rs)
+	}
+	return strings.TrimRightFunc(string(rs[:end]), unicode.IsSpace) + "…"
 }
 
 // draftCardLines are the card's lines of a draft frame, in both languages (D15), packed into at most 4 lines of at most 200
@@ -914,6 +1017,11 @@ func draftTextProblem(v any, depth int) string {
 		}
 		return ""
 	case map[string]any:
+		if depth == 0 {
+			if p := draftStepShapeProblem(x); p != "" {
+				return p
+			}
+		}
 		for k, e := range x {
 			if k == "" || len(k) > maxRunField || hasControl(k) {
 				return "the step text holds a bad field name"
@@ -935,11 +1043,47 @@ func draftTextProblem(v any, depth int) string {
 	}
 }
 
+// draftStepShapeProblem checks the shapes of the known step fields a client sends: the parsers' shape, never a list where
+// text belongs and never text where a list belongs (a malformed field is refused, not dropped silently).
+func draftStepShapeProblem(m map[string]any) string {
+	for _, k := range []string{"num", "who", "do", "ensure", "done", "require", "group", "not_before", "not_after"} {
+		if v, present := m[k]; present {
+			if _, ok := v.(string); !ok {
+				return fmt.Sprintf("the step field %s is not text", k)
+			}
+		}
+	}
+	if v, present := m["after"]; present {
+		xs, ok := v.([]any)
+		if !ok {
+			return "the step field after is not a list of strings"
+		}
+		for _, x := range xs {
+			if _, ok := x.(string); !ok {
+				return "the step field after is not a list of strings"
+			}
+		}
+	}
+	if v, present := m["confirm"]; present {
+		s, ok := v.(string)
+		if !ok || (s != "" && s != "yes" && s != "no") {
+			return "the step field confirm is yes or no"
+		}
+	}
+	if v, present := m["kind"]; present {
+		s, ok := v.(string)
+		if !ok || (s != "" && s != "step") {
+			return "the step field kind is step"
+		}
+	}
+	return ""
+}
+
 // draftSimBounds checks a candidate revision against the frame: who, Allow, Order over the done steps AFTER the
 // candidate revision replaces its step's stale marks, and Attempts over the whole run (D14). It returns the problems and
 // the revision map with the candidate revision applied.
 func draftSimBounds(planFrame *Plan, candidate Step, values map[string]string, evs []RunEvent, changed bool, stepID string,
-	newRev int, newFp string, digest string, dropped map[string]bool) ([]string, map[string]draftRev, Fold) {
+	newRev int, newFp string, digest string, dropped dropsBySHA) ([]string, map[string]draftRev, Fold) {
 	revs := draftRevisions(evs)
 	simEvs := evs
 	if changed {

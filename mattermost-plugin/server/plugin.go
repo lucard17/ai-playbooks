@@ -27,7 +27,7 @@ type Plugin struct {
 	grantUnchecked sync.Map // grant id -> why it cannot be checked against edits
 	grantLogged    sync.Map // "grant id|playbook|n" -> true: the line was written
 	reagreeDropsMu sync.Mutex
-	reagreeDrops   map[string]map[string]bool // "d6|<run>|<version>|<digest>|<values>" -> the steps a re-agreement dropped
+	reagreeDrops   map[string]dropsBySHA // "d6|<run>|<version>|<digest>|<values>" -> the steps a re-agreement dropped for each earlier digest
 
 	// what a request reads of a version, kept by the version's content (plancache.go)
 	planOnce  sync.Once
