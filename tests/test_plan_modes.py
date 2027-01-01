@@ -3060,6 +3060,77 @@ step 0300-after
         self.assertTrue(st["current"])
         self.assertEqual(st["marks"], {"0100-vm": "done", "0200-app": "done", "0300-after": "done"})
 
+    def test_a_relative_include_in_a_git_repo_keeps_its_marks_on_an_unrelated_frame_edit(self):
+        base = os.path.join(self.tmp, "carry-git")
+        repo = os.path.join(base, "repo")
+        os.makedirs(repo)
+        subprocess.run(["git", "init", "-q", repo], check=True)
+        concept_p = os.path.join(repo, "plans", "draft-inc", "playbook.md")
+        values_p = os.path.join(repo, "plans", "draft-inc", "values.env")
+        # inside git the normal build resolves an include from the repository root: top + ../shared/steps.md
+        include_p = os.path.join(base, "shared", "steps.md")
+        include = """step 0100-vm
+  who:     builder
+  say:     Probe the vm
+  require the host ${VMID} answers
+  do      `bin/dedic-ssh 19511041 hostname -s`
+  ensure  host answers 200
+  else    stop
+
+step 0200-app
+  who:     builder
+  after:   0100-vm
+  say:     Check after the vm
+  do      `bin/dedic-ssh 19511041 hostname -s`
+  ensure  host answers 200
+  else    stop
+"""
+        concept = """# Playbook: draft include carry git
+Goal: check the host ${VMID}
+Mode: draft
+Author: builder
+Performers: builder
+Allow probe: bin/dedic-ssh 19511041 hostname -s
+Must: host answers 200
+Attempts: 5
+
+## Proposal
+**Why.** a
+**What changes.** b
+**What does not change.** c
+**Risks.** d
+**Rollback.** e
+
+```playbook
+# include: ../shared/steps.md
+
+step 0300-after
+  who:     builder
+  after:   0200-app
+  say:     Check after the include
+  do      `bin/dedic-ssh 19511041 hostname -s`
+  ensure  host answers 200
+  else    stop
+```
+"""
+        self.write(concept_p, concept)
+        self.write(include_p, include)
+        self.write(values_p, "VMID=101\n")
+        self.assertEqual(pb("new", "draft-inc-git", "--concept", concept_p, "--values", values_p)[0], 0)
+        out = self.agree_prompt({"session_id": "human", "prompt": "/playbook agree draft-inc-git", "cwd": self.project})
+        self.assertIn("agreed draft-inc-git", out)
+        self.as_("builder")
+        for sid in ("0100-vm", "0200-app", "0300-after"):
+            rc, _out, err = pb("start", "draft-inc-git", sid)
+            self.assertEqual(rc, 0, (sid, err))
+            self.assertEqual(pb("done", "draft-inc-git", sid, "--proof", "ok")[0], 0, sid)
+        self.write(concept_p, concept.replace("Must: host answers 200", "Must: host answers 201"))
+        out = self.agree_prompt({"session_id": "human", "prompt": "/playbook agree draft-inc-git", "cwd": self.project})
+        self.assertIn("agreed draft-inc-git", out)
+        _, _, _, st = cli_load("draft-inc-git")
+        self.assertTrue(st["current"])
+        self.assertEqual(st["marks"], {"0100-vm": "done", "0200-app": "done", "0300-after": "done"})
+
     def test_frame_problems_sort_allow_names(self):
         allow = "Allow zeta: * 19511041 hostname -s\nAllow alpha: * 19511041 hostname -s"
         out = problems(draft_text(DRAFT_STEP, allow=allow))

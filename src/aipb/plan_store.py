@@ -746,11 +746,13 @@ def _draft_defs(text: Optional[str], name: str) -> dict:
     return vals
 
 
-def _draft_template_steps(texts: dict, src: Optional[dict] = None, files: Optional[dict] = None) -> Optional[dict]:
+def _draft_template_steps(texts: dict, src: Optional[dict] = None, files: Optional[dict] = None,
+                          holder: Optional[str] = None) -> Optional[dict]:
     """{step num: step} of a draft frame's template (the spliced concept with its `${NAME}` placeholders in place), or None
     when the template cannot be read. The revision text in the journal is already expanded, so which values a step reads
     is read from its template, not from the revision. An include relative to the concept (`../shared/steps.md`) is found by
-    the paths the agreement recorded, as the normal build resolves it, not by its spelling alone."""
+    the paths the agreement recorded, resolved as the normal build resolves it (from the repository root inside git, else
+    from `holder`'s directory), not by its spelling alone."""
     from . import plan_source
     concept = texts.get("concept")
     if not isinstance(concept, str):
@@ -773,12 +775,16 @@ def _draft_template_steps(texts: dict, src: Optional[dict] = None, files: Option
             elif isinstance(c, str):
                 cpath = c
         if cpath:
-            target = posixpath.normpath(posixpath.join(posixpath.dirname(cpath), rel))
-            key = next((k for k in texts if k.startswith(plan_source.INCLUDE) and
-                        isinstance(files.get(k), dict) and files[k].get("path") and
-                        posixpath.normpath(files[k]["path"]) == target), None)
-            if key is not None:
-                return key
+            targets = []
+            if holder:
+                targets.append(posixpath.normpath(plan_source.repo_path(plan_source.resolve(holder, rel))))
+            targets.append(posixpath.normpath(posixpath.join(posixpath.dirname(cpath), rel)))
+            for target in targets:
+                key = next((k for k in texts if k.startswith(plan_source.INCLUDE) and
+                            isinstance(files.get(k), dict) and files[k].get("path") and
+                            posixpath.normpath(files[k]["path"]) == target), None)
+                if key is not None:
+                    return key
         return next((k for k in texts if k.startswith(plan_source.INCLUDE) and
                      (k[len(plan_source.INCLUDE):] == norm or k.endswith("/" + norm))), None)
 
@@ -811,8 +817,9 @@ def draft_carry_drops(name: str, steps: List[dict], old_sha: str, new_sha: str) 
     kept, shas = kept_at(name, old_sha)
     if not kept or shas is None:
         return set(ids)
-    old_tpl = _draft_template_steps(kept, files=shas)
-    new_tpl = _draft_template_steps(cur.get("texts") or {}, source(name))
+    now = source(name) or {}
+    old_tpl = _draft_template_steps(kept, files=shas, holder=now.get("concept"))
+    new_tpl = _draft_template_steps(cur.get("texts") or {}, now)
     if old_tpl is None or new_tpl is None:
         return set(ids)
     old_defs = _draft_defs(kept.get("values"), name)
