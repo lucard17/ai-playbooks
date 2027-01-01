@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -2393,11 +2394,11 @@ func TestModVariantPersonIsRefusedOnAgreementAndGitAgreementPress(t *testing.T) 
 
 // TestModEndToEndHostVmAppSet (task 8.1) drives the whole flexible-modes scenario on the decomposed host, vm and app
 // sample under tests/samples/modes/, read from disk: a one-day grant on the set (asked and pressed on the plugin), an
-// allowed edit of the parent vm (neighbours, grant term and the running run stay; no card; the child's cited contract id
-// unchanged), a chosen variant on a step (chosen and started, the mandate covers the chosen variant only and refuses
-// another variant's command and a note command), and a contract edit with the re-agreement (the agreement ends, the
-// grant is withdrawn for the whole set, the marks are carried by the D6 rule, the right is re-bound to a new grant and
-// the mandate is answered for the chosen variant of the current attempt only).
+// allowed edit of the parent vm (neighbours, grant snapshot and term and the running run stay; no card; the child's
+// cited contract id unchanged), a chosen variant on a step (chosen and started, the mandate covers the chosen variant
+// only and refuses another variant's command and a note command), and a contract edit with the re-agreement (the
+// agreement ends, the grant is withdrawn for the whole set, the marks are carried by the D6 rule, the right is
+// re-bound to a new grant and the mandate is answered for the chosen variant of the current attempt only).
 func TestModEndToEndHostVmAppSet(t *testing.T) {
 	e := newTrigEnv(t)
 	e.srv.settings["Confirmers"] = "alice,carol"
@@ -2405,8 +2406,7 @@ func TestModEndToEndHostVmAppSet(t *testing.T) {
 	ownedBots(t, e.p, map[string]string{"alice-builder": "alice"})
 	const sampleDir = "../../tests/samples/modes"
 	const samplePath = "tests/samples/modes"
-	const hostID = "6b6093d7c98e956a08dc8ddb6eb43e9aa4a487a2ce0b712840b1eddd979a01f6"
-	const vmID = "f778f43cab8e4ae4b2413af5293d9933918235cf2b6fd2d004b9a0590de607f9"
+	hexID := regexp.MustCompile(`[0-9a-f]{64}`)
 	bot := "id-alice-builder" // the bot of alice for role builder (its login is alice-builder)
 	read := func(rel string) string {
 		t.Helper()
@@ -2447,6 +2447,16 @@ func TestModEndToEndHostVmAppSet(t *testing.T) {
 			t.Fatalf("publish %s: %d %s", name, w.Code, w.Body.String())
 		}
 	}
+	itemKey := func(it GrantItem) string {
+		return fmt.Sprintf("%s|%s|%s|%d", it.Playbook, it.Digest, it.Title, it.N)
+	}
+	itemsOf := func(g Grant) string {
+		out := make([]string, len(g.Items))
+		for i, it := range g.Items {
+			out[i] = itemKey(it)
+		}
+		return strings.Join(out, "\n")
+	}
 	hostConcept, hostValues := read("host/playbook.md"), read("host/values.env")
 	vmConcept, vmValues := read("vm/playbook.md"), read("vm/values.env")
 	appConcept, appValues := read("app/playbook.md"), read("app/values.env")
@@ -2456,18 +2466,14 @@ func TestModEndToEndHostVmAppSet(t *testing.T) {
 	publish("vm-intake", "vm", vmConcept, vmValues, vmScripts)
 	publish("app-install", "app", appConcept, appValues, appScripts)
 
-	// x. the sample pins itself: the parent's contract identifier is the id its child cites
-	if d := versionDigest("host-intake", 1); d != hostID {
-		t.Fatalf("host-intake contract id %s, want %s", d, hostID)
+	// the sample cites its parents' contract ids: the ids are read from the child texts and derived from the published
+	// version digests (the entry paths are the sample's repository paths, so the sample is the same in every checkout)
+	hostDigest, vmDigest, appDigest := versionDigest("host-intake", 1), versionDigest("vm-intake", 1), versionDigest("app-install", 1)
+	if ids := hexID.FindAllString(vmConcept, -1); len(ids) != 2 || ids[0] != hostDigest || ids[1] != hostDigest {
+		t.Fatalf("the vm concept cites the host contract %s twice, got %v", hostDigest, ids)
 	}
-	if strings.Count(vmConcept, hostID) != 2 {
-		t.Fatalf("the vm concept cites the host contract id %d times, want 2", strings.Count(vmConcept, hostID))
-	}
-	if d := versionDigest("vm-intake", 1); d != vmID {
-		t.Fatalf("vm-intake contract id %s, want %s", d, vmID)
-	}
-	if strings.Count(appConcept, vmID) != 2 {
-		t.Fatalf("the app concept cites the vm contract id %d times, want 2", strings.Count(appConcept, vmID))
+	if ids := hexID.FindAllString(appConcept, -1); len(ids) != 2 || ids[0] != vmDigest || ids[1] != vmDigest {
+		t.Fatalf("the app concept cites the vm contract %s twice, got %v", vmDigest, ids)
 	}
 
 	agree := func(name string) {
@@ -2529,6 +2535,7 @@ func TestModEndToEndHostVmAppSet(t *testing.T) {
 	if grant1.WithdrawnAt != 0 || grant1.TermSecs != 86400 || grant1.Until-grant1.GivenAt != 86400 || len(grant1.Items) != 3 {
 		t.Fatalf("the one-day grant on the set: %+v", grant1)
 	}
+	grant1Items := itemsOf(grant1)
 	runID := func(name string, values map[string]string) string {
 		t.Helper()
 		w := e.do("POST", "/api/v1/playbooks/"+name+"/runs", bot, map[string]any{"thread": e.newThread(), "values": values})
@@ -2537,7 +2544,7 @@ func TestModEndToEndHostVmAppSet(t *testing.T) {
 		}
 		return decode(t, w)["run"].(string)
 	}
-	id := runID("vm-intake", map[string]string{"VMID": "137", "PROFILE": "sl"})
+	id := runID("vm-intake", map[string]string{"VMID": "137", "PROFILE": "std"})
 	r := e.run(id)
 	if r.Phase != PhaseRunning || r.Version != 1 || r.GrantID != grant1.ID || r.StandingID != 0 || r.Trigger != "autorun" || r.RequestedBy != "alice-builder" {
 		t.Fatalf("the run under the grant: %+v", r)
@@ -2570,8 +2577,9 @@ func TestModEndToEndHostVmAppSet(t *testing.T) {
 	mustMark(map[string]any{"ev": "start", "step": "0050-check", "sid": "s-50"})
 	mustMark(map[string]any{"ev": "done", "step": "0050-check", "sid": "s-50-done", "proof": "`hostcheck` exits 0"})
 
-	// 2. an allowed edit of the parent vm (its say: and a note) published: no card, the grant and the agreement stay,
-	// the run stays on its version, the child's cited contract id and contract are unchanged
+	// 2. an allowed edit of the parent vm (its say: and a note) published: no card, the neighbours' versions and the
+	// grant's snapshot, the grant and its term and the agreement stay, the run stays on its version, the child's cited
+	// contract id and contract are unchanged
 	vmAllowed := strings.Replace(vmConcept, "Install the application on the vm", "Install the application on the vm carefully", 1)
 	vmAllowed = strings.Replace(vmAllowed, "the vm id is generated for this vm", "another note about the vm\n    with a second line", 1)
 	cards := len(e.cards.order)
@@ -2579,23 +2587,34 @@ func TestModEndToEndHostVmAppSet(t *testing.T) {
 	if len(e.cards.order) != cards {
 		t.Fatalf("an allowed edit ordered a card: %v", e.cards.order[cards:])
 	}
-	if d := versionDigest("vm-intake", 2); d != vmID {
+	if d := versionDigest("vm-intake", 2); d != vmDigest {
 		t.Fatalf("the allowed edit changed the contract id: %s", d)
+	}
+	for _, name := range []string{"host-intake", "app-install"} { // the neighbours are untouched
+		if vs, _ := e.p.store.Versions(name); len(vs) != 1 {
+			t.Fatalf("%s has %d versions after the allowed edit of vm-intake", name, len(vs))
+		}
+	}
+	if versionDigest("host-intake", 1) != hostDigest || versionDigest("app-install", 1) != appDigest {
+		t.Fatal("a neighbour's contract changed with the allowed edit of vm-intake")
 	}
 	gs, _ := e.p.store.Grants("alice-builder")
 	if len(gs) != 1 || gs[0].ID != grant1.ID || gs[0].WithdrawnAt != 0 || gs[0].Until != grant1.Until || gs[0].TermSecs != 86400 {
 		t.Fatalf("the grant after the allowed edit: %+v", gs)
 	}
+	if itemsOf(gs[0]) != grant1Items {
+		t.Fatalf("the grant's snapshot changed with the allowed edit:\n%s\nwant:\n%s", itemsOf(gs[0]), grant1Items)
+	}
 	if rs := e.run(id); rs.Version != 1 || rs.StartedAt != startedAt || rs.GrantID != grant1.ID || rs.Reagreed != "" {
 		t.Fatalf("the run after the allowed edit: %+v", rs)
 	}
-	if v := e.reagreeMarks(id); v["0050-check"] != "done" || v["0100-install"] != "wait" {
+	if v := e.reagreeMarks(id); v["0050-check"] != "done" || v["0100-install"] != "wait" || v["0300-handover"] != "wait" {
 		t.Fatalf("the marks after the allowed edit: %v", v)
 	}
-	if ags, _ := e.p.store.Agreements("vm-intake"); len(ags) != 1 || ags[0].EndedAt != 0 || ags[0].Digest != vmID {
+	if ags, _ := e.p.store.Agreements("vm-intake"); len(ags) != 1 || ags[0].EndedAt != 0 || ags[0].Digest != vmDigest {
 		t.Fatalf("the agreement did not stand through the allowed edit: %+v", ags)
 	}
-	if strings.Count(appConcept, vmID) != 2 || !strings.Contains(appConcept, versionDigest("vm-intake", 2)) {
+	if ids := hexID.FindAllString(appConcept, -1); len(ids) != 2 || ids[0] != vmDigest || ids[1] != versionDigest("vm-intake", 2) {
 		t.Fatal("the child's cited contract id changed with the allowed edit")
 	}
 	if vs, _ := e.p.store.Versions("vm-intake"); vs[1].Text == vs[0].Text {
@@ -2613,10 +2632,10 @@ func TestModEndToEndHostVmAppSet(t *testing.T) {
 		ev["why"] != "the previous partial install" || ans["attempt"].(float64) != 1 {
 		t.Fatalf("the variant start record: %v", ans)
 	}
-	if m := mandate("run scripts/vm.sh repair sl on vm 137"); m["ok"] != true || !strings.Contains(m["why"].(string), "step's command (variant repair)") {
+	if m := mandate("run scripts/vm.sh repair std on vm 137"); m["ok"] != true || !strings.Contains(m["why"].(string), "step's command (variant repair)") {
 		t.Fatalf("the command of the chosen variant is covered naming it: %v", m)
 	}
-	if m := mandate("run scripts/vm.sh install sl on vm 137"); m["ok"] != false || m["kind"] != "command" || !strings.Contains(m["why"].(string), "variant repair") {
+	if m := mandate("run scripts/vm.sh install std on vm 137"); m["ok"] != false || m["kind"] != "command" || !strings.Contains(m["why"].(string), "variant repair") {
 		t.Fatalf("another variant's command is not covered: %v", m)
 	}
 	if m := mandate("hidden-tool on vm 137"); m["ok"] != false || m["kind"] != "command" {
@@ -2624,26 +2643,30 @@ func TestModEndToEndHostVmAppSet(t *testing.T) {
 	}
 	mustMark(map[string]any{"ev": "done", "step": "0100-install", "attempt": 1, "value": "repair",
 		"proof": "`appcheck 137` exits 0", "sid": "s-100-done"})
-	for _, step := range []string{"0200-report", "0400-audit", "0500-proof"} {
+	for _, step := range []string{"0200-report", "0300-handover", "0400-audit", "0500-proof"} {
 		mustMark(map[string]any{"ev": "start", "step": step, "sid": "s-" + step})
 		mustMark(map[string]any{"ev": "done", "step": step, "sid": "s-" + step + "-done", "proof": "`check` exits 0"})
 	}
 	if marks := e.reagreeMarks(id); marks["0050-check"] != "done" || marks["0100-install"] != "done" ||
-		marks["0200-report"] != "done" || marks["0300-handover"] != "wait" || marks["0400-audit"] != "done" ||
-		marks["0500-proof"] != "done" {
+		marks["0200-report"] != "done" || marks["0300-handover"] != "done" || marks["0400-audit"] != "done" ||
+		marks["0500-proof"] != "done" || marks["0600-finish"] != "wait" {
 		t.Fatalf("the marks before the contract edit: %v", marks)
 	}
 
-	// 4. a contract edit of the vm: its step text and its ensure change, the report file changes and the values file
-	// changes; published: the agreement ends, the grant is withdrawn for the whole set, no card without a new right
+	// 4. a contract edit of the vm: the variant's repair text, the ensure of 0500-proof, the report file and the stored
+	// values change; published: the agreement ends, the grant is withdrawn for the whole set, no card without a new
+	// right. The run carries its own values (VMID=137, PROFILE=std), so the version's values default plays no part in
+	// the D6 drops: 0100-install's variant text changed, 0200-report names the changed report file (and follows
+	// 0100-install), 0300-handover is unchanged, names no changed file or value and drops only by its after closure,
+	// 0500-proof's ensure changed; 0050-check and 0400-audit stay
 	vmEdited := strings.Replace(vmAllowed, "run scripts/vm.sh repair ${PROFILE} on vm ${VMID}",
 		"run scripts/vm.sh repair ${PROFILE} on vm ${VMID} once", 1)
 	vmEdited = strings.Replace(vmEdited, "`proofcheck` exits 0", "`proofcheck2` exits 0", 1)
-	vmValuesEdited := "VMID=138\nPROFILE=sl\n"
+	vmValuesEdited := "VMID=138\nPROFILE=std\n"
 	vmScriptsEdited := map[string]string{"scripts/vm.sh": vmScripts["scripts/vm.sh"], "scripts/report.sh": "#!/bin/sh\necho report v2\n"}
 	cards = len(e.cards.order)
 	publish("vm-intake", "vm", vmEdited, vmValuesEdited, vmScriptsEdited)
-	if d := versionDigest("vm-intake", 3); d == vmID || d == versionDigest("vm-intake", 2) {
+	if d := versionDigest("vm-intake", 3); d == vmDigest || d == versionDigest("vm-intake", 2) {
 		t.Fatalf("the contract edit kept the contract id: %s", d)
 	}
 	if len(e.cards.order) != cards {
@@ -2662,14 +2685,14 @@ func TestModEndToEndHostVmAppSet(t *testing.T) {
 	if len(gs) != 1 || gs[0].ID != grant1.ID || gs[0].WithdrawnAt == 0 {
 		t.Fatalf("the grant was not withdrawn by the contract edit: %+v", gs)
 	}
-	code, _, text = doMark(map[string]any{"ev": "start", "step": "0300-handover", "sid": "s-hand"})
+	code, _, text = doMark(map[string]any{"ev": "start", "step": "0600-finish", "sid": "s-600"})
 	if code != http.StatusConflict || !strings.Contains(text, "agreement-ended") || !strings.Contains(text, "new grant") ||
 		!strings.Contains(text, "The way forward:") || strings.Contains(text, "a card to agree") {
 		t.Fatalf("with no right the run stands naming the right to give: %d %s", code, text)
 	}
 	// a new grant of the new digest: the next mark orders the re-agreement card and the press re-binds the run's grant
 	grant2, _ := giveOneDayGrant()
-	if grant2.ID == grant1.ID || grant2.WithdrawnAt != 0 || len(grant2.Items) != 3 {
+	if grant2.ID == grant1.ID || grant2.WithdrawnAt != 0 || len(grant2.Items) != 3 || itemsOf(grant2) == grant1Items {
 		t.Fatalf("the new grant: %+v", grant2)
 	}
 	vmNew := e.conceptDigestOf("vm-intake")
@@ -2683,7 +2706,7 @@ func TestModEndToEndHostVmAppSet(t *testing.T) {
 		t.Fatalf("the new grant does not cover the new vm contract %s: %+v", shortDigest8(vmNew), grant2.Items)
 	}
 	afterGive := len(e.cards.order)
-	code, _, text = doMark(map[string]any{"ev": "start", "step": "0300-handover", "sid": "s-hand2"})
+	code, _, text = doMark(map[string]any{"ev": "start", "step": "0600-finish", "sid": "s-600b"})
 	if code != http.StatusConflict || !strings.Contains(text, "a card to agree version 3 for this run is in its thread") ||
 		strings.Contains(text, "The way forward") {
 		t.Fatalf("with the new right a card is ordered and the mark names it: %d %s", code, text)
@@ -2709,7 +2732,7 @@ func TestModEndToEndHostVmAppSet(t *testing.T) {
 	if marks["0050-check"] != "done" || marks["0400-audit"] != "done" {
 		t.Fatalf("the unchanged independent marks did not stay: %v", marks)
 	}
-	for _, step := range []string{"0100-install", "0200-report", "0300-handover", "0500-proof"} {
+	for _, step := range []string{"0100-install", "0200-report", "0300-handover", "0500-proof", "0600-finish"} {
 		if marks[step] != "wait" {
 			t.Fatalf("step %s was not proved again: %v", step, marks)
 		}
@@ -2717,7 +2740,7 @@ func TestModEndToEndHostVmAppSet(t *testing.T) {
 	evs, _ := e.p.store.RunEvents(id)
 	oldDone, reagreed := false, false
 	for _, ev := range evs {
-		if ev.Ev == "done" && ev.Step == "0200-report" && ev.SHA == vmID {
+		if ev.Ev == "done" && ev.Step == "0300-handover" && ev.SHA == vmDigest {
 			oldDone = true
 		}
 		if ev.Ev == "reagreed" && ev.SHA == r.Reagreed {
@@ -2728,7 +2751,7 @@ func TestModEndToEndHostVmAppSet(t *testing.T) {
 		t.Fatalf("the journal keeps the old records and the re-agreement under the new digest: old=%v reagreed=%v", oldDone, reagreed)
 	}
 	// the mandate after the re-agreement: no attempt open, then attempt 2 chosen fresh covers fresh only
-	if m := mandate("run scripts/vm.sh install sl on vm 137"); m["ok"] != false || !strings.Contains(m["why"].(string), "no attempt") {
+	if m := mandate("run scripts/vm.sh install std on vm 137"); m["ok"] != false || !strings.Contains(m["why"].(string), "no attempt") {
 		t.Fatalf("a work command before the new attempt is not covered: %v", m)
 	}
 	code, ans, text = doMark(map[string]any{"ev": "start", "step": "0100-install", "value": "fresh",
@@ -2736,10 +2759,10 @@ func TestModEndToEndHostVmAppSet(t *testing.T) {
 	if code != http.StatusOK || ans["attempt"].(float64) != 2 {
 		t.Fatalf("start fresh attempt 2: %d %v %s", code, ans, text)
 	}
-	if m := mandate("run scripts/vm.sh install sl on vm 137"); m["ok"] != true || !strings.Contains(m["why"].(string), "step's command (variant fresh)") {
+	if m := mandate("run scripts/vm.sh install std on vm 137"); m["ok"] != true || !strings.Contains(m["why"].(string), "step's command (variant fresh)") {
 		t.Fatalf("the chosen variant of the current attempt is covered: %v", m)
 	}
-	if m := mandate("run scripts/vm.sh repair sl on vm 137"); m["ok"] != false || m["kind"] != "command" || !strings.Contains(m["why"].(string), "variant fresh") {
+	if m := mandate("run scripts/vm.sh repair std on vm 137"); m["ok"] != false || m["kind"] != "command" || !strings.Contains(m["why"].(string), "variant fresh") {
 		t.Fatalf("the previous attempt's variant is not covered: %v", m)
 	}
 	if m := mandate("hidden-tool on vm 137"); m["ok"] != false || m["kind"] != "command" {
