@@ -757,6 +757,7 @@ class DraftServer(Server):
         self.events = []
         self.mark_state = "wait"
         self.by = ""
+        self.refuse_start_once = ""
 
     @staticmethod
     def canon(text):
@@ -822,6 +823,10 @@ class DraftServer(Server):
                         given = False
                 if not given:
                     return bridge.ApiResult("client", json.dumps({"error": "step %s needs the person's go at its start" % step}))
+                if self.refuse_start_once:
+                    msg = self.refuse_start_once
+                    self.refuse_start_once = ""
+                    return bridge.ApiResult("client", json.dumps({"error": msg}))
                 if changed:
                     self.rev = cr
                     self.fp = cfp
@@ -910,6 +915,39 @@ class DraftConfirmGo(ConfirmGoBase):
         self.assertEqual((gos[-1]["rev"], starts[-1]["rev"]), (2, 2))
         self.assertIn("text", self.server.marks()[1][2])
 
+    def test_a_declined_go_keeps_the_candidate_revision_with_no_go_or_start(self):
+        self.prepare_draft()
+        self.replies((proc(rc=2), None))
+        rc, out, err = pb("start", RUN, "0100-check")
+        self.assertEqual(rc, 1)
+        self.assertIn("not given in time", err)
+        self.assertEqual(len(self.confirm_calls), 1)
+        self.assertEqual(self.server.marks(), [])
+        self.assertEqual(self.server.rev, 2)
+        self.assertEqual([e["rev"] for e in self.server.events if e["ev"] == "revision"], [1, 2])
+        self.assertTrue(self.server.current["done"].endswith("returns host-a 1"))
+        self.assertFalse(any(e["ev"] in ("go", "start") for e in self.server.events))
+
+    def test_a_start_refused_by_the_guard_keeps_the_go_for_a_later_start(self):
+        self.prepare_draft()
+        self.server.refuse_start_once = "step 0100-check is before its window"
+        self.replies((proc(record="rec3", by="alice"), "alice"))
+        rc, out, err = pb("start", RUN, "0100-check")
+        self.assertEqual(rc, 1)
+        self.assertIn("before its window", err)
+        self.assertEqual(len(self.confirm_calls), 1)
+        self.assertEqual([m[2]["ev"] for m in self.server.marks()], ["go", "start"])  # the start was refused
+        self.assertEqual(self.server.rev, 2)
+        self.assertFalse(any(e["ev"] == "start" for e in self.server.events))
+        rc, out, err = pb("start", RUN, "0100-check")
+        self.assertEqual((rc, err), (0, ""))
+        self.assertIn("started", out)
+        self.assertEqual(len(self.confirm_calls), 1)  # the go of the unchanged revision is used without a new card
+        self.assertEqual([m[2]["ev"] for m in self.server.marks()], ["go", "start", "start"])
+        gos = [e for e in self.server.events if e["ev"] == "go"]
+        starts = [e for e in self.server.events if e["ev"] == "start"]
+        self.assertEqual((len(gos), gos[0]["rev"], len(starts), starts[0]["rev"]), (1, 2, 1, 2))
+
     def test_an_old_go_does_not_start_the_changed_confirm_revision_and_asks_again(self):
         self.prepare_draft(old_go=True)
         self.replies((proc(rc=2), None), (proc(record="rec2", by="alice"), "alice"))
@@ -919,6 +957,10 @@ class DraftConfirmGo(ConfirmGoBase):
         self.assertEqual(len(self.confirm_calls), 1)  # the rev 1 go did not count: a new card was asked
         self.assertEqual(self.server.marks(), [])
         self.assertFalse(any(e["ev"] == "start" for e in self.server.events))
+        # the declined go still leaves the candidate revision 2 recorded, and the rev 1 go stays only on rev 1
+        self.assertEqual(self.server.rev, 2)
+        self.assertEqual([e["rev"] for e in self.server.events if e["ev"] == "revision"], [1, 2])
+        self.assertEqual([(e["ev"], e["rev"]) for e in self.server.events if e["ev"] in ("go", "start")], [("go", 1)])
         rc, out, err = pb("start", RUN, "0100-check")
         self.assertEqual((rc, err), (0, ""))
         self.assertIn("started", out)
