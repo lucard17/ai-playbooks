@@ -2824,6 +2824,61 @@ step 0400-independent
             self.assertTrue(any("variant is not allowed" in x for x in probs), (variants, probs))
         self.assertEqual(plan_draft.revision_problems(p2, dict(base, variants={}), {}, [], [], 0), [])
 
+    def test_revision_problems_refuse_malformed_step_shapes(self):
+        from aipb import plan_draft
+        p2, errs = plan_format.parse(draft_text(DRAFT_STEP))
+        self.assertEqual(errs, [])
+        base = {"num": "0100-check", "who": "builder", "kind": "step",
+                "do": "`bin/dedic-ssh 19511041 hostname -s`",
+                "done": "`bin/dedic-ssh 19511041 hostname -s` returns host-a",
+                "within": "30m", "say": "Check the host", "note": "a note",
+                "if_not": {"kind": "stop", "n": 1, "text": "stop here", "run": "",
+                           "do": "second thing", "require": "it is there", "ensure": "`bin/dedic-ssh 19511041 hostname -s` exits 0"}}
+        self.assertEqual(plan_draft.revision_problems(p2, base, {}, [], [], 0), [])
+        self.assertEqual(plan_draft.revision_problems(p2, "not a step", {}, [], [], 0),
+                         ["the step text is not an object"])
+        bad = [
+            ({"who": ["builder"]}, "the step field who is not text"),
+            ({"do": 1}, "the step field do is not text"),
+            ({"ensure": {"x": 1}}, "the step field ensure is not text"),
+            ({"done": True}, "the step field done is not text"),
+            ({"require": []}, "the step field require is not text"),
+            ({"group": 2}, "the step field group is not text"),
+            ({"not_before": 2}, "the step field not_before is not text"),
+            ({"not_after": []}, "the step field not_after is not text"),
+            ({"within": 30}, "the step field within is not text"),
+            ({"within": ["30m"]}, "the step field within is not text"),
+            ({"say": ["check"]}, "the step field say is not text"),
+            ({"note": 5}, "the step field note is not text"),
+            ({"after": "0100-other"}, "the step field after is not a list of strings"),
+            ({"after": ["0100-other", 2]}, "the step field after is not a list of strings"),
+            ({"confirm": "maybe"}, "the step field confirm is yes or no"),
+            ({"confirm": True}, "the step field confirm is yes or no"),
+            ({"kind": 5}, "the step field kind is step"),
+            ({"if_not": "run `curl x`"}, "the step field if_not is not an object"),
+            ({"if_not": ["stop"]}, "the step field if_not is not an object"),
+            ({"if_not": {"kind": 1}}, "the step field if_not kind is not text"),
+            ({"if_not": {"text": []}}, "the step field if_not text is not text"),
+            ({"if_not": {"run": None}}, "the step field if_not run is not text"),
+            ({"if_not": {"do": 2}}, "the step field if_not do is not text"),
+            ({"if_not": {"require": False}}, "the step field if_not require is not text"),
+            ({"if_not": {"ensure": ["x"]}}, "the step field if_not ensure is not text"),
+            ({"if_not": {"n": "1"}}, "the step field if_not n is not a number"),
+            ({"if_not": {"n": True}}, "the step field if_not n is not a number"),
+            ({"if_not": {"n": 1.5}}, "the step field if_not n is not a number"),
+            ({"if_not": {"n": None}}, "the step field if_not n is not a number"),
+        ]
+        for patch, msg in bad:
+            probs = plan_draft.revision_problems(p2, dict(base, **patch), {}, [], [], 0)
+            self.assertEqual(probs, [msg], patch)
+        # the Allow check sees operations written in the if_not texts too
+        self.assertEqual(plan_draft.operations({"if_not": {"text": "`curl one`", "do": "`curl two`",
+                                                           "require": "`curl three`", "ensure": "`curl four`"}}),
+                         ["curl one", "curl two", "curl three", "curl four"])
+        probs = plan_draft.revision_problems(
+            p2, dict(base, if_not={"kind": "stop", "n": 1, "text": "", "run": "", "do": "`curl x`"}), {}, [], [], 0)
+        self.assertEqual(probs, ["the operation «curl x» is not an allowed operation of the frame"])
+
     def test_a_changed_confirm_start_does_not_use_an_old_go_and_refuses_without_a_record(self):
         from aipb import plan as _plan
         step = DRAFT_STEP.replace("step 0100-check\n", "step 0100-check confirm\n", 1)
@@ -2936,6 +2991,74 @@ step 0300-free
         _, _, _, st = cli_load("draft-carry-e2e")
         self.assertTrue(st["current"])
         self.assertEqual(st["marks"], {"0100-vm": "wait", "0200-app": "wait", "0300-free": "done"})
+
+    def test_a_relative_include_keeps_its_marks_on_an_unrelated_frame_edit(self):
+        d = os.path.join(self.tmp, "carry-inc")
+        concept_p = os.path.join(d, "plans", "draft-inc", "playbook.md")
+        include_p = os.path.join(d, "plans", "shared", "steps.md")
+        values_p = os.path.join(d, "plans", "draft-inc", "values.env")
+        include = """step 0100-vm
+  who:     builder
+  say:     Probe the vm
+  require the host ${VMID} answers
+  do      `bin/dedic-ssh 19511041 hostname -s`
+  ensure  host answers 200
+  else    stop
+
+step 0200-app
+  who:     builder
+  after:   0100-vm
+  say:     Check after the vm
+  do      `bin/dedic-ssh 19511041 hostname -s`
+  ensure  host answers 200
+  else    stop
+"""
+        concept = """# Playbook: draft include carry
+Goal: check the host ${VMID}
+Mode: draft
+Author: builder
+Performers: builder
+Allow probe: bin/dedic-ssh 19511041 hostname -s
+Must: host answers 200
+Attempts: 5
+
+## Proposal
+**Why.** a
+**What changes.** b
+**What does not change.** c
+**Risks.** d
+**Rollback.** e
+
+```playbook
+# include: ../shared/steps.md
+
+step 0300-after
+  who:     builder
+  after:   0200-app
+  say:     Check after the include
+  do      `bin/dedic-ssh 19511041 hostname -s`
+  ensure  host answers 200
+  else    stop
+```
+"""
+        self.write(concept_p, concept)
+        self.write(include_p, include)
+        self.write(values_p, "VMID=101\n")
+        self.assertEqual(pb("new", "draft-inc", "--concept", concept_p, "--values", values_p)[0], 0)
+        out = self.agree_prompt({"session_id": "human", "prompt": "/playbook agree draft-inc", "cwd": self.project})
+        self.assertIn("agreed draft-inc", out)
+        self.as_("builder")
+        for sid in ("0100-vm", "0200-app", "0300-after"):
+            rc, _out, err = pb("start", "draft-inc", sid)
+            self.assertEqual(rc, 0, (sid, err))
+            self.assertEqual(pb("done", "draft-inc", sid, "--proof", "ok")[0], 0, sid)
+        # an unrelated frame edit (the Must line) leaves the values and files alone
+        self.write(concept_p, concept.replace("Must: host answers 200", "Must: host answers 201"))
+        out = self.agree_prompt({"session_id": "human", "prompt": "/playbook agree draft-inc", "cwd": self.project})
+        self.assertIn("agreed draft-inc", out)
+        _, _, _, st = cli_load("draft-inc")
+        self.assertTrue(st["current"])
+        self.assertEqual(st["marks"], {"0100-vm": "done", "0200-app": "done", "0300-after": "done"})
 
     def test_frame_problems_sort_allow_names(self):
         allow = "Allow zeta: * 19511041 hostname -s\nAllow alpha: * 19511041 hostname -s"

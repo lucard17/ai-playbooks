@@ -746,24 +746,46 @@ def _draft_defs(text: Optional[str], name: str) -> dict:
     return vals
 
 
-def _draft_template_steps(texts: dict, src: Optional[dict] = None) -> Optional[dict]:
+def _draft_template_steps(texts: dict, src: Optional[dict] = None, files: Optional[dict] = None) -> Optional[dict]:
     """{step num: step} of a draft frame's template (the spliced concept with its `${NAME}` placeholders in place), or None
     when the template cannot be read. The revision text in the journal is already expanded, so which values a step reads
-    is read from its template, not from the revision."""
+    is read from its template, not from the revision. An include relative to the concept (`../shared/steps.md`) is found by
+    the paths the agreement recorded, as the normal build resolves it, not by its spelling alone."""
     from . import plan_source
     concept = texts.get("concept")
     if not isinstance(concept, str):
         return None
-    includes = {}
-    for rel in plan_source.INCLUDE_LINE.findall(concept):
+
+    def include_key(rel: str) -> Optional[str]:
+        if rel.startswith("/"):
+            return None
         norm = posixpath.normpath(rel)
-        key = None
         if src and src.get("concept"):
             p = plan_source.resolve(src["concept"], rel)
             key = next((k for k in texts if k.startswith(plan_source.INCLUDE) and src.get(k) == p), None)
-        if key is None:
+            if key is not None:
+                return key
+        cpath = ""
+        if isinstance(files, dict):
+            c = files.get("concept")
+            if isinstance(c, dict):
+                cpath = c.get("path") or ""
+            elif isinstance(c, str):
+                cpath = c
+        if cpath:
+            target = posixpath.normpath(posixpath.join(posixpath.dirname(cpath), rel))
             key = next((k for k in texts if k.startswith(plan_source.INCLUDE) and
-                        (k[len(plan_source.INCLUDE):] == norm or k.endswith("/" + norm))), None)
+                        isinstance(files.get(k), dict) and files[k].get("path") and
+                        posixpath.normpath(files[k]["path"]) == target), None)
+            if key is not None:
+                return key
+        return next((k for k in texts if k.startswith(plan_source.INCLUDE) and
+                     (k[len(plan_source.INCLUDE):] == norm or k.endswith("/" + norm))), None)
+
+    includes = {}
+    for rel in plan_source.INCLUDE_LINE.findall(concept):
+        norm = posixpath.normpath(rel)
+        key = include_key(rel)
         if key is not None:
             includes[norm] = texts[key]
     spliced, _ = plan_source.assemble_splice(concept, includes)
@@ -789,7 +811,7 @@ def draft_carry_drops(name: str, steps: List[dict], old_sha: str, new_sha: str) 
     kept, shas = kept_at(name, old_sha)
     if not kept or shas is None:
         return set(ids)
-    old_tpl = _draft_template_steps(kept)
+    old_tpl = _draft_template_steps(kept, files=shas)
     new_tpl = _draft_template_steps(cur.get("texts") or {}, source(name))
     if old_tpl is None or new_tpl is None:
         return set(ids)

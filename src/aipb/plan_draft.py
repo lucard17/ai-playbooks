@@ -8,6 +8,7 @@ parsed plan dict.
 
 from __future__ import annotations
 
+import math
 import re as _pyre
 from typing import Dict, Iterable, List, Optional, Set, Tuple
 
@@ -289,13 +290,47 @@ def ops_of_text(text: str) -> List[str]:
 def operations(step: dict) -> List[str]:
     """The step's operations: every backticked span of `do`, `require`, `ensure` (done) and `else` text whose first word is a
     program (a path or a name). Each returns the words joined by one space."""
-    if_not = step.get("if_not") or {}
-    texts = [step.get("do") or "", step.get("require") or "", step.get("done") or "",
-             (if_not.get("text") or "") if isinstance(if_not, dict) else ""]
+    if_not = step.get("if_not")
+    texts = [step.get("do") or "", step.get("require") or "", step.get("done") or ""]
+    if isinstance(if_not, dict):
+        for k in ("text", "do", "require", "ensure"):
+            if isinstance(if_not.get(k), str):
+                texts.append(if_not[k])
     out: List[str] = []
     for text in texts:
         out.extend(ops_of_text(text))
     return out
+
+
+def step_shape_problem(step: dict) -> str:
+    """What is wrong with the shape of a step a client sent, "" when it has the parser's shape: the same known fields and
+    types as the plugin's draftStepShapeProblem (never a list where text belongs, never text for a list or an object)."""
+    if not isinstance(step, dict):
+        return "the step text is not an object"
+    for k in ("num", "who", "do", "ensure", "done", "require", "group", "not_before", "not_after",
+              "within", "say", "note"):
+        if k in step and not isinstance(step[k], str):
+            return "the step field %s is not text" % k
+    if "after" in step:
+        v = step["after"]
+        if not isinstance(v, list) or any(not isinstance(x, str) for x in v):
+            return "the step field after is not a list of strings"
+    if "confirm" in step and (not isinstance(step["confirm"], str) or step["confirm"] not in ("", "yes", "no")):
+        return "the step field confirm is yes or no"
+    if "kind" in step and not isinstance(step["kind"], str):
+        return "the step field kind is step"
+    if "if_not" in step:
+        ifn = step["if_not"]
+        if not isinstance(ifn, dict):
+            return "the step field if_not is not an object"
+        for k in ("kind", "text", "run", "do", "require", "ensure"):
+            if k in ifn and not isinstance(ifn[k], str):
+                return "the step field if_not %s is not text" % k
+        if "n" in ifn:
+            n = ifn["n"]
+            if isinstance(n, bool) or not isinstance(n, (int, float)) or (isinstance(n, float) and (not math.isfinite(n) or n != int(n))):
+                return "the step field if_not n is not a number"
+    return ""
 
 
 def declared_values(values: Dict[str, str]) -> Set[str]:
@@ -332,6 +367,9 @@ def revision_problems(plan: dict, step: dict, values: Dict[str, str], words: Ite
     """The machine bounds of a revision (D14): who in Performers, no variants, checkable ensure, every operation matching
     exactly one Allow pattern (ambiguity refused), Order from the done steps' current `do` operations, Attempts over the run."""
     from . import plan_format
+    shape = step_shape_problem(step)
+    if shape:
+        return [shape]
     fr = plan.get("frame") or {}
     out: List[str] = []
     num = step.get("num", "?")
