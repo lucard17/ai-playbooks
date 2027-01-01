@@ -1069,21 +1069,21 @@
  },
  {
   "file": "src/aipb/plan_store.py",
-  "old": "        if cpath:\n            target = posixpath.normpath(posixpath.join(posixpath.dirname(cpath), rel))\n            key = next((k for k in texts if k.startswith(plan_source.INCLUDE) and\n                        isinstance(files.get(k), dict) and files[k].get(\"path\") and\n                        posixpath.normpath(files[k][\"path\"]) == target), None)\n            if key is not None:\n                return key\n",
-  "new": "        if False:\n            target = posixpath.normpath(posixpath.join(posixpath.dirname(cpath), rel))\n            key = next((k for k in texts if k.startswith(plan_source.INCLUDE) and\n                        isinstance(files.get(k), dict) and files[k].get(\"path\") and\n                        posixpath.normpath(files[k][\"path\"]) == target), None)\n            if key is not None:\n                return key\n",
+  "old": "        if cpath:\n            targets = []\n            if holder:\n                targets.append(posixpath.normpath(plan_source.repo_path(plan_source.resolve(holder, rel))))\n            targets.append(posixpath.normpath(posixpath.join(posixpath.dirname(cpath), rel)))\n            for target in targets:\n                key = next((k for k in texts if k.startswith(plan_source.INCLUDE) and\n                            isinstance(files.get(k), dict) and files[k].get(\"path\") and\n                            posixpath.normpath(files[k][\"path\"]) == target), None)\n                if key is not None:\n                    return key\n",
+  "new": "        if False:\n            targets = []\n            if holder:\n                targets.append(posixpath.normpath(plan_source.repo_path(plan_source.resolve(holder, rel))))\n            targets.append(posixpath.normpath(posixpath.join(posixpath.dirname(cpath), rel)))\n            for target in targets:\n                key = next((k for k in texts if k.startswith(plan_source.INCLUDE) and\n                            isinstance(files.get(k), dict) and files[k].get(\"path\") and\n                            posixpath.normpath(files[k][\"path\"]) == target), None)\n                if key is not None:\n                    return key\n",
   "why": "a relative include of the old draft template is not resolved by the old agreement's paths"
  },
  {
   "file": "src/aipb/plan_store.py",
-  "old": "            target = posixpath.normpath(posixpath.join(posixpath.dirname(cpath), rel))",
-  "new": "            target = posixpath.normpath(rel)",
-  "why": "a relative include of the old draft template ignores the concept's folder"
+  "old": "            if holder:\n                targets.append(posixpath.normpath(plan_source.repo_path(plan_source.resolve(holder, rel))))\n",
+  "new": "            if False:\n                targets.append(posixpath.normpath(plan_source.repo_path(plan_source.resolve(holder, rel))))\n",
+  "why": "a relative include of the old draft template ignores the repository root inside git"
  },
  {
   "file": "src/aipb/plan_store.py",
-  "old": "    old_tpl = _draft_template_steps(kept, files=shas)",
-  "new": "    old_tpl = _draft_template_steps(kept)",
-  "why": "the old draft template is built without the paths of the old agreement"
+  "old": "    old_tpl = _draft_template_steps(kept, files=shas, holder=now.get(\"concept\"))\n",
+  "new": "    old_tpl = _draft_template_steps(kept, files=shas)\n",
+  "why": "the old draft template is built without the paths and holder of the old agreement"
  },
  {
   "file": "src/aipb/plan_draft.py",
@@ -1120,5 +1120,11 @@
   "old": "    if isinstance(if_not, dict):\n        for k in (\"text\", \"do\", \"require\", \"ensure\"):\n            if isinstance(if_not.get(k), str):\n                texts.append(if_not[k])\n",
   "new": "    if False:\n        for k in (\"text\", \"do\", \"require\", \"ensure\"):\n            if isinstance(if_not.get(k), str):\n                texts.append(if_not[k])\n",
   "why": "the Allow check does not see operations written in the if_not texts"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "                targets.append(posixpath.normpath(plan_source.repo_path(plan_source.resolve(holder, rel))))\n",
+  "new": "                targets.append(posixpath.normpath(posixpath.join(posixpath.dirname(cpath), rel)))\n",
+  "why": "the old draft template resolves a relative include from the concept folder instead of the repository root inside git"
  }
 ]
