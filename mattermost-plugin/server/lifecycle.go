@@ -480,7 +480,7 @@ func (p *Plugin) runWithdraw(w http.ResponseWriter, r *http.Request) {
 	if standCard != "" {
 		_ = p.orderer().Close(standCard)
 	}
-	p.tell(got, got.StartedBy, p.tr("run.withdrawn", got.ID, login, why))
+	p.tell(got, got.StartedBy, p.tr("run.withdrawn", got.ID, p.actorBook().loginMention(login), why))
 	p.promote(got.Lock) // a requested run holds no lock, so this is harmless; the lock is not touched
 	writeJSON(w, http.StatusOK, map[string]any{"run": got.ID, "state": PhaseCancelled, "by": login, "why": why})
 }

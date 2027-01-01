@@ -1,9 +1,9 @@
 [
  {
   "file": "src/aipb/plan_cards.py",
-  "old": "                out.append(\"@\" + hit)",
-  "new": "                out.append(\"@\" + n)",
-  "why": "a role is shown by its own name, not by its bot's login"
+  "old": "                out.append(dull(hit))",
+  "new": "                out.append(\"@\" + hit)",
+  "why": "a bot is shown with an at-sign (mentioned) again"
  },
  {
   "file": "src/aipb/plan_cards.py",
@@ -91,9 +91,9 @@
  },
  {
   "file": "src/aipb/plan_cards.py",
-  "old": "        elif (bare in logins.values() and bare) or bare in logins:\n",
-  "new": "        elif ((bare in logins.values() and bare) or bare in logins) and n not in people:\n",
-  "why": "a person is taken before a role"
+  "old": "\n        elif n in people:",
+  "new": "\n        elif n in people and False:",
+  "why": "a person of the config is told to have no bot"
  },
  {
   "file": "src/aipb/plan_cards.py",
@@ -181,14 +181,32 @@
  },
  {
   "file": "src/aipb/plan_cards.py",
-  "old": "        bare = n[1:] if n.startswith(\"@\") else n",
-  "new": "        bare = n.lstrip(\"@\")",
+  "old": "    bare = n[1:] if n.startswith(\"@\") else n  # `@login` is the login (once: `@@x` is not)",
+  "new": "    bare = n.lstrip(\"@\")  # `@login` is the login (once: `@@x` is not)",
   "why": "@@login or @@@login is read as a login: the Go side reads one at-sign only"
  },
  {
   "file": "src/aipb/plan_cards.py",
-  "old": "or bare in logins:",
-  "new": "or n in logins:",
-  "why": "an at-sign before a role is a name nobody has, though the plugin strips it"
+  "old": "    if found is None:\n        return defuse(bare)",
+  "new": "    if found is None:\n        return \"@\" + bare",
+  "why": "at_name: a name whose chat was never asked is mentioned as a bot may be"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "    if unknown:\n        return defuse(bare)",
+  "new": "    if unknown:\n        return \"@\" + bare",
+  "why": "at_name: a chat that did not answer leaves a live at-sign"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "        return defuse(hit)",
+  "new": "        return \"@\" + hit",
+  "why": "at_name: a known bot in a reminder is mentioned"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "    return \"@\" + defuse(bare)",
+  "new": "    return \"@\" + bare",
+  "why": "at_name: the at-signs inside a person name stay live"
  }
 ]

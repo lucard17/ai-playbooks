@@ -584,7 +584,7 @@ func (p *Plugin) ping(w http.ResponseWriter, r *http.Request) {
 		owner, _ := p.store.Owner(run.Playbook)
 		actors = p.shownActorsOf(owner, who, " ")
 	}
-	err = p.post(run, secretHider(run.Values)(pingMessageIn(p.lang(), actors, u.Username, step, what, id)), 0)
+	err = p.post(run, secretHider(run.Values)(pingMessageIn(p.lang(), actors, p.mentionToken(u), step, what, id)), 0)
 	if err != nil {
 		p.logf("run %s: the ping of %s was not delivered: %v", id, u.Username, err)
 		fail(w, http.StatusBadGateway, "the chat server did not take the ping: nothing is written, try again")
@@ -768,15 +768,16 @@ func (p *Plugin) viewerMayPing(uid string, run Run, d RunDetail) bool {
 	return err == nil && p.mayPing(uid, u.Username, rc)
 }
 
-// pingMessage is what a ping says: the actors of the step (as a person reads them, "" for a step with none) are mentioned and told who asks.
+// pingMessage is what a ping says: the actors of the step (as a person reads them, "" for a step with none) and who asks. A login
+// given as plain text is a person here; pingMessageIn takes the mention itself (Decision 103: a bot by its plain login, no at-sign).
 func pingMessage(actors, login, step, what, run string) string {
-	return pingMessageIn("en", actors, login, step, what, run)
+	return pingMessageIn("en", actors, "@"+login, step, what, run)
 }
 
-func pingMessageIn(lang, actors, login, step, what, run string) string {
+func pingMessageIn(lang, actors, mention, step, what, run string) string {
 	head := ""
 	if strings.TrimSpace(actors) != "" {
 		head = actors + " — "
 	}
-	return trIn(lang, "ping.msg", head, login, step, what, run) // the post carries the run's link (links.go)
+	return trIn(lang, "ping.msg", head, mention, step, what, run) // the post carries the run's link (links.go)
 }

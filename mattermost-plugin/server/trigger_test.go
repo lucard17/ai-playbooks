@@ -854,7 +854,7 @@ func TestGoEitherApproverStartsTheRunOnceAndTheSecondPressIsANoOp(t *testing.T) 
 	if got := e.evs(id); strings.Join(got, ",") != "run-requested,go-ordered,go-pressed,run-started" {
 		t.Fatalf("one start: %v", got)
 	}
-	if !e.said("started on the go of @carol") || !e.said("@alice-builder") || !e.said("Roll the release") {
+	if !e.said("started on the go of @carol") || !e.said("step 0100-roll — alice-builder") || e.said("@alice-builder") || !e.said("Roll the release") {
 		t.Fatalf("the first actor is mentioned: %v", e.srv.sent[len(e.srv.sent)-1].Message)
 	}
 	// the owner presses first in another run

@@ -205,7 +205,7 @@ func TestPingMentionsTheActorInTheThreadWritesTheTimelineAndDecidesNothing(t *te
 	if w.Code != http.StatusOK {
 		t.Fatalf("%d %s", w.Code, w.Body.String())
 	}
-	if got := c.lastPost(id); !strings.Contains(got, "@alice-builder") || !strings.Contains(got, "0100-pre") || !strings.Contains(got, "@carol") || lastLine(got) != RunLink(siteForLinks, id) || strings.Count(got, "/plug/") != 1 {
+	if got := c.lastPost(id); !strings.Contains(got, "alice-builder") || strings.Contains(got, "@alice-builder") || !strings.Contains(got, "0100-pre") || !strings.Contains(got, "@carol") || lastLine(got) != RunLink(siteForLinks, id) || strings.Count(got, "/plug/") != 1 {
 		t.Fatalf("one mention of the actor, naming who asks and the step, and the run's link on the last line, once: %q", got)
 	}
 	if decode(t, w)["delivered"] != "thread" {
@@ -272,6 +272,9 @@ func TestPingTheAccountThatRequestedTheRunMay(t *testing.T) {
 	}
 	if w := c.ping(id, "bot-alice2", ""); w.Code != http.StatusOK {
 		t.Fatalf("the requester, who is no approver, actor or curator of it: %d %s", w.Code, w.Body.String())
+	}
+	if got := c.lastPost(id); !strings.Contains(got, "alice-ops asks") || strings.Contains(got, "@alice-ops") || strings.Contains(got, "@alice-builder") {
+		t.Fatalf("a ping by a bot names it plainly and mentions nobody of the bots: %q", got)
 	}
 	if w := c.ping(id, "mallory", ""); w.Code != http.StatusForbidden {
 		t.Fatalf("%d", w.Code)

@@ -400,7 +400,7 @@ func TestTheReAskCardIsRemindedOnceAfterTwoHoursToApproversRolesAndTheCard(t *te
 	if post.RootId != starterThread || post.ChannelId != starterChannel {
 		t.Fatalf("the reminder is in the card's thread: root %q channel %q", post.RootId, post.ChannelId)
 	}
-	for _, want := range []string{"@alice", "@carol", "@alice-builder", c.p.permalink(card), "standing agreement of roll"} {
+	for _, want := range []string{"@alice", "@carol", "alice-builder", c.p.permalink(card), "standing agreement of roll"} {
 		if !strings.Contains(post.Message, want) {
 			t.Fatalf("the reminder lacks %q: %q", want, post.Message)
 		}

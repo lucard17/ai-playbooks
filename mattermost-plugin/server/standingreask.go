@@ -339,12 +339,13 @@ func (p *Plugin) reaskReminders(now int64) {
 			seenTok[strings.ToLower(key)] = true
 			tokens = append(tokens, t)
 		}
+		owner, _ := p.store.Owner(card.Playbook)
+		book := p.actorBookOf(owner)
 		for _, login := range meta.To {
 			if l := strings.ToLower(strings.TrimSpace(login)); loginShape.MatchString(l) && !isIn(l, "all", "here", "channel") {
-				add("@"+l, l)
+				add(book.loginMention(login), l)
 			}
 		}
-		owner, _ := p.store.Owner(card.Playbook)
 		for _, tok := range p.roleList(owner, meta.By) {
 			add(tok, strings.TrimPrefix(tok, "@"))
 		}

@@ -40,7 +40,7 @@ func TestClockTheExampleRolloutRunsInItsWindowEndToEnd(t *testing.T) {
 	if c.run(first).Phase != PhaseRunning || c.run(second).Phase != PhaseQueued {
 		t.Fatalf("the lock backend-prod lets one run in: %s %s %v %v", c.run(first).Phase, c.run(second).Phase, c.evs(second), c.srv.logs)
 	}
-	if strings.Contains(c.lastPost(first), "@rollout-bot") {
+	if strings.Contains(c.lastPost(first), "ready now") {
 		t.Fatalf("staging is not ready before 10:00: %s", c.lastPost(first))
 	}
 	if got := c.due(first, ClockWindow); got != at(t, "2026-12-21T07:00:00Z").Unix() {
@@ -50,8 +50,8 @@ func TestClockTheExampleRolloutRunsInItsWindowEndToEnd(t *testing.T) {
 	// 10:00: staging opens, its actor is called once, does it
 	c.at("2026-12-21T07:00:00Z")
 	c.tick()
-	if !strings.Contains(c.lastPost(first), "step 0100-staging") || !strings.Contains(c.lastPost(first), "@rollout-bot") {
-		t.Fatalf("the actor is called at the window: %q", c.lastPost(first))
+	if !strings.Contains(c.lastPost(first), "step 0100-staging") || !strings.Contains(c.lastPost(first), "rollout-bot") || strings.Contains(c.lastPost(first), "@rollout-bot") {
+		t.Fatalf("the actor is called at the window by its plain login: %q", c.lastPost(first))
 	}
 	do := func(run, step, sid string) {
 		t.Helper()

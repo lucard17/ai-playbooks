@@ -433,9 +433,10 @@ func (p *Plugin) watchMentions(run Run, env *clockEnv, step string, to []string)
 			add(t)
 		}
 	}
+	book := p.actorBookOf(owner)
 	for _, l := range to {
 		if k := strings.ToLower(l); loginShape.MatchString(k) && !isIn(k, "all", "here", "channel") {
-			add("@" + l)
+			add(book.loginMention(l))
 		}
 	}
 	return strings.Join(tokens, " "), true

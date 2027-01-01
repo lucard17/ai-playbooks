@@ -266,9 +266,9 @@ class Curated(Handover):
             self.agree_now()
             self.step("builder", "1", "ci/7")
             self.step("ai-most", "2", "pr/3")  # not in the registry: the curator's line names it as written, with no note
-            self.assertEqual(plan_handover.step_line({"num": "a", "who": "builder", "what": "x"}, {}), "- `a` · @alice-builder — x")
+            self.assertEqual(plan_handover.step_line({"num": "a", "who": "builder", "what": "x"}, {}), "- `a` · alice-builder — x")
             self.assertEqual(plan_handover.step_line({"num": "a", "who": "tool", "what": "x"}, {}), "- `a` · tool (no bot) — x")
-        self.assertIn("inbox put plan-cur [curator] playbook delivery: step 1 «Mattermost plugin for builder: code and regression» done by @alice-builder: ci/7", self.sent())
+        self.assertIn("inbox put plan-cur [curator] playbook delivery: step 1 «Mattermost plugin for builder: code and regression» done by alice-builder: ci/7", self.sent())
         self.assertIn("playbook delivery: step 2 «/plan command in the bridge» done by ai-most: pr/3", self.sent())
 
     def test_curator_gets_the_marks_and_the_stop(self):
@@ -403,10 +403,10 @@ class Curated(Handover):
             pb("start", "delivery", "1")
             os.environ["AIPB_NOW"] = str(1000000 + 3601)
             plan_handover.watch(config.load())
-            self.assertRegex(self.sent(), r"step 1 «[^»]*» \(@alice-builder\) runs longer")
+            self.assertRegex(self.sent(), r"step 1 «[^»]*» \(alice-builder\) runs longer")
             pb("stop", "delivery", "1", "--why", "locked")
             plan_handover.notify(config.load(), "delivery")
-            self.assertIn("@alice-builder", [l for l in self.sent().splitlines() if "stopped at step 1" in l][0])
+            self.assertIn("alice-builder", [l for l in self.sent().splitlines() if "stopped at step 1" in l][0])
 
     def test_an_undelivered_notice_is_logged_once_not_at_every_pass(self):
         from aipb import config, plan_handover

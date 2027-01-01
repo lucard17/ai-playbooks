@@ -334,19 +334,37 @@ func (p *Plugin) postTo(run Run, msg string, key int64, to string) error {
 	return nil
 }
 
-// mention is the "@name " of each account, by the name the server resolves; an account it cannot resolve is not mentioned. What is said to a
-// bot's account is read by its owner (reader).
+// mention is the "@name " of each person account, by the name the server resolves; an account it cannot resolve is not mentioned.
+// What is said to a bot's account is read by its owner (reader). A bot account is a bot even after reader (Decision 103): it is named
+// by its plain login, never by an at-sign.
 func (p *Plugin) mention(ids []string) string {
 	out := ""
+	seen := map[string]bool{}
 	for _, id := range ids {
 		if id = p.reader(id); id == "" {
 			continue
 		}
-		if u, appErr := p.API.GetUser(id); appErr == nil && u != nil && u.Username != "" && !strings.Contains(out, "@"+u.Username+" ") {
-			out += "@" + u.Username + " "
+		if u, appErr := p.API.GetUser(id); appErr == nil && u != nil && u.Username != "" {
+			t := p.mentionToken(u)
+			if !seen[t] {
+				seen[t] = true
+				out += t + " "
+			}
 		}
 	}
 	return out
+}
+
+// mentionToken is an account as a mention writes it (Decision 103): `@login` for a person, the plain login of a bot (no at-sign);
+// a broadcast name (`all`, `here`, `channel`) is never a mention.
+func (p *Plugin) mentionToken(u *model.User) string {
+	if p.isBotUser(u) {
+		return botShown(u.Username)
+	}
+	if isChannelName(u.Username) {
+		return harmless(u.Username)
+	}
+	return "@" + u.Username
 }
 
 // tellPerson tells a person something: a new post in the run's thread that mentions her, as the plugin's bot — never a direct message (D41 of

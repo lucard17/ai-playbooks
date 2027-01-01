@@ -114,7 +114,7 @@ class Ru(PlanWorld):
     def test_the_reminder_is_russian(self):
         plan = cli.load("delivery")[1]
         txt = plan_cards._text({"playbook": {"lang": "ru"}}, "delivery", "agree", {"to": ["alice"], "asked": 1.0}, plan, 7201.0)
-        self.assertEqual(txt, "напоминание: playbook delivery ждёт согласия: @alice — нажмите кнопку на карточке выше (спросили 2 ч назад).")
+        self.assertEqual(txt, "напоминание: playbook delivery ждёт согласия: alice — нажмите кнопку на карточке выше (спросили 2 ч назад).")
 
     def test_the_threads_first_post_is_russian(self):
         self.aimost(0)

@@ -101,7 +101,7 @@ func TestAPersonRenamedToTheRoleNameDoesNotTakeTheStepOfTheOwnersBot(t *testing.
 	if why := marksAs(p, "id-alice-devops", "devops"); why != nil {
 		t.Fatalf("the bot of the role lost its step to a person of that name: %v", why)
 	}
-	if got := p.shownActorsOf("alice", "devops", " "); got != "@alice-devops" {
+	if got := p.shownActorsOf("alice", "devops", " "); got != "alice-devops" {
 		t.Fatalf("the display follows the squatter: %q", got)
 	}
 }
@@ -139,13 +139,13 @@ func TestAnAccountNamedExactlyLikeTheRoleStaysThePerformerOnlyAsTheOwnersBotOrTh
 func TestADisplayWithoutAnOwnerKeepsWorkingAndWithAnOwnerLooksAmongHisBots(t *testing.T) {
 	p := actorsPlugin(nil)
 	ownedBots(t, p, map[string]string{"sam-devops": "sam"})
-	if got := p.shownActors("devops", " "); got != "@sam-devops" {
+	if got := p.shownActors("devops", " "); got != "sam-devops" {
 		t.Fatalf("no owner: %q", got)
 	}
 	if got := p.shownActorsOf("alice", "devops", " "); got != "devops (no bot)" {
 		t.Fatalf("a foreign bot is shown as the actor of alice's role: %q", got)
 	}
-	if got := p.shownActorsOf("sam", "devops", " "); got != "@sam-devops" {
+	if got := p.shownActorsOf("sam", "devops", " "); got != "sam-devops" {
 		t.Fatalf("%q", got)
 	}
 }
@@ -159,7 +159,7 @@ func TestTheAuthorityStripsOneAtSignLikeTheDisplay(t *testing.T) {
 	if why := marksAs(p, "id-alice-devops", "@@alice-devops"); why == nil {
 		t.Fatal("two at-signs name an account")
 	}
-	if got := p.shownActors("@devops", " "); got != "@alice-devops" {
+	if got := p.shownActors("@devops", " "); got != "alice-devops" {
 		t.Fatalf("%q", got)
 	}
 }

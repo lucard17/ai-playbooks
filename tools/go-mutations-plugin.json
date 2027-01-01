@@ -2282,7 +2282,7 @@
  },
  {
   "file": "mattermost-plugin/server/clockrules.go",
-  "old": "Msg: e.tr(\"clock.go_remind\", mentions(e.approvers), run.ID, run.Playbook)}",
+  "old": "Msg: e.tr(\"clock.go_remind\", strings.Join(e.approverMentions, \" \"), run.ID, run.Playbook)}",
   "new": "Msg: e.tr(\"clock.go_remind\", \"\", run.ID, run.Playbook)}",
   "why": "the reminder mentions nobody"
  },
@@ -3970,9 +3970,9 @@
  },
  {
   "file": "mattermost-plugin/server/actors.go",
-  "old": "\t\treturn \"@\" + role.Username",
-  "new": "\t\treturn \"@\" + name",
-  "why": "the bot of a role is not named, the role is"
+  "old": "\t\treturn botShown(role.Username)",
+  "new": "\t\treturn \"@\" + role.Username",
+  "why": "the bot of a role is mentioned, not named plainly"
  },
  {
   "file": "mattermost-plugin/server/actors.go",
@@ -4096,9 +4096,9 @@
  },
  {
   "file": "mattermost-plugin/server/actors.go",
-  "old": "\t\treturn \"@\" + login",
-  "new": "\t\treturn \"@\" + login + login",
-  "why": "@login of a bot is not its login (aipb reads it so)"
+  "old": "\tif account != nil && b.p.isBotUser(account) {\n\t\treturn botShown(login)\n\t}",
+  "new": "\tif account != nil && b.p.isBotUser(account) {\n\t\treturn \"@\" + login\n\t}",
+  "why": "@login of a bot account is a mention again"
  },
  {
   "file": "mattermost-plugin/server/authority.go",
@@ -4805,8 +4805,8 @@
  },
  {
   "file": "mattermost-plugin/server/gocard.go",
-  "old": "\tbook := p.actorBookOf(owner)",
-  "new": "\tbook := p.actorBookOf(owner[:0])",
+  "old": "\tanyVariants := false\n\towner, _ := p.store.Owner(run.Playbook)\n\tbook := p.actorBookOf(owner)\n",
+  "new": "\tanyVariants := false\n\towner, _ := p.store.Owner(run.Playbook)\n\tbook := p.actorBookOf(owner[:0])\n",
   "why": "the announcement names the bot of a role of another owner"
  },
  {
@@ -7117,15 +7117,15 @@
  },
  {
   "file": "mattermost-plugin/server/notify.go",
-  "old": "\tcase \"\", \"all\", \"channel\", \"here\":",
-  "new": "\tcase \"\":",
+  "old": "\tif login == \"\" || isChannelName(login) {\n\t\treturn harmless(name)\n\t}",
+  "new": "\tif login == \"\" || isChannelName(login) {\n\t\treturn \"@\" + login\n\t}",
   "why": "a role named like everyone calls everyone"
  },
  {
   "file": "mattermost-plugin/server/notify.go",
-  "old": "\tcase account != nil && b.p.botOwner(account.Id) != \"\":",
-  "new": "\tcase account != nil:",
-  "why": "a person named in by: is pinged as a role that may ask for runs"
+  "old": "\treturn botShown(login)\n}\n\n// roleList",
+  "new": "\treturn \"@\" + login\n}\n\n// roleList",
+  "why": "a role named in a notice mentions its bot"
  },
  {
   "file": "mattermost-plugin/server/notify.go",
@@ -7929,9 +7929,9 @@
  },
  {
   "file": "mattermost-plugin/server/standingreask.go",
-  "old": "\t\t\t\tadd(\"@\"+l, l)",
-  "new": "\t\t\t\tadd(l, l)",
-  "why": "D88: the reminder does not mention the approvers the card was addressed to"
+  "old": "\t\t\t\tadd(book.loginMention(login), l)",
+  "new": "\t\t\t\tadd(book.loginMention(\"\"), l)",
+  "why": "D88: the reminder mentions no approver (an @ of a person is lost)"
  },
  {
   "file": "mattermost-plugin/server/standingreask.go",
@@ -9381,5 +9381,53 @@
   "old": "\"the finish proof is too long: the «criterion: evidence» parts joined by «; » must fit %d characters\", maxRunLong)",
   "new": "\"the finish proof is too long: the «criterion: evidence» parts joined by «; » must fit %d characters\", maxRunLong-1)",
   "why": "a finish proof over the proof bound does not name the proof rule"
+ },
+ {
+  "file": "mattermost-plugin/server/actors.go",
+  "old": "\t\tif b.p.isBotUser(u) {\n\t\t\treturn botShown(name)\n\t\t}",
+  "new": "\t\tif b.p.isBotUser(u) {\n\t\t\treturn \"@\" + name\n\t\t}",
+  "why": "loginMention: a bot login becomes an @-mention"
+ },
+ {
+  "file": "mattermost-plugin/server/actors.go",
+  "old": "\tfor _, x := range b.bots {\n\t\tif x != nil && x.Username == name {\n\t\t\treturn botShown(name)\n\t\t}\n\t}\n\treturn harmless(name)\n}",
+  "new": "\tfor _, x := range b.bots {\n\t\tif x != nil && x.Username == name {\n\t\t\treturn botShown(name)\n\t\t}\n\t}\n\treturn \"@\" + name\n}",
+  "why": "loginMention: a missing or deactivated account is mentioned by its login"
+ },
+ {
+  "file": "mattermost-plugin/server/actors.go",
+  "old": "\tif isChannelName(name) || b.p.API == nil {\n\t\treturn harmless(name)\n\t}",
+  "new": "\tif b.p.API == nil {\n\t\treturn harmless(name)\n\t}",
+  "why": "loginMention: a broadcast name becomes a mention"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "\tif p.isBotUser(u) {\n\t\treturn botShown(u.Username)\n\t}",
+  "new": "\tif p.isBotUser(u) {\n\t\treturn \"@\" + u.Username\n\t}",
+  "why": "mentionToken: a clock decision mentions a bot account"
+ },
+ {
+  "file": "mattermost-plugin/server/clockrules.go",
+  "old": "\t\t\t\t\te.approverMentions = append(e.approverMentions, book.loginMention(a))",
+  "new": "\t\t\t\t\te.approverMentions = append(e.approverMentions, \"@\"+a)",
+  "why": "approverMentions: the go reminder mentions a bot approver with an at-sign"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "\to.Mention = s.p.cardMentions(o.Mention)",
+  "new": "\to.Mention = o.Mention",
+  "why": "the card mention list is not filtered: a bot account is mentioned again"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "\t\t\t\tif p.isBotUser(u) || u.DeleteAt != 0 {\n\t\t\t\t\tcontinue\n\t\t\t\t}",
+  "new": "\t\t\t\tif u.DeleteAt != 0 {\n\t\t\t\t\tcontinue\n\t\t\t\t}",
+  "why": "cardMentions: a bot account stays in the card mention list"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "\t\tif name == \"\" || isChannelName(name) || seen[name] {\n\t\t\tcontinue\n\t\t}",
+  "new": "\t\tif name == \"\" || seen[name] {\n\t\t\tcontinue\n\t\t}",
+  "why": "cardMentions: a broadcast name stays in the card mention list"
  }
 ]

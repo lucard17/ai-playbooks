@@ -8,21 +8,22 @@ import (
 	"github.com/mattermost/mattermost/server/public/model"
 )
 
-// The actors of a step as a person reads them in a post of the plugin (Decisions 34 and 39). A plan names an actor by the name of its
-// session (`devops-2`); the chat knows the account of its bot (`<prefix>-devops-2`). For the DISPLAY the name becomes `@login`, so a
-// person can see who does the step and mention them. The plan, its digest and the run's journal are not touched, and the shown login is
-// the account that may mark the step: the display, the authority of a mark (`performersOf`) and the `by:` of an autorun resolve a name
-// with the one `accounts`.
+// The actors of a step as a person reads them in a post of the plugin (Decisions 34, 39 and 103). A plan names an actor by the name of
+// its session (`devops-2`); the chat knows the account of its bot (`<prefix>-devops-2`). The plan, its digest and the run's journal are
+// not touched, and the shown login is the account that may mark the step: the display, the authority of a mark (`performersOf`) and the
+// `by:` of an autorun resolve a name with the one `accounts`.
 //
 // A name is resolved against the accounts the server holds, never by its text alone, in this order (the order of `aipb`, which cannot
 // know the person accounts of the server), among the bots of the OWNER of the playbook when there is one:
-//  1. an active bot account of exactly that name (`@name` too): `@name`;
+//  1. an active bot account of exactly that name (`@name` too): the plain login of the bot;
 //  2. the single active bot whose login is `<prefix>-<name>`, the prefix holding no `-` (so `builder` never takes the bot of the role
 //     `alice-builder`, nor `2` the bot of `devops-2`); with several such bots none is taken;
 //  3. an active person account of exactly that name: `@name`, the account the server holds (a person is mentioned by her resolved account only);
 //  4. otherwise `name (no bot)`, its markdown control characters and at-signs made harmless.
 //
-// A name can only ever become the mention of a bot that exists, and never of a person it merely contains.
+// A bot account is NEVER mentioned: its login is written as plain harmless text (Decision 103: a mention of a role's bot by a foreign
+// bot makes ai-most's bridge route the turn as a peer and the session's harness guard marks that turn read-only, blocking the very session
+// that must do the step). A name can only ever become the mention of a person account, and never of a bot it merely names.
 const botPerPage = 200
 
 // actorBook resolves the names of one notice (or one tick): the bots of the server are listed once, the accounts looked up once.
@@ -234,14 +235,23 @@ func (b *actorBook) names(list []string, uid string) bool {
 	return false
 }
 
+// isBotUser says whether an account is a bot (a bot account or the bot the server's GetBot knows).
+func (p *Plugin) isBotUser(u *model.User) bool {
+	return u != nil && (u.IsBot || p.botOwner(u.Id) != "")
+}
+
+// botShown is a bot as a post writes it (Decision 103): the plain login of the bot, no at-sign, markup harmless, no "(no bot)" note —
+// the bot IS known, it is just never mentioned.
+func botShown(login string) string { return harmless(login) }
+
 func (b *actorBook) resolve(name string) string {
 	if b.p.API == nil || name == "" {
 		return name
 	}
 	login, at := strings.CutPrefix(name, "@") // `@login` of a bot is its login (as `aipb` reads it)
 	account, role, _ := b.accounts(name)
-	if account != nil && b.p.botOwner(account.Id) != "" {
-		return "@" + login
+	if account != nil && b.p.isBotUser(account) {
+		return botShown(login)
 	}
 	if b.failed { // the list is not there: no guess, and no "(no bot)" either
 		if account != nil && !at {
@@ -250,12 +260,55 @@ func (b *actorBook) resolve(name string) string {
 		return harmless(name)
 	}
 	if role != nil {
-		return "@" + role.Username
+		return botShown(role.Username)
 	}
 	if account != nil && !at {
 		return "@" + name
 	}
 	return harmless(name) + b.p.tr("actors.no_bot")
+}
+
+// isChannelName says whether a name is one of the chat's broadcast mentions (`all`, `here`, `channel`, any case): such a name
+// is never mentioned and stays plain harmless text.
+func isChannelName(name string) bool {
+	switch strings.ToLower(name) {
+	case "all", "here", "channel":
+		return true
+	}
+	return false
+}
+
+// loginMention is a name that is already a login (a requester, an approver, the account that pinged) as a post or a card writes it
+// (Decision 103): `@login` for an ACTIVE person account, the plain login of a bot (never a mention), and the plain harmless name
+// when the account is missing, deactivated or could not be looked up, or the name is a broadcast mention (`all`, `here`,
+// `channel`). One rule for every place a login becomes text.
+func (b *actorBook) loginMention(login string) string {
+	name := strings.TrimPrefix(asciiTrim(login), "@")
+	if name == "" {
+		return ""
+	}
+	if isChannelName(name) || b.p.API == nil {
+		return harmless(name)
+	}
+	u, appErr := b.p.API.GetUserByUsername(name)
+	switch {
+	case appErr == nil && u != nil && u.Username == name:
+		if b.p.isBotUser(u) {
+			return botShown(name)
+		}
+		if u.DeleteAt == 0 {
+			return "@" + name
+		}
+	case appErr != nil && appErr.StatusCode != http.StatusNotFound:
+		return harmless(name) // the server could not say: no mention is made
+	}
+	b.list() // no active user row: the bot list may still know a bot of that login
+	for _, x := range b.bots {
+		if x != nil && x.Username == name {
+			return botShown(name)
+		}
+	}
+	return harmless(name)
 }
 
 var mdMarks = regexp.MustCompile("([\\\\`*_<>\\[\\]|#~])")

@@ -36,6 +36,7 @@ type fakeServer struct {
 	botCalls    int                                                           // how many times EnsureBotUser was called
 	deadBots    []string                                                      // the logins of retired bot accounts (GetBots with DeleteAt set)
 	deactivated map[string]bool                                               // logins of accounts the server has deactivated
+	isBot       map[string]bool                                               // logins of accounts the server returns with IsBot set
 	fuzzy       bool                                                          // GetUserByUsername answers for a name that differs only in case
 	bots        []string                                                      // the logins of the bot accounts (GetBots)
 	botListErr  bool                                                          // GetBots fails (a server that cannot list its bots)
@@ -68,7 +69,7 @@ func (f fakeAPI) GetUserByUsername(name string) (*model.User, *model.AppError) {
 	}
 	for id, login := range f.srv.users {
 		if login == name || f.srv.fuzzy && strings.EqualFold(login, name) {
-			u := &model.User{Id: id, Username: login}
+			u := &model.User{Id: id, Username: login, IsBot: f.srv.isBot[login]}
 			if f.srv.deactivated[login] {
 				u.DeleteAt = 1
 			}
@@ -147,7 +148,7 @@ func (f fakeAPI) GetUser(id string) (*model.User, *model.AppError) {
 	if l, ok := f.srv.users[id]; ok {
 		login = l
 	}
-	return &model.User{Id: id, Username: login}, nil
+	return &model.User{Id: id, Username: login, IsBot: f.srv.isBot[login]}, nil
 }
 
 func (f fakeAPI) GetConfig() *model.Config {

@@ -11,7 +11,7 @@
   "persons": [],
   "who": "devops",
   "sep": ", ",
-  "shown": "@alice-devops"
+  "shown": "alice-devops"
  },
  {
   "name": "an exact login is a bot",
@@ -25,7 +25,7 @@
   "persons": [],
   "who": "alice-devops",
   "sep": ", ",
-  "shown": "@alice-devops"
+  "shown": "alice-devops"
  },
  {
   "name": "an exact login with an at-sign is a bot",
@@ -39,7 +39,7 @@
   "persons": [],
   "who": "@alice-devops",
   "sep": ", ",
-  "shown": "@alice-devops"
+  "shown": "alice-devops"
  },
  {
   "name": "a name no one has",
@@ -77,7 +77,7 @@
   "persons": [],
   "who": "deployer",
   "sep": ", ",
-  "shown": "@deployer"
+  "shown": "deployer"
  },
  {
   "name": "a bot with no prefix is found by the bare role",
@@ -91,7 +91,7 @@
   "persons": [],
   "who": "deployer",
   "sep": ", ",
-  "shown": "@deployer"
+  "shown": "deployer"
  },
  {
   "name": "a role the chat does not know",
@@ -171,7 +171,7 @@
   "persons": [],
   "who": "builder, devops, tool-x",
   "sep": ", ",
-  "shown": "@alice-builder, @alice-devops, tool-x (no bot)"
+  "shown": "alice-builder, alice-devops, tool-x (no bot)"
  },
  {
   "name": "names are stripped once",
@@ -185,7 +185,7 @@
   "persons": [],
   "who": "  devops ",
   "sep": ", ",
-  "shown": "@alice-devops"
+  "shown": "alice-devops"
  },
  {
   "name": "two at-signs are no login",
@@ -213,6 +213,6 @@
   "persons": [],
   "who": "@devops",
   "sep": ", ",
-  "shown": "@alice-devops"
+  "shown": "alice-devops"
  }
 ]

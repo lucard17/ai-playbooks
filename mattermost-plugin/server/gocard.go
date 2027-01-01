@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net/http"
 	"strconv"
 	"strings"
 	"time"
@@ -289,13 +290,73 @@ func (t ttlOrderer) Order(o CardOrder) (string, error) {
 	return t.Orderer.Order(o)
 }
 
-// orderer is the Orderer in use: a test's, or the edge's; either way it names the card's life.
+// orderer is the Orderer in use: a test's, or the edge's; either way it names the card's life and filters the card's mentions.
 func (p *Plugin) orderer() Orderer {
 	var o Orderer = edgeOrderer{p}
 	if p.cards != nil {
 		o = p.cards
 	}
-	return ttlOrderer{o, p.cardTTL()}
+	return safeOrderer{ttlOrderer{o, p.cardTTL()}, p}
+}
+
+// safeOrderer is the one place the card's mention list is made quiet (Decision 103): the edge draws "@"+m for every m it is given,
+// so no bot account and no broadcast name (`all`, `here`, `channel`) may reach it. `To` (who may press the card) is not touched.
+type safeOrderer struct {
+	Orderer
+	p *Plugin
+}
+
+func (s safeOrderer) Order(o CardOrder) (string, error) {
+	o.Mention = s.p.cardMentions(o.Mention)
+	return s.Orderer.Order(o)
+}
+
+// cardMentions is the mention list of an order as the edge may draw it: people accounts only, each once, in order. A name that is
+// a bot (an account marked as one, a bot of the server's list), a broadcast name, an account missing or deactivated, or a name
+// whose lookup fails is left out; `To` is not filtered here.
+func (p *Plugin) cardMentions(names []string) []string {
+	var out []string
+	seen := map[string]bool{}
+	var botLogins map[string]bool
+	if p.API != nil {
+		b := p.actorBook()
+		b.list()
+		if !b.failed {
+			botLogins = map[string]bool{}
+			for _, x := range b.bots {
+				if x != nil {
+					botLogins[x.Username] = true
+				}
+			}
+		}
+	}
+	for _, raw := range names {
+		name := strings.TrimPrefix(asciiTrim(raw), "@")
+		if name == "" || isChannelName(name) || seen[name] {
+			continue
+		}
+		if p.API != nil {
+			if botLogins != nil && botLogins[name] {
+				continue
+			}
+			u, appErr := p.API.GetUserByUsername(name)
+			switch {
+			case appErr == nil && u != nil && u.Username == name:
+				if p.isBotUser(u) || u.DeleteAt != 0 {
+					continue
+				}
+			case appErr != nil && appErr.StatusCode == http.StatusNotFound:
+				if botLogins == nil {
+					continue // the bot list could not be read: the name cannot be shown to be a person
+				}
+			default:
+				continue // the server could not say: never mention what cannot be shown to be a person
+			}
+		}
+		seen[name] = true
+		out = append(out, name)
+	}
+	return out
 }
 
 // botUserID is the plugin's own bot, made at activation and, failing that, again on first use. A failure is kept (botError) and logged at
@@ -414,13 +475,13 @@ func (p *Plugin) goAddressees(v Version, owner string) ([]string, *refusal) {
 }
 
 // goSpec is the description of the action the go card asks for (ai-most's confirm_spec): the command block is the one line the press
-// is read against.
+// is read against. requesterMention is who asked as a post writes a name (Decision 103): `@login` of a person, the plain login of a bot.
 func goSpec(run Run, name, requesterLogin, goal, line, link string) map[string]any {
-	return goSpecLang("en", run, name, requesterLogin, goal, line, link)
+	return goSpecLang("en", run, name, "@"+requesterLogin, goal, line, link)
 }
 
-func goSpecLang(lang string, run Run, name, requesterLogin, goal, line, link string) map[string]any {
-	why := trIn(lang, "go.why", requesterLogin, run.ID, name, triggerWord(lang, run.Trigger))
+func goSpecLang(lang string, run Run, name, requesterMention, goal, line, link string) map[string]any {
+	why := trIn(lang, "go.why", requesterMention, run.ID, name, triggerWord(lang, run.Trigger))
 	if goal != "" {
 		if run.Values != nil { // the goal may carry a value of the run: a secret masked, a mention and markup made plain
 			goal = plainText(secretHider(run.Values)(goal))
@@ -506,7 +567,7 @@ func (p *Plugin) orderGoErr(runID, old string, say bool) error {
 	line := goBlock(run, rc)
 	cid := newConfirmID()
 	card, err := p.orderer().Order(CardOrder{Channel: run.Channel, Root: run.Thread, TeamID: team, ID: cid,
-		Spec: goSpecLang(p.lang(), run, run.Playbook, run.RequestedBy, rc.plan.Goal, line, p.runLink(run.ID)), To: to, Mention: to,
+		Spec: goSpecLang(p.lang(), run, run.Playbook, p.actorBookOf(rc.owner).loginMention(run.RequestedBy), rc.plan.Goal, line, p.runLink(run.ID)), To: to, Mention: to,
 		TTL: int(p.clockSettings().forPlan(rc.plan).GoWithin / time.Second)})
 	if err != nil {
 		if say {
@@ -803,9 +864,10 @@ func (p *Plugin) waitsForAgreement(run Run) {
 	}
 	owner, _ := p.store.Owner(run.Playbook)
 	v, _ := p.store.Version(run.Playbook, run.Version)
+	book := p.actorBookOf(owner)
 	var who []string
 	for a := range p.approvers(v, owner) {
-		who = append(who, "@"+a)
+		who = append(who, book.loginMention(a))
 	}
 	sortStrings(who)
 	var waited string
@@ -815,7 +877,7 @@ func (p *Plugin) waitsForAgreement(run Run) {
 		waited = p.tr("waits.agreement", run.Playbook, vi.v.N, agreementLine(run.Playbook, vi.v.N, vi.digest))
 	}
 	p.say(run, p.tr("go.waits_agreement", run.ID, run.Playbook,
-		strings.Join(append(who, "@"+run.RequestedBy), " "), waited), p.playbookLink(run.Playbook))
+		strings.Join(append(who, book.loginMention(run.RequestedBy)), " "), waited), p.playbookLink(run.Playbook))
 }
 
 // announce says in the thread that the run started and mentions the actors of the steps that are ready (design.md, Decision 6: a post of
