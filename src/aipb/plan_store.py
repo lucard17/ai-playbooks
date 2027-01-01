@@ -1015,12 +1015,10 @@ def fold(plan: dict, recs: List[dict], current_sha: str, parts: Optional[dict] =
             mode = s["loop"].get("mode", "while")
             loops[n] = {"iter": 0 if mode == "while" else 1, "phase": "check" if mode == "while" else "body"}
     agreed = None
-    finished = False
     for r in recs:
         if r.get("ev") == "approve":
             agreed = r
-        if r.get("ev") == "finish" and r.get("sha") == current_sha:
-            finished = True
+    finished = agreed is not None and any(r.get("ev") == "finish" and r.get("sha") == current_sha for r in recs)
     progressed = False  # a loop event moved its own step: a pass ran while the marks may be back to wait
     dropped = set()  # a loop whose body completion belongs to an edited step (dropped by its fingerprint)
 

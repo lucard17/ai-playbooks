@@ -5,6 +5,7 @@ sends the mark and prints the fold's answer."""
 import json
 import re
 import subprocess
+import urllib.parse
 from unittest import mock
 
 from aipb import bridge, plan_run_marks
@@ -45,6 +46,7 @@ class Server:
         self.mark = None   # a fixed (kind, body) answer to a mark
         self.finish = None  # a fixed (kind, body) answer to the draft finish route
         self.version_text = ""
+        self.version_files = {}  # key -> text of one file of the version
         self.approvers = ["alice"]
         self.agreement_approvers = []
 
@@ -63,10 +65,18 @@ class Server:
             marks[ev["step"]] = {"start": "run", "done": "done", "fail": "wait", "stop": "stop", "take": "run", "skip": "skip"}.get(ev["ev"], "wait")
             return bridge.ApiResult("ok", json.dumps({"run": RUN, "seq": 3, "event": {"ev": ev["ev"], "step": ev["step"]}, "dup": False,
                                                       "fold": {"marks": marks, "status": "running"}}))
+        parts = urllib.parse.urlsplit(route)
+        m = re.fullmatch(r"/api/v1/playbooks/([^/]+)/versions/(\d+)/file", parts.path)
+        if method == "GET" and m:
+            key = (urllib.parse.parse_qs(parts.query).get("key") or [""])[0]
+            if key in self.version_files:
+                return bridge.ApiResult("ok", self.version_files[key])
+            return bridge.ApiResult("client", json.dumps({"error": "not found"}))
         m = re.fullmatch(r"/api/v1/playbooks/([^/]+)/versions/(\d+)", route)
         if method == "GET" and m:
             return bridge.ApiResult("ok", json.dumps({"n": int(m.group(2)), "approvers": self.approvers, "playbook": m.group(1),
-                                                      "text": self.version_text}))
+                                                      "text": self.version_text,
+                                                      "files": [{"key": k} for k in sorted(self.version_files)]}))
         m = re.fullmatch(r"/api/v1/playbooks/([^/]+)/agreement", route)
         if method == "GET" and m:
             return bridge.ApiResult("ok", json.dumps({"playbook": m.group(1), "approvers": self.agreement_approvers}))
@@ -418,6 +428,56 @@ class RunMarks(PlanWorld):
         rc, out, err = pb("show", RUN)
         self.assertEqual(rc, 0, err)
         self.assertIn("draft finished by builder: the output names host-a 200: printed host-a 200", out)
+
+    def test_draft_export_uses_the_raw_concept_and_the_run_overrides(self):
+        import os
+        import tempfile
+        rev = {"num": "0100-check", "who": "builder", "say": "Check", "do": "do `probe -s`",
+               "done": "`probe -s` returns 0", "if_not": {"kind": "stop", "n": 0, "text": "", "run": ""}}
+        concept = ("# Playbook: probe\nGoal: check ${HOST} of ${PLAN}\nMode: draft\nAuthor: builder\nPerformers: builder\n"
+                   "Allow probe: probe -s\nMust: the output names host-a 200\nAttempts: 5\n\n```playbook\n"
+                   "step 0100-check\n  who:     builder\n  do      `probe -s`\n  ensure  `probe -s` returns 0\n"
+                   "  else    stop\n```\n")
+        self.server.detail = detail(phase="running", marks=("wait",), who=("builder",), events=[
+            {"ev": "revision", "step": "0100-check", "rev": 1, "text": rev, "fp": "x"}])
+        self.server.detail.update({"mode": "draft", "playbook": "probe", "version": 1, "values": {"HOST": "host-b"},
+                                   "frame": {"must": ["the output names host-a 200"], "allow": {"probe": ["probe", "-s"]},
+                                             "author": "builder", "performers": ["builder"]}})
+        self.server.version_text = concept.replace("${HOST}", "host-a")
+        self.server.version_files = {"concept": concept, "values": "HOST=host-a\n"}
+        with tempfile.TemporaryDirectory() as tmp:
+            outdir = os.path.join(tmp, "plugin-valued")
+            rc, _out, err = pb("draft", "export", RUN, outdir)
+            self.assertEqual(rc, 0, err)
+            with open(os.path.join(outdir, "playbook.md"), encoding="utf-8") as f:
+                md = f.read()
+            with open(os.path.join(outdir, "values.env"), encoding="utf-8") as f:
+                vals = f.read()
+            self.assertIn("Goal: check ${HOST} of ${PLAN}", md)
+            self.assertIn('HOST="host-b"', vals)
+            self.assertNotIn('HOST="host-a"', vals)
+            self.assertNotIn("PLAN", vals)
+            self.assertEqual(pb("new", "plugin-valued-export", "--concept", os.path.join(outdir, "playbook.md"),
+                                "--values", os.path.join(outdir, "values.env"))[0], 0)
+            rc, _out, err = pb("check", "plugin-valued-export")
+            self.assertEqual(rc, 0, err)
+            inline = os.path.join(tmp, "plugin-valued-inline")
+            rc, _out, err = pb("draft", "export", RUN, inline, "--inline-values")
+            self.assertEqual(rc, 0, err)
+            with open(os.path.join(inline, "playbook.md"), encoding="utf-8") as f:
+                md2 = f.read()
+            self.assertIn("Goal: check host-b of probe", md2)
+            self.assertFalse(os.path.exists(os.path.join(inline, "values.env")))
+            # a secret value the server masks is refused, naming it, and nothing is written
+            self.server.detail["values"] = {"HOST": "host-b", "API_TOKEN": "(secret)"}
+            self.server.version_files["concept"] = concept.replace("check ${HOST}", "check ${HOST} ${API_TOKEN}")
+            secret_out = os.path.join(tmp, "plugin-secret")
+            for args in ((), ("--inline-values",)):
+                rc, _out, err = pb("draft", "export", RUN, secret_out, *args)
+                self.assertEqual(rc, 1, args)
+                self.assertIn("the value of secret API_TOKEN is masked by the server: a draft export cannot write it", err)
+                self.assertFalse(os.path.exists(os.path.join(secret_out, "playbook.md")))
+            self.assertEqual([c for c in self.server.calls if c[0] != "GET"], [])
 
 class Skip(PlanWorld):
     """`skip <run-id> <step> --why "…"` of a plugin run sends the mark; a short ordinary step may be done or failed as its first mark;

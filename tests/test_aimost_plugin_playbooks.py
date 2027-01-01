@@ -231,6 +231,22 @@ class PlaybooksPlugin(unittest.TestCase):
         self.assertEqual(len(self.fake.calls), 2)
         self.assertIn("reserve=1", self.fake.calls[1]["path"])
 
+    def test_a_malformed_once_abstains_without_a_grant_or_a_reserve(self):
+        for once in (True, 7, ["probe"], {"name": "probe"}):
+            self.install(status=200, body=json.dumps({"ok": True, "why": "covered: step's command", "once": once}).encode())
+            self.assertIsNone(self.plugin.grant("ops", "echo hi", {}), once)
+            self.assertEqual(len(self.fake.calls), 1, once)
+            self.assertNotIn("reserve", self.fake.calls[0]["path"])
+
+    def test_a_granted_reserve_must_name_the_one_time_operation(self):
+        check = json.dumps({"ok": True, "why": "covered", "run": "run-1", "step": "0100", "once": "probe"}).encode()
+        for reserve in ({"ok": True, "why": "covered"},
+                        {"ok": True, "why": "covered", "once": True},
+                        {"ok": True, "why": "covered", "once": ""}):
+            self.install(answers=[(200, check), (200, json.dumps(reserve).encode())])
+            self.assertIsNone(self.plugin.grant("ops", "bin/dedic-ssh 19511041 hostname -s", {}), reserve)
+            self.assertEqual(len(self.fake.calls), 2)
+
     def test_a_reserve_that_fails_abstains_without_a_retry(self):
         check = json.dumps({"ok": True, "why": "covered", "run": "run-1", "step": "0100", "once": "probe"}).encode()
         for second in ((500, check), (200, b"not json"), (200, json.dumps({"ok": False, "why": "the run has no go"}).encode())):

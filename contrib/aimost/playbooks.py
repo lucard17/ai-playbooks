@@ -20,7 +20,9 @@ A one-time operation of a draft playbook (D14, D102): when the check (the ordina
 the one-time operation in `once`, the grant calls the same route once more with `reserve=1` immediately before the run and
 uses that answer as the single authorization: a granted reserve gives the grant line, a refused reserve (`kind` "command")
 gives `NoGrant` with the reason (the actor settles the open permit). It does not retry on its own; every other command
-keeps the plain check, single call.
+keeps the plain check, single call. A present `once` that is not a string is malformed: the grant abstains (fail closed)
+rather than taking a covered check as a plain command. An older plugin never writes `once` (version skew): its covered
+answer is taken as a plain command and no reserve is asked; the one-time limits begin with a plugin that names `once`.
 """
 
 from __future__ import annotations
@@ -56,7 +58,7 @@ def _run_of(command):
 
 
 def _answer(cli_api, role, query):
-    """(data, None) of one mandate call, or (None, None) when it abstains: non-2xx, unreadable JSON or no `why`."""
+    """The mandate answer dict of one call, or None when it abstains: non-2xx, unreadable JSON or no `why`."""
     status, body = cli_api.call(role, None, "GET",
                                 "/plugins/ai-playbooks/api/v1/mandate?" + query, None, 5.0)
     if not 200 <= status < 300:
@@ -97,11 +99,19 @@ def grant(role, command, hook_input):
         data = _answer(cli_api, role, query)
         if data is None:
             return None
-        if data.get("ok") is True and isinstance(data.get("once"), str) and data.get("once"):
-            # a one-time operation (D14, D102): the reserve is taken now, once, and its answer is the single authorization
-            data = _answer(cli_api, role, query + "&reserve=1")
-            if data is None:
-                return None
+        if data.get("ok") is True:
+            once = data.get("once")
+            if once is not None and not isinstance(once, str):
+                return None  # malformed once: fail closed
+            if once:
+                # a one-time operation (D14, D102): the reserve is taken now, once, and its answer is the single authorization
+                data = _answer(cli_api, role, query + "&reserve=1")
+                if data is None:
+                    return None
+                if data.get("ok") is True:
+                    got = data.get("once")
+                    if not isinstance(got, str) or not got:
+                        return None  # a granted reserve must name the one-time operation it took
         return _grant_line(data)
     except Exception:
         return None

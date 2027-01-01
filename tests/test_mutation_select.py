@@ -68,10 +68,12 @@ class Selector(unittest.TestCase):
 
     def test_a_tool_change_smokes_the_smallest_list_only(self):
         # the tool itself is what broke — every list is affected, running all is the wall again
+        ls = lists()
+        smallest = min(sorted(ls), key=lambda n: len(ls[n]))  # the same choice as mutation_select.smoke
         for f in ("tools/mutate.py", "tools/mutation_select.py", "tools/mutation-tests.json",
                   "tests/helpers.py", ".github/workflows/test.yml"):
             got = sel([f, "src/aipb/plan_source.py"])
-            self.assertEqual(got, ["mutations-ci.json"], f)  # the fewest mutations — pinned by name on purpose
+            self.assertEqual(got, [smallest], f)
 
     def test_an_unlisted_source_is_reported_not_failed(self):
         got, warns = ms.select(["src/aipb/brand_new.py"], lists(), patterns())

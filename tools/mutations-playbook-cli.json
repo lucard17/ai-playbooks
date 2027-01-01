@@ -499,12 +499,6 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "if d.get(\"mode\") != \"draft\" and not isinstance(d.get(\"frame\"), dict):\n            return _fail(\"run %s is not a draft run: a draft export is for Mode: draft\" % arg)",
-  "new": "if False:\n            return _fail(\"run %s is not a draft run: a draft export is for Mode: draft\" % arg)",
-  "why": "a non-draft plugin run may be exported"
- },
- {
-  "file": "src/aipb/plan.py",
   "old": "if (lplan.get(\"mode\") or \"\") != \"draft\":\n            return _fail(\"%s is not a draft playbook: a draft export is for Mode: draft\" % arg)",
   "new": "if False:\n            return _fail(\"%s is not a draft playbook: a draft export is for Mode: draft\" % arg)",
   "why": "a non-draft local playbook may be exported"
@@ -571,14 +565,14 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "if raw_source:\n            vals = dict(values)\n            vals[\"PLAN\"] = name",
-  "new": "if False:\n            vals = dict(values)\n            vals[\"PLAN\"] = name",
+  "old": "if inline_values:\n        concept_out = concept_text\n        if raw_source:\n            vals = {n: values[n] for n in needed}\n            vals[\"PLAN\"] = name",
+  "new": "if inline_values:\n        concept_out = concept_text\n        if False:\n            vals = {n: values[n] for n in needed}\n            vals[\"PLAN\"] = name",
   "why": "the inline export of a raw concept leaves its placeholders unexpanded"
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "if plugin:\n        d, err = plan_run_marks.fetch(cfg, arg)",
-  "new": "if False:\n        d, err = plan_run_marks.fetch(cfg, arg)",
-  "why": "a plugin run export is read as a local playbook"
+  "old": "        if st.get(\"status\") == \"stopped\":\n            return _fail(\"the run is final (stopped): it takes no more marks\")",
+  "new": "        if False:\n            return _fail(\"the run is final (stopped): it takes no more marks\")",
+  "why": "a stopped draft run accepts a finish"
  }
 ]

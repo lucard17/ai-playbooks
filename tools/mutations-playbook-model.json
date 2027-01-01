@@ -1171,14 +1171,14 @@
  },
  {
   "file": "src/aipb/plan_store.py",
-  "old": "if r.get(\"ev\") == \"finish\" and r.get(\"sha\") == current_sha:\n            finished = True",
-  "new": "if False:\n            finished = True",
-  "why": "the fold ignores the finish record"
+  "old": "finished = agreed is not None and any(r.get(\"ev\") == \"finish\" and r.get(\"sha\") == current_sha for r in recs)",
+  "new": "finished = any(r.get(\"ev\") == \"finish\" and r.get(\"sha\") == current_sha for r in recs)",
+  "why": "a finish record without an approve marks the draft finished"
  },
  {
   "file": "src/aipb/plan_store.py",
-  "old": "if r.get(\"ev\") == \"finish\" and r.get(\"sha\") == current_sha:\n            finished = True",
-  "new": "if r.get(\"ev\") == \"finish\" and r.get(\"sha\") == current_sha:\n            finished = False",
+  "old": "finished = agreed is not None and any(r.get(\"ev\") == \"finish\" and r.get(\"sha\") == current_sha for r in recs)",
+  "new": "finished = False",
   "why": "the fold never marks a finished draft"
  },
  {

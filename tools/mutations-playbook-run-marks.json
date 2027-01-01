@@ -364,5 +364,53 @@
   "old": "if fin:\n            print(\"draft finished by %s: %s\" % (fin.get(\"by\") or \"?\", fin.get(\"proof\") or \"\"))",
   "new": "if False:\n            print(\"draft finished by %s: %s\" % (fin.get(\"by\") or \"?\", fin.get(\"proof\") or \"\"))",
   "why": "show hides the draft finish record"
+ },
+ {
+  "file": "src/aipb/plan_run_marks.py",
+  "old": "\"/api/v1/playbooks/%s/versions/%s/file?key=%s\"",
+  "new": "\"/api/v1/playbooks/%s/versions/%s/file?keyx=%s\"",
+  "why": "the export does not read the version's files"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "        if \"concept\" in fkeys:\n            raw, err = plan_run_marks._version_file(cfg, playbook, vnum, \"concept\")",
+  "new": "        if False:\n            raw, err = plan_run_marks._version_file(cfg, playbook, vnum, \"concept\")",
+  "why": "a plugin export ignores the version's concept and values files"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "            vals = dict(defaults)\n            vals.update(run_values)",
+  "new": "            vals = dict(defaults)",
+  "why": "a plugin export ignores the run's value overrides"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "            else:\n                src_text = raw\n                raw_source = True\n                values = vals",
+  "new": "            else:\n                src_text = raw\n                raw_source = False\n                values = vals",
+  "why": "a plugin export of a raw concept writes no values file for the run's values"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "        masked = {k for k in run_values if plan_autorun.secret(k)}",
+  "new": "        masked = set()",
+  "why": "a plugin export does not notice the secret values the server masks"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "        sec = [n for n in needed if n in masked]\n        if sec:\n            return _fail(\"the value of secret %s is masked by the server: a draft export cannot write it\" % sec[0])",
+  "new": "        sec = [n for n in needed if n in masked]\n        if False:\n            return _fail(\"the value of secret %s is masked by the server: a draft export cannot write it\" % sec[0])",
+  "why": "a masked secret value is written to the exported values file"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "if d.get(\"mode\") != \"draft\" and not isinstance(d.get(\"frame\"), dict):\n            return _fail(\"run %s is not a draft run: a draft export is for Mode: draft\" % arg)",
+  "new": "if False:\n            return _fail(\"run %s is not a draft run: a draft export is for Mode: draft\" % arg)",
+  "why": "a non-draft plugin run may be exported"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "if plugin:\n        from . import plan_autorun\n        d, err = plan_run_marks.fetch(cfg, arg)",
+  "new": "if False:\n        from . import plan_autorun\n        d, err = plan_run_marks.fetch(cfg, arg)",
+  "why": "a plugin run export is read as a local playbook"
  }
 ]

@@ -1057,6 +1057,8 @@ def draft_finish(cfg: dict, arg: str, specs: List[str]) -> int:
             return _fail("%s is not a draft playbook: a draft finish is for Mode: draft" % arg)
         if not st["current"]:
             return _fail(_agreement_refusal(plan, st, arg))
+        if st.get("status") == "stopped":
+            return _fail("the run is final (stopped): it takes no more marks")
         frame = plan.get("frame") or {}
         crit = [str(c) for c in (frame.get("must") or [])]
         evs, err = plan_draft.must_evidence(crit, specs)
@@ -1210,23 +1212,77 @@ def draft_export(cfg: dict, arg: str, dest: str, mode: str = "", inline_values: 
         return _fail("%s is not a directory" % dest)
     plugin = plan_run_marks.is_run(arg)
     values: dict = {}
+    masked: set = set()  # secret values of the run the server masks and cannot be exported
     name = arg
     raw_source = False  # the concept text still holds its placeholders and reads the values file
     if plugin:
+        from . import plan_autorun
         d, err = plan_run_marks.fetch(cfg, arg)
         if d is None:
             return _fail(err)
         if d.get("mode") != "draft" and not isinstance(d.get("frame"), dict):
             return _fail("run %s is not a draft run: a draft export is for Mode: draft" % arg)
-        vtext, err = plan_run_marks._version_text(cfg, str(d.get("playbook") or ""), int(d.get("version") or 0))
-        if vtext is None:
+        playbook, vnum = str(d.get("playbook") or ""), int(d.get("version") or 0)
+        view, err = plan_run_marks._version(cfg, playbook, vnum)
+        if view is None:
             return _fail(err)
-        src_text = vtext
+        if not isinstance(view.get("text"), str):
+            return _fail("version %s of %s: the server's answer is not understood" % (vnum, playbook))
+        run_values = {str(k): str(v) for k, v in (d.get("values") or {}).items()
+                      if isinstance(k, str) and isinstance(v, str)} if isinstance(d.get("values"), dict) else {}
+        masked = {k for k in run_values if plan_autorun.secret(k)}
+        fkeys = [f.get("key") for f in (view.get("files") or []) if isinstance(f, dict) and isinstance(f.get("key"), str)]
+        name = playbook or "draft"
+        revs = plan_store.draft_revisions([e for e in (d.get("events") or []) if isinstance(e, dict)])
+        if "concept" in fkeys:
+            raw, err = plan_run_marks._version_file(cfg, playbook, vnum, "concept")
+            if raw is None:
+                return _fail(err)
+            defaults: dict = {}
+            if "values" in fkeys:
+                vtxt, err = plan_run_marks._version_file(cfg, playbook, vnum, "values")
+                if vtxt is None:
+                    return _fail(err)
+                defaults, vprobs = plan_source.parse_values(vtxt)
+                if vprobs:
+                    return _fail("the values of version %s of %s do not parse: %s" % (vnum, playbook, vprobs[0]))
+            includes = {}
+            for key in fkeys:
+                if key.startswith("include:"):
+                    itxt, err = plan_run_marks._version_file(cfg, playbook, vnum, key)
+                    if itxt is None:
+                        return _fail(err)
+                    includes[key[len("include:"):]] = itxt
+            vals = dict(defaults)
+            vals.update(run_values)
+            if plan_source.INCLUDE_LINE.search(raw):
+                # includes would point outside the export folder: build the expanded text with the run's values instead
+                spliced, _sprobs = plan_source.assemble_splice(raw, includes)
+                needed = sorted(set(plan_source.PLACEHOLDER.findall(spliced)) - {"PLAN"})
+                missing = [n for n in needed if n not in vals]
+                if missing:
+                    return _fail("the export does not pass check: unexpanded ${%s} — no such value" % missing[0])
+                sec = [n for n in needed if n in masked]
+                if sec:
+                    return _fail("the value of secret %s is masked by the server: a draft export cannot write it" % sec[0])
+                svals = {n: vals[n] for n in needed}
+                svtext = plan_case.values_text("# values: " + name, svals)
+                built, aprobs = plan_source.assemble(raw, svtext, includes, name)
+                if aprobs:
+                    return _fail("the version of run %s does not build: %s" % (arg, aprobs[0]))
+                src_text = built
+            else:
+                src_text = raw
+                raw_source = True
+                values = vals
+        else:
+            # a plan file or an answer without files: the built text; a template answer keeps its placeholders
+            src_text = view["text"]
+            raw_source = bool(plan_source.PLACEHOLDER.search(src_text))
+            values = dict(run_values) if raw_source else {}
         plan, perr = plan_format.parse(src_text)
         if plan is None:
             return _fail("the version of run %s does not parse: %s" % (arg, "; ".join(perr)))
-        revs = plan_store.draft_revisions([e for e in (d.get("events") or []) if isinstance(e, dict)])
-        name = str(d.get("playbook") or "draft")
     else:
         if not plan_store.valid(arg):
             return _fail("bad playbook name or run id %r" % arg)
@@ -1274,10 +1330,19 @@ def draft_export(cfg: dict, arg: str, dest: str, mode: str = "", inline_values: 
     concept_text = "\n".join(_export_headers(plan, mode)) + "\n\n" + propose + "\n\n```playbook\n" + "\n\n".join(blocks) + "\n```\n"
     ppath = os.path.join(dest, "playbook.md")
     vpath = os.path.join(dest, "values.env")
+    needed: List[str] = []
+    if raw_source:
+        needed = sorted(set(plan_source.PLACEHOLDER.findall(concept_text)) - {"PLAN"})
+        missing = [n for n in needed if n not in values]
+        if missing:
+            return _fail("the export does not pass check: unexpanded ${%s} — no such value" % missing[0])
+        sec = [n for n in needed if n in masked]
+        if sec:
+            return _fail("the value of secret %s is masked by the server: a draft export cannot write it" % sec[0])
     if inline_values:
         concept_out = concept_text
         if raw_source:
-            vals = dict(values)
+            vals = {n: values[n] for n in needed}
             vals["PLAN"] = name
             concept_out, aprobs = plan_source.expand(concept_text, vals, builtin={"PLAN"})
             if aprobs:
@@ -1294,10 +1359,6 @@ def draft_export(cfg: dict, arg: str, dest: str, mode: str = "", inline_values: 
     vals_out: dict = {}
     expanded = concept_text
     if raw_source:
-        needed = sorted(set(plan_source.PLACEHOLDER.findall(concept_text)) - {"PLAN"})
-        missing = [n for n in needed if n not in values]
-        if missing:
-            return _fail("the export does not pass check: unexpanded ${%s} — no such value" % missing[0])
         vals_out = {n: values[n] for n in needed}
         vtext = plan_case.values_text("# concept: playbook.md", vals_out)
         expanded, aprobs = plan_source.assemble(concept_text, vtext, {}, name)

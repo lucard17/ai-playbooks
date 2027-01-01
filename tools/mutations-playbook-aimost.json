@@ -91,14 +91,14 @@
  },
  {
   "file": "contrib/aimost/playbooks.py",
-  "old": "if data.get(\"ok\") is True and isinstance(data.get(\"once\"), str) and data.get(\"once\"):",
+  "old": "if once:",
   "new": "if False:",
   "why": "a one-time operation is granted on the check alone without reserving its permit"
  },
  {
   "file": "contrib/aimost/playbooks.py",
-  "old": "if data.get(\"ok\") is True and isinstance(data.get(\"once\"), str) and data.get(\"once\"):",
-  "new": "if data.get(\"ok\") is True and isinstance(data.get(\"once\"), str):",
+  "old": "if once:",
+  "new": "if once is not None:",
   "why": "an empty once field makes a plain command reserve"
  },
  {
@@ -109,8 +109,8 @@
  },
  {
   "file": "contrib/aimost/playbooks.py",
-  "old": "            data = _answer(cli_api, role, query + \"&reserve=1\")\n            if data is None:\n                return None",
-  "new": "            data = _answer(cli_api, role, query + \"&reserve=1\")\n            if data is None:\n                data = _answer(cli_api, role, query)",
+  "old": "                data = _answer(cli_api, role, query + \"&reserve=1\")\n                if data is None:\n                    return None",
+  "new": "                data = _answer(cli_api, role, query + \"&reserve=1\")\n                if data is None:\n                    data = _answer(cli_api, role, query)",
   "why": "a failed reserve falls back to the check and retries"
  },
  {
@@ -118,5 +118,17 @@
   "old": "        no_grant = getattr(confirm, \"NoGrant\", None)\n        if no_grant is None:\n            return None",
   "new": "        no_grant = getattr(confirm, \"NoGrant\", None)\n        if no_grant is not None:\n            return None",
   "why": "a refused reserve loses its NoGrant reason"
+ },
+ {
+  "file": "contrib/aimost/playbooks.py",
+  "old": "            if once is not None and not isinstance(once, str):\n                return None  # malformed once: fail closed",
+  "new": "            if False:\n                return None  # malformed once: fail closed",
+  "why": "a covered answer with a non-string once is granted on the check without reserving"
+ },
+ {
+  "file": "contrib/aimost/playbooks.py",
+  "old": "                    if not isinstance(got, str) or not got:\n                        return None  # a granted reserve must name the one-time operation it took",
+  "new": "                    if False:\n                        return None  # a granted reserve must name the one-time operation it took",
+  "why": "a granted reserve without its one-time name is taken as an authorization"
  }
 ]

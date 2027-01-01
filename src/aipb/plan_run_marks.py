@@ -13,6 +13,7 @@ import os
 import re
 import sys
 import time
+import urllib.parse
 from typing import List, Optional, Tuple
 
 from . import bridge, plan_cards, plan_format, plan_guard, plan_links, plan_runs, state
@@ -460,14 +461,35 @@ def pause(cfg: dict, run: str, step: str, why: str, for_: str) -> int:
     return 0
 
 
-def _version_text(cfg: dict, playbook: str, n: int) -> Tuple[Optional[str], str]:
+def _version(cfg: dict, playbook: str, n: int) -> Tuple[Optional[dict], str]:
+    """(the version view of the plugin, "") or (None, why not)."""
     res = bridge.api(cfg, "GET", "/api/v1/playbooks/%s/versions/%s" % (playbook, n))
     if not res.ok:
         return None, "version %s of %s: %s" % (n, playbook, res.reason())
     data = res.json()
-    if not isinstance(data, dict) or not isinstance(data.get("text"), str):
+    if not isinstance(data, dict):
+        return None, "version %s of %s: the server's answer is not understood" % (n, playbook)
+    return data, ""
+
+
+def _version_text(cfg: dict, playbook: str, n: int) -> Tuple[Optional[str], str]:
+    data, err = _version(cfg, playbook, n)
+    if data is None:
+        return None, err
+    if not isinstance(data.get("text"), str):
         return None, "version %s of %s: the server's answer is not understood" % (n, playbook)
     return data["text"], ""
+
+
+def _version_file(cfg: dict, playbook: str, n: int, key: str) -> Tuple[Optional[str], str]:
+    """(the text of one file of the version, "") or (None, why not)."""
+    res = bridge.api(cfg, "GET", "/api/v1/playbooks/%s/versions/%s/file?key=%s" % (
+        playbook, n, urllib.parse.quote(key, safe="")))
+    if not res.ok:
+        return None, "file %s of version %s of %s: %s" % (key, n, playbook, res.reason())
+    if not isinstance(res.out, str):
+        return None, "file %s of version %s of %s: the server's answer is not understood" % (key, n, playbook)
+    return res.out, ""
 
 
 def _explanation_diff(old_text: str, new_text: str) -> List[str]:

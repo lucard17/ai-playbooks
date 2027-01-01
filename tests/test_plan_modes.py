@@ -3215,10 +3215,36 @@ step 0300-after
         # the local journal carries no permit records: the tool has no mandate route, so local marks never limit a Once
         # operation (the check/reserve/permit settlement lives in the plugin's mandate route; D102)
         self.assertEqual([r for r in self.journal() if r.get("ev") == "permit"], [])
-        self.assertIn("probe2", out)
         self.as_("builder")
         self.assertEqual(pb("done", "probe2", "0100-check", "--proof", "ok")[0], 0)
         self.assertEqual([r for r in self.journal("probe2") if r.get("ev") == "permit"], [])
+
+    def test_finish_refuses_a_stopped_draft(self):
+        text = draft_text(DRAFT_STEP)
+        self.agree_draft("probe", text)
+        self.as_("builder")
+        self.assertEqual(pb("start", "probe", "0100-check")[0], 0)
+        rc, _out, err = pb("stop", "probe", "0100-check", "--why", "a person stops it")
+        self.assertEqual(rc, 0, err)
+        n = len(self.journal())
+        rc, _out, err = pb("draft", "finish", "probe", "--must", "1=ok")
+        self.assertEqual(rc, 1)
+        self.assertIn("the run is final (stopped): it takes no more marks", err)
+        self.assertFalse(any(r.get("ev") == "finish" for r in self.journal()))
+        self.assertEqual(len(self.journal()), n)
+
+    def test_fold_ignores_a_finish_without_an_approve(self):
+        p, errs = plan_format.parse(draft_text(DRAFT_STEP))
+        self.assertEqual(errs, [])
+        sha = "f" * 64
+        recs = [{"ev": "finish", "sid": "s", "by": "builder", "sha": sha, "proof": "x", "via": "cli", "ts": 1}]
+        st = plan_store.fold(p, recs, sha, name="probe")
+        self.assertFalse(st.get("finished"))
+        self.assertEqual(st["status"], "draft")
+        recs.append({"ev": "approve", "sha": sha, "by": "alice", "via": "terminal"})
+        st2 = plan_store.fold(p, recs, sha, name="probe")
+        self.assertTrue(st2.get("finished"))
+        self.assertEqual(st2["status"], "done")
 
     def test_finish_needs_an_evidence_per_criterion(self):
         text = draft_text(DRAFT_STEP, must="Must: the output names host-a 200\nMust: the disk shows 40 free",

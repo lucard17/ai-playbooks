@@ -393,17 +393,6 @@ def revision_problems(plan: dict, step: dict, values: Dict[str, str], words: Ite
     dvals = declared_values(values)
     order = list(fr.get("order") or [])
     done_ops = [ops_of_text(t.get("do") or "") for t in (done_steps or [])]
-    once = set(fr.get("once") or [])
-    if once:
-        hit = set()
-        for op in operations(step):
-            for h in match_allow(fr, op.split(" "), dvals):
-                if h in once:
-                    hit.add(h)
-        if len(hit) > 1:
-            names = sorted(hit)
-            out.append("the revision uses more than one one-time operation: %s — a revision uses at most one one-time "
-                       "operation" % ", ".join("Allow %s" % h for h in names))
     for op in operations(step):
         ow = op.split(" ")
         hits = match_allow(fr, ow, dvals)
@@ -429,6 +418,17 @@ def revision_problems(plan: dict, step: dict, values: Dict[str, str], words: Ite
                     out.append("the operation «%s» comes after Allow %s in the frame's Order: %s — no completed step has "
                                "proved %s done" % (op, name, ", ".join(order), earlier))
                     break
+    once = set(fr.get("once") or [])
+    if once:
+        hit = set()
+        for op in operations(step):
+            for h in match_allow(fr, op.split(" "), dvals):
+                if h in once:
+                    hit.add(h)
+        if len(hit) > 1:
+            names = sorted(hit)
+            out.append("the revision uses more than one one-time operation: %s — a revision uses at most one one-time "
+                       "operation" % ", ".join("Allow %s" % h for h in names))
     if check_attempts:
         att = fr.get("attempts")
         if isinstance(att, int) and not isinstance(att, bool):
