@@ -1201,10 +1201,24 @@ def _export_checked(cfg: dict, expanded: str, aprobs: List[str]) -> Optional[str
     return None
 
 
+def _secret_refusal(name: str, value: str, masked: bool = False) -> str:
+    """The refusal of a needed secret-named value an export would write; "" when it is empty, a placeholder or not secret."""
+    from . import plan_autorun, plan_source
+    if value == "" or not plan_autorun.secret(name):
+        return ""
+    if plan_source.PLACEHOLDER.fullmatch(value):
+        return ""
+    if masked:
+        return ("the value of secret %s is masked by the server: a draft export cannot write it — "
+                "keep the placeholder ${%s} and fill the secret after export" % (name, name))
+    return ("the value of secret %s is not exported: a draft export cannot write a secret value — "
+            "keep the placeholder ${%s} and fill the secret after export" % (name, name))
+
+
 def draft_export(cfg: dict, arg: str, dest: str, mode: str = "", inline_values: bool = False) -> int:
     """`aipb playbook draft export <name|run-id> <dir>`: the run's current revisions as an ordinary concept folder (D16,
     D102). A file operation only: it changes no record of the draft run, closes nothing and carries no right or mark."""
-    from . import plan_case, plan_run_marks, plan_source
+    from . import plan_autorun, plan_case, plan_run_marks, plan_source
     if mode not in ("", "strict", "flexible"):
         return _fail("--mode is strict or flexible", 2)
     dest = os.path.abspath(dest)
@@ -1213,10 +1227,10 @@ def draft_export(cfg: dict, arg: str, dest: str, mode: str = "", inline_values: 
     plugin = plan_run_marks.is_run(arg)
     values: dict = {}
     masked: set = set()  # secret values of the run the server masks and cannot be exported
+    secret_vals: dict = {}  # secret-named values with a real (non-empty, non-placeholder) value
     name = arg
     raw_source = False  # the concept text still holds its placeholders and reads the values file
     if plugin:
-        from . import plan_autorun
         d, err = plan_run_marks.fetch(cfg, arg)
         if d is None:
             return _fail(err)
@@ -1231,6 +1245,8 @@ def draft_export(cfg: dict, arg: str, dest: str, mode: str = "", inline_values: 
         run_values = {str(k): str(v) for k, v in (d.get("values") or {}).items()
                       if isinstance(k, str) and isinstance(v, str)} if isinstance(d.get("values"), dict) else {}
         masked = {k for k in run_values if plan_autorun.secret(k)}
+        secret_vals = {n: v for n, v in run_values.items()
+                       if v and plan_autorun.secret(n) and not plan_source.PLACEHOLDER.fullmatch(v)}
         fkeys = [f.get("key") for f in (view.get("files") or []) if isinstance(f, dict) and isinstance(f.get("key"), str)]
         name = playbook or "draft"
         revs = plan_store.draft_revisions([e for e in (d.get("events") or []) if isinstance(e, dict)])
@@ -1255,6 +1271,8 @@ def draft_export(cfg: dict, arg: str, dest: str, mode: str = "", inline_values: 
                     includes[key[len("include:"):]] = itxt
             vals = dict(defaults)
             vals.update(run_values)
+            secret_vals = {n: v for n, v in vals.items()
+                           if v and plan_autorun.secret(n) and not plan_source.PLACEHOLDER.fullmatch(v)}
             if plan_source.INCLUDE_LINE.search(raw):
                 # includes would point outside the export folder: build the expanded text with the run's values instead
                 spliced, _sprobs = plan_source.assemble_splice(raw, includes)
@@ -1262,11 +1280,13 @@ def draft_export(cfg: dict, arg: str, dest: str, mode: str = "", inline_values: 
                 missing = [n for n in needed if n not in vals]
                 if missing:
                     return _fail("the export does not pass check: unexpanded ${%s} — no such value" % missing[0])
-                sec = [n for n in needed if n in masked]
-                if sec:
-                    return _fail("the value of secret %s is masked by the server: a draft export cannot write it" % sec[0])
+                for n in needed:
+                    why = _secret_refusal(n, vals[n], n in masked)
+                    if why:
+                        return _fail(why)
                 svals = {n: vals[n] for n in needed}
-                svtext = plan_case.values_text("# values: " + name, svals)
+                svtext = "# values of the draft export of %s\n" % name + "".join(
+                    '%s="%s"\n' % (n, svals[n]) for n in sorted(svals))
                 built, aprobs = plan_source.assemble(raw, svtext, includes, name)
                 if aprobs:
                     return _fail("the version of run %s does not build: %s" % (arg, aprobs[0]))
@@ -1313,6 +1333,8 @@ def draft_export(cfg: dict, arg: str, dest: str, mode: str = "", inline_values: 
         else:
             src_text = text or ""
             plan = lplan
+        secret_vals = {n: v for n, v in _draft_values(arg).items()
+                       if v and plan_autorun.secret(n) and not plan_source.PLACEHOLDER.fullmatch(v)}
     if not revs:
         return _fail("the draft run has no step revisions to export")
     frame = plan.get("frame") or {}
@@ -1336,9 +1358,14 @@ def draft_export(cfg: dict, arg: str, dest: str, mode: str = "", inline_values: 
         missing = [n for n in needed if n not in values]
         if missing:
             return _fail("the export does not pass check: unexpanded ${%s} — no such value" % missing[0])
-        sec = [n for n in needed if n in masked]
-        if sec:
-            return _fail("the value of secret %s is masked by the server: a draft export cannot write it" % sec[0])
+        for n in needed:
+            why = _secret_refusal(n, values[n], n in masked)
+            if why:
+                return _fail(why)
+    for n, v in secret_vals.items():
+        why = _secret_refusal(n, v, n in masked)
+        if why and v in concept_text:
+            return _fail(why)
     if inline_values:
         concept_out = concept_text
         if raw_source:

@@ -5351,6 +5351,53 @@ func TestDraftFinishAcceptsALongCriterion(t *testing.T) {
 	}
 }
 
+func TestDraftFinishProofBoundary(t *testing.T) {
+	crit := func(n int) string {
+		prefix := "the output names host-a 200 "
+		return prefix + strings.Repeat("x", n-len(prefix))
+	}
+	finish := func(criterion, evidence string) *httptest.ResponseRecorder {
+		e := newTrigEnv(t)
+		text := draftPlainText(draftStepText("0100-check", "alice-builder", draftCheckDo, draftCheckEnsure, "", ""),
+			"must", "Must: "+criterion, "extra", "Require: the host answers\n")
+		planObj, errs := ParsePlan(text)
+		if planObj == nil || len(errs) != 0 || len(planObj.Frame.Must) != 1 {
+			t.Fatalf("the boundary criterion of %d runes: %v %v", len(criterion), errs, planObj)
+		}
+		e.shareDraftPlain(text)
+		e.agreeLatest()
+		id := e.requested("alice", nil)
+		e.draftRun(id, "carol")
+		if w := e.draftStart(id, "bot-alice", "0100-check", draftStepMap(t, text, "0100-check")); w.Code != http.StatusOK {
+			t.Fatalf("start: %d %s", w.Code, w.Body.String())
+		}
+		if w := e.draftPost(id, "bot-alice", map[string]any{"ev": "done", "step": "0100-check", "proof": "ok"}); w.Code != http.StatusOK {
+			t.Fatalf("done: %d %s", w.Code, w.Body.String())
+		}
+		return e.do("POST", "/api/v1/runs/"+id+"/finish", "bot-alice", map[string]any{
+			"evidence": []map[string]any{{"must": criterion, "evidence": evidence}}, "sid": "fin-b"})
+	}
+	// the longest accepted criterion leaves ": " and one rune of evidence inside the 4000-rune proof
+	at := crit(maxFinishCriterion)
+	w := finish(at, "x")
+	if w.Code != http.StatusOK {
+		t.Fatalf("finish at the proof bound: %d %s", w.Code, w.Body.String())
+	}
+	if got := decode(t, w)["event"].(map[string]any); got["proof"] != at+": x" || len(got["proof"].(string)) != maxRunLong {
+		t.Fatalf("the proof at the bound: %v", got)
+	}
+	// one rune over the criterion bound is refused naming the criterion's limit
+	if w := finish(crit(maxFinishCriterion+1), "x"); w.Code != http.StatusBadRequest ||
+		!strings.Contains(w.Body.String(), "the Must: criterion of an evidence is too long") {
+		t.Fatalf("a criterion over its bound: %d %s", w.Code, w.Body.String())
+	}
+	// a criterion inside its bound whose evidence pushes the joined proof over is refused naming the proof limit
+	if w := finish(at, "ok"); w.Code != http.StatusBadRequest ||
+		!strings.Contains(w.Body.String(), "the finish proof is too long: the «criterion: evidence» parts joined by «; » must fit 4000 characters") {
+		t.Fatalf("a proof over its bound: %d %s", w.Code, w.Body.String())
+	}
+}
+
 func TestDraftEndToEndSSHCheck(t *testing.T) {
 	e := newTrigEnv(t)
 	probe := "bin/dedic-ssh 19511041 hostname -s"

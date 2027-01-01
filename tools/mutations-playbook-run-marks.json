@@ -397,9 +397,9 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "        sec = [n for n in needed if n in masked]\n        if sec:\n            return _fail(\"the value of secret %s is masked by the server: a draft export cannot write it\" % sec[0])",
-  "new": "        sec = [n for n in needed if n in masked]\n        if False:\n            return _fail(\"the value of secret %s is masked by the server: a draft export cannot write it\" % sec[0])",
-  "why": "a masked secret value is written to the exported values file"
+  "old": "                for n in needed:\n                    why = _secret_refusal(n, vals[n], n in masked)\n                    if why:\n                        return _fail(why)",
+  "new": "                for n in needed:\n                    why = _secret_refusal(n, vals[n], n in masked)\n                    if False and why:\n                        return _fail(why)",
+  "why": "a secret default needed by an include is written to the export"
  },
  {
   "file": "src/aipb/plan.py",
@@ -409,8 +409,56 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "if plugin:\n        from . import plan_autorun\n        d, err = plan_run_marks.fetch(cfg, arg)",
-  "new": "if False:\n        from . import plan_autorun\n        d, err = plan_run_marks.fetch(cfg, arg)",
+  "old": "    if plugin:\n        d, err = plan_run_marks.fetch(cfg, arg)",
+  "new": "    if False:\n        d, err = plan_run_marks.fetch(cfg, arg)",
   "why": "a plugin run export is read as a local playbook"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "            if plan_source.INCLUDE_LINE.search(raw):",
+  "new": "            if False:",
+  "why": "a plugin export with includes exports the raw concept with its include line"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "            vals = dict(defaults)\n            vals.update(run_values)",
+  "new": "            vals = dict(run_values)",
+  "why": "a plugin export with includes ignores the version's value defaults"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "                if key.startswith(\"include:\"):",
+  "new": "                if False:",
+  "why": "a plugin export with includes does not fetch the include files"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "                missing = [n for n in needed if n not in vals]\n                if missing:\n                    return _fail(\"the export does not pass check: unexpanded ${%s} — no such value\" % missing[0])\n                for n in needed:\n                    why = _secret_refusal(n, vals[n], n in masked)",
+  "new": "                missing = [n for n in needed if n not in vals]\n                if False:\n                    return _fail(\"the export does not pass check: unexpanded ${%s} — no such value\" % missing[0])\n                for n in needed:\n                    why = _secret_refusal(n, vals[n], n in masked)",
+  "why": "a plugin export with includes does not refuse a placeholder without a value"
+ },
+ {
+  "file": "src/aipb/plan_run_marks.py",
+  "old": "    if not res.ok:\n        return None, \"file %s of version %s of %s: %s\" % (key, n, playbook, res.reason())",
+  "new": "    if False:\n        return None, \"file %s of version %s of %s: %s\" % (key, n, playbook, res.reason())",
+  "why": "a failed version file read is not reported naming the file key"
+ },
+ {
+  "file": "src/aipb/plan_run_marks.py",
+  "old": "    if not isinstance(res.out, str):\n        return None, \"file %s of version %s of %s: the server's answer is not understood\" % (key, n, playbook)",
+  "new": "    if False:\n        return None, \"file %s of version %s of %s: the server's answer is not understood\" % (key, n, playbook)",
+  "why": "a non-text version file answer is trusted"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if masked:\n        return (\"the value of secret %s is masked by the server: a draft export cannot write it — \"",
+  "new": "    if False:\n        return (\"the value of secret %s is masked by the server: a draft export cannot write it — \"",
+  "why": "a masked secret value is refused without saying it is masked"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if masked:\n        return (\"the value of secret %s is masked by the server: a draft export cannot write it — \"",
+  "new": "    if True:\n        return (\"the value of secret %s is masked by the server: a draft export cannot write it — \"",
+  "why": "a plain secret value is said to be masked by the server"
  }
 ]

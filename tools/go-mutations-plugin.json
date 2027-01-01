@@ -9324,9 +9324,9 @@
  },
  {
   "file": "mattermost-plugin/server/draft.go",
-  "old": "\t\tif utf8.RuneCountInString(m) > maxRunLong {\n\t\t\tfail(w, http.StatusBadRequest, \"the Must: criterion of an evidence is too long\")",
+  "old": "\t\tif utf8.RuneCountInString(m) > maxFinishCriterion {\n\t\t\tfail(w, http.StatusBadRequest, \"the Must: criterion of an evidence is too long\")",
   "new": "\t\tif utf8.RuneCountInString(m) > maxRunField {\n\t\t\tfail(w, http.StatusBadRequest, \"the Must: criterion of an evidence is too long\")",
-  "why": "a Must: criterion longer than the short field limit is refused at finish"
+  "why": "a Must: criterion at the finish bound is refused by the short field limit"
  },
  {
   "file": "mattermost-plugin/server/draft.go",
@@ -9357,5 +9357,29 @@
   "old": "\t\tif !inf.once {\n\t\t\tfinal = mandateCommandRefusal(tc.Run.ID, a.Step,\n\t\t\t\t\"the operation is not one-time in the current revision: a reserve is only for a one-time operation\")\n\t\t\treturn Transition{}, errReserveStop\n\t\t}",
   "new": "\t\tif !inf.once {\n\t\t\tfinal = a\n\t\t\treturn Transition{}, errReserveStop\n\t\t}",
   "why": "a reserve of a repeatable operation answers covered without recording a permit"
+ },
+ {
+  "file": "mattermost-plugin/server/draft.go",
+  "old": "const maxFinishCriterion = maxRunLong - 3",
+  "new": "const maxFinishCriterion = maxRunLong",
+  "why": "a Must: criterion over its finish bound is accepted"
+ },
+ {
+  "file": "mattermost-plugin/server/draft.go",
+  "old": "const maxFinishCriterion = maxRunLong - 3",
+  "new": "const maxFinishCriterion = maxRunLong - 4",
+  "why": "a Must: criterion at its finish bound is refused one rune early"
+ },
+ {
+  "file": "mattermost-plugin/server/draft.go",
+  "old": "\t\tif utf8.RuneCountInString(proof) > maxRunLong {",
+  "new": "\t\tif false && utf8.RuneCountInString(proof) > maxRunLong {",
+  "why": "a finish proof over the proof bound is accepted"
+ },
+ {
+  "file": "mattermost-plugin/server/draft.go",
+  "old": "\"the finish proof is too long: the «criterion: evidence» parts joined by «; » must fit %d characters\", maxRunLong)",
+  "new": "\"the finish proof is too long: the «criterion: evidence» parts joined by «; » must fit %d characters\", maxRunLong-1)",
+  "why": "a finish proof over the proof bound does not name the proof rule"
  }
 ]

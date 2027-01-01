@@ -574,5 +574,35 @@
   "old": "        if st.get(\"status\") == \"stopped\":\n            return _fail(\"the run is final (stopped): it takes no more marks\")",
   "new": "        if False:\n            return _fail(\"the run is final (stopped): it takes no more marks\")",
   "why": "a stopped draft run accepts a finish"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if value == \"\" or not plan_autorun.secret(name):",
+  "new": "    if not plan_autorun.secret(name):",
+  "why": "an empty secret-named value is refused by an export"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if value == \"\" or not plan_autorun.secret(name):",
+  "new": "    if value == \"\" or True:",
+  "why": "a secret-named value is written to the exported folder"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if plan_source.PLACEHOLDER.fullmatch(value):\n        return \"\"",
+  "new": "    if False:\n        return \"\"",
+  "why": "a placeholder secret-named value is refused as a secret"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "        for n in needed:\n            why = _secret_refusal(n, values[n], n in masked)\n            if why:\n                return _fail(why)",
+  "new": "        for n in needed:\n            why = _secret_refusal(n, values[n], n in masked)\n            if False and why:\n                return _fail(why)",
+  "why": "a secret value needed by the exported concept is written to the export"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    return (\"the value of secret %s is not exported: a draft export cannot write a secret value — \"\n            \"keep the placeholder ${%s} and fill the secret after export\" % (name, name))",
+  "new": "    return (\"the value of secret %s is not exported: a draft export cannot write a secret value — \"\n            \"fill the secret after export\" % (name,))",
+  "why": "a secret refusal does not suggest keeping the placeholder"
  }
 ]

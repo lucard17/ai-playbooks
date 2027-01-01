@@ -1590,6 +1590,10 @@ type draftFinishRequest struct {
 	SID      string                `json:"sid"`
 }
 
+// maxFinishCriterion is the longest Must: criterion a finish accepts: the proof adds ": " and at least one rune of
+// evidence, so a criterion over this bound could never fit the proof's maxRunLong.
+const maxFinishCriterion = maxRunLong - 3
+
 // runFinish is `POST /api/v1/runs/{run}/finish`: the draft's completion record with one evidence per Must: criterion (D16,
 // D102). One transition: the evidence is checked, no step may be in an open attempt, the record is written and the run is
 // finished. No card and no press; nothing else is written.
@@ -1628,7 +1632,7 @@ func (p *Plugin) runFinish(w http.ResponseWriter, r *http.Request) {
 			fail(w, http.StatusBadRequest, "the Must: criterion of an evidence has a control character")
 			return
 		}
-		if utf8.RuneCountInString(m) > maxRunLong {
+		if utf8.RuneCountInString(m) > maxFinishCriterion {
 			fail(w, http.StatusBadRequest, "the Must: criterion of an evidence is too long")
 			return
 		}
@@ -1738,7 +1742,7 @@ func (p *Plugin) runFinish(w http.ResponseWriter, r *http.Request) {
 		}
 		proof := strings.Join(parts, "; ")
 		if utf8.RuneCountInString(proof) > maxRunLong {
-			return Transition{}, refuseMark(http.StatusBadRequest, "evidence", "", "the evidence is too long")
+			return Transition{}, refuseMark(http.StatusBadRequest, "evidence", "", "the finish proof is too long: the «criterion: evidence» parts joined by «; » must fit %d characters", maxRunLong)
 		}
 		ev := RunEvent{Ev: "finish", By: by, SID: req.SID, SHA: digest, TS: float64(now),
 			T: time.Unix(now, 0).Format("2006-01-02T15:04:05-0700"), Via: "api", Proof: proof, SentBy: uid, Origin: OriginPlugin}

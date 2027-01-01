@@ -3454,6 +3454,55 @@ step 0300-after
         rc, _out, err = pb("check", "valued-export-inline")
         self.assertEqual(rc, 0, err)
 
+    def test_export_refuses_a_secret_value_but_allows_an_empty_one(self):
+        concept = draft_text(DRAFT_STEP).replace("Goal: check the host", "Goal: check ${HOST} with ${API_TOKEN}")
+
+        def prep(name, token):
+            d = os.path.join(self.tmp, name + "-src")
+            os.makedirs(d)
+            concept_p, values_p = os.path.join(d, "playbook.md"), os.path.join(d, "values.env")
+            with open(concept_p, "w", encoding="utf-8") as f:
+                f.write(concept)
+            with open(values_p, "w", encoding="utf-8") as f:
+                f.write('HOST="host-a"\nAPI_TOKEN="%s"\n' % token)
+            self.assertEqual(pb("new", name, "--concept", concept_p, "--values", values_p)[0], 0)
+            out = self.agree_prompt({"session_id": "human", "prompt": "/playbook agree %s" % name, "cwd": self.project})
+            self.assertIn("agreed %s" % name, out)
+            self.as_("builder")
+            self.assertEqual(pb("start", name, "0100-check")[0], 0)
+            self.assertEqual(pb("done", name, "0100-check", "--proof", "ok")[0], 0)
+
+        prep("secret-val", "s3cr3t")
+        for args in ((), ("--inline-values",)):
+            outdir = os.path.join(self.tmp, "secret-export" + ("-inline" if args else ""))
+            rc, _out, err = pb("draft", "export", "secret-val", outdir, *args)
+            self.assertEqual(rc, 1, args)
+            self.assertIn("the value of secret API_TOKEN is not exported: a draft export cannot write a secret value", err)
+            self.assertIn("keep the placeholder ${API_TOKEN}", err)
+            self.assertFalse(os.path.exists(os.path.join(outdir, "playbook.md")))
+        # an empty secret-named value is allowed (the placeholder is left out of the secret)
+        prep("empty-val", "")
+        outdir = os.path.join(self.tmp, "empty-export")
+        rc, _out, err = pb("draft", "export", "empty-val", outdir)
+        self.assertEqual(rc, 0, err)
+        with open(os.path.join(outdir, "values.env"), encoding="utf-8") as f:
+            vals = f.read()
+        self.assertIn('API_TOKEN=""', vals)
+        self.assertIn('HOST="host-a"', vals)
+        self.assertEqual(pb("new", "empty-val-export", "--concept", os.path.join(outdir, "playbook.md"),
+                            "--values", os.path.join(outdir, "values.env"))[0], 0)
+        rc, _out, err = pb("check", "empty-val-export")
+        self.assertEqual(rc, 0, err)
+        # a placeholder secret-named value is allowed too (not refused as a secret)
+        prep("placeholder-val", "${HOST}")
+        outdir = os.path.join(self.tmp, "placeholder-export")
+        rc, _out, err = pb("draft", "export", "placeholder-val", outdir)
+        self.assertEqual(rc, 0, err)
+        with open(os.path.join(outdir, "values.env"), encoding="utf-8") as f:
+            vals = f.read()
+        self.assertIn('API_TOKEN="${HOST}"', vals)
+        self.assertIn('HOST="host-a"', vals)
+
 def cli_load(name):
     from aipb import plan as cli
     return cli.load(name)

@@ -47,6 +47,8 @@ class Server:
         self.finish = None  # a fixed (kind, body) answer to the draft finish route
         self.version_text = ""
         self.version_files = {}  # key -> text of one file of the version
+        self.version_file_fail = ""  # a key of version_files the file route refuses
+        self.version_file_bad = ""  # a key of version_files the file route answers with non-text
         self.approvers = ["alice"]
         self.agreement_approvers = []
 
@@ -69,6 +71,10 @@ class Server:
         m = re.fullmatch(r"/api/v1/playbooks/([^/]+)/versions/(\d+)/file", parts.path)
         if method == "GET" and m:
             key = (urllib.parse.parse_qs(parts.query).get("key") or [""])[0]
+            if key == self.version_file_fail:
+                return bridge.ApiResult("client", json.dumps({"error": "the file is missing"}))
+            if key == self.version_file_bad:
+                return bridge.ApiResult("ok", 123)
             if key in self.version_files:
                 return bridge.ApiResult("ok", self.version_files[key])
             return bridge.ApiResult("client", json.dumps({"error": "not found"}))
@@ -434,7 +440,7 @@ class RunMarks(PlanWorld):
         import tempfile
         rev = {"num": "0100-check", "who": "builder", "say": "Check", "do": "do `probe -s`",
                "done": "`probe -s` returns 0", "if_not": {"kind": "stop", "n": 0, "text": "", "run": ""}}
-        concept = ("# Playbook: probe\nGoal: check ${HOST} of ${PLAN}\nMode: draft\nAuthor: builder\nPerformers: builder\n"
+        concept = ("# Playbook: probe\nGoal: check ${HOST} of ${PLAN} ${TAG}\nMode: draft\nAuthor: builder\nPerformers: builder\n"
                    "Allow probe: probe -s\nMust: the output names host-a 200\nAttempts: 5\n\n```playbook\n"
                    "step 0100-check\n  who:     builder\n  do      `probe -s`\n  ensure  `probe -s` returns 0\n"
                    "  else    stop\n```\n")
@@ -443,8 +449,8 @@ class RunMarks(PlanWorld):
         self.server.detail.update({"mode": "draft", "playbook": "probe", "version": 1, "values": {"HOST": "host-b"},
                                    "frame": {"must": ["the output names host-a 200"], "allow": {"probe": ["probe", "-s"]},
                                              "author": "builder", "performers": ["builder"]}})
-        self.server.version_text = concept.replace("${HOST}", "host-a")
-        self.server.version_files = {"concept": concept, "values": "HOST=host-a\n"}
+        self.server.version_text = concept.replace("${HOST}", "host-a").replace("${TAG}", "v1")
+        self.server.version_files = {"concept": concept, "values": "HOST=host-a\nTAG=v1\n"}
         with tempfile.TemporaryDirectory() as tmp:
             outdir = os.path.join(tmp, "plugin-valued")
             rc, _out, err = pb("draft", "export", RUN, outdir)
@@ -453,8 +459,9 @@ class RunMarks(PlanWorld):
                 md = f.read()
             with open(os.path.join(outdir, "values.env"), encoding="utf-8") as f:
                 vals = f.read()
-            self.assertIn("Goal: check ${HOST} of ${PLAN}", md)
+            self.assertIn("Goal: check ${HOST} of ${PLAN} ${TAG}", md)
             self.assertIn('HOST="host-b"', vals)
+            self.assertIn('TAG="v1"', vals)
             self.assertNotIn('HOST="host-a"', vals)
             self.assertNotIn("PLAN", vals)
             self.assertEqual(pb("new", "plugin-valued-export", "--concept", os.path.join(outdir, "playbook.md"),
@@ -466,7 +473,7 @@ class RunMarks(PlanWorld):
             self.assertEqual(rc, 0, err)
             with open(os.path.join(inline, "playbook.md"), encoding="utf-8") as f:
                 md2 = f.read()
-            self.assertIn("Goal: check host-b of probe", md2)
+            self.assertIn("Goal: check host-b of probe v1", md2)
             self.assertFalse(os.path.exists(os.path.join(inline, "values.env")))
             # a secret value the server masks is refused, naming it, and nothing is written
             self.server.detail["values"] = {"HOST": "host-b", "API_TOKEN": "(secret)"}
@@ -477,6 +484,77 @@ class RunMarks(PlanWorld):
                 self.assertEqual(rc, 1, args)
                 self.assertIn("the value of secret API_TOKEN is masked by the server: a draft export cannot write it", err)
                 self.assertFalse(os.path.exists(os.path.join(secret_out, "playbook.md")))
+            # a secret default of the version's values with no run override is refused too, not written in clear
+            self.server.detail["values"] = {"HOST": "host-b"}
+            self.server.version_files["values"] = "HOST=host-a\nTAG=v1\nAPI_TOKEN=abc\n"
+            secret_default = os.path.join(tmp, "plugin-secret-default")
+            for args in ((), ("--inline-values",)):
+                rc, _out, err = pb("draft", "export", RUN, secret_default, *args)
+                self.assertEqual(rc, 1, args)
+                self.assertIn("the value of secret API_TOKEN is not exported: a draft export cannot write a secret value", err)
+                self.assertIn("keep the placeholder ${API_TOKEN}", err)
+                self.assertFalse(os.path.exists(os.path.join(secret_default, "playbook.md")))
+            self.assertEqual([c for c in self.server.calls if c[0] != "GET"], [])
+
+    def test_draft_export_with_includes_uses_defaults_and_refuses_missing_or_secret(self):
+        import os
+        import tempfile
+        rev = {"num": "0100-check", "who": "builder", "say": "Check", "do": "do `probe -s`",
+               "done": "`probe -s` returns 0", "if_not": {"kind": "stop", "n": 0, "text": "", "run": ""}}
+        concept = ("# Playbook: probe\nGoal: check ${HOST} of ${PLAN}\nMode: draft\nAuthor: builder\nPerformers: builder\n"
+                   "Allow probe: probe -s\nMust: the output names host-a 200\nAttempts: 5\n\n# include: parts/x.md\n")
+        include = ("```playbook\nstep 0100-check\n  who:     builder\n  say:     Check ${EXTRA}\n"
+                   "  do      `probe -s`\n  ensure  `probe -s` returns 0\n  else    stop\n```\n")
+        self.server.detail = detail(phase="running", marks=("wait",), who=("builder",), events=[
+            {"ev": "revision", "step": "0100-check", "rev": 1, "text": rev, "fp": "x"}])
+        self.server.detail.update({"mode": "draft", "playbook": "probe", "version": 1, "values": {"HOST": "host-b"},
+                                   "frame": {"must": ["the output names host-a 200"], "allow": {"probe": ["probe", "-s"]},
+                                             "author": "builder", "performers": ["builder"]}})
+        self.server.version_files = {"concept": concept, "values": "HOST=host-a\nEXTRA=extra\n",
+                                     "include:parts/x.md": include}
+        with tempfile.TemporaryDirectory() as tmp:
+            outdir = os.path.join(tmp, "plugin-includes")
+            rc, _out, err = pb("draft", "export", RUN, outdir)
+            self.assertEqual(rc, 0, err)
+            with open(os.path.join(outdir, "playbook.md"), encoding="utf-8") as f:
+                md = f.read()
+            self.assertIn("Goal: check host-b of probe", md)
+            self.assertNotIn("${", md)
+            self.assertIn("step 0100-check", md)
+            self.assertEqual(pb("new", "plugin-includes-export", "--concept", os.path.join(outdir, "playbook.md"),
+                                "--values", os.path.join(outdir, "values.env"))[0], 0)
+            rc, _out, err = pb("check", "plugin-includes-export")
+            self.assertEqual(rc, 0, err)
+            # a value missing for a placeholder in the include is refused naming the placeholder
+            self.server.version_files["values"] = "HOST=host-a\n"
+            rc, _out, err = pb("draft", "export", RUN, os.path.join(tmp, "plugin-includes-missing"))
+            self.assertEqual(rc, 1)
+            self.assertIn("the export does not pass check: unexpanded ${EXTRA} — no such value", err)
+            self.assertFalse(os.path.exists(os.path.join(tmp, "plugin-includes-missing", "playbook.md")))
+            # a secret default needed by the include is refused too, suggesting the placeholder
+            self.server.version_files["values"] = "HOST=host-a\nEXTRA=extra\nAPI_TOKEN=abc\n"
+            self.server.version_files["include:parts/x.md"] = include.replace("Check ${EXTRA}", "Check ${EXTRA} ${API_TOKEN}")
+            rc, _out, err = pb("draft", "export", RUN, os.path.join(tmp, "plugin-includes-secret"))
+            self.assertEqual(rc, 1)
+            self.assertIn("the value of secret API_TOKEN is not exported: a draft export cannot write a secret value", err)
+            self.assertIn("keep the placeholder ${API_TOKEN}", err)
+            self.assertFalse(os.path.exists(os.path.join(tmp, "plugin-includes-secret", "playbook.md")))
+            # a failed file read is reported naming the file key
+            self.server.version_files["values"] = "HOST=host-a\nEXTRA=extra\n"
+            self.server.version_files["include:parts/x.md"] = include
+            for key in ("concept", "values", "include:parts/x.md"):
+                self.server.version_file_fail = key
+                rc, _out, err = pb("draft", "export", RUN, os.path.join(tmp, "plugin-file-fail"))
+                self.assertEqual(rc, 1, key)
+                self.assertIn("file %s of version 1 of probe:" % key, err)
+                self.assertIn("the file is missing", err)
+                self.assertFalse(os.path.exists(os.path.join(tmp, "plugin-file-fail", "playbook.md")))
+            self.server.version_file_fail = ""
+            self.server.version_file_bad = "concept"
+            rc, _out, err = pb("draft", "export", RUN, os.path.join(tmp, "plugin-file-bad"))
+            self.assertEqual(rc, 1)
+            self.assertIn("file concept of version 1 of probe: the server's answer is not understood", err)
+            self.server.version_file_bad = ""
             self.assertEqual([c for c in self.server.calls if c[0] != "GET"], [])
 
 class Skip(PlanWorld):

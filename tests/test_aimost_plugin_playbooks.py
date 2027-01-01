@@ -242,7 +242,8 @@ class PlaybooksPlugin(unittest.TestCase):
         check = json.dumps({"ok": True, "why": "covered", "run": "run-1", "step": "0100", "once": "probe"}).encode()
         for reserve in ({"ok": True, "why": "covered"},
                         {"ok": True, "why": "covered", "once": True},
-                        {"ok": True, "why": "covered", "once": ""}):
+                        {"ok": True, "why": "covered", "once": ""},
+                        {"ok": True, "why": "covered", "once": "scan"}):
             self.install(answers=[(200, check), (200, json.dumps(reserve).encode())])
             self.assertIsNone(self.plugin.grant("ops", "bin/dedic-ssh 19511041 hostname -s", {}), reserve)
             self.assertEqual(len(self.fake.calls), 2)

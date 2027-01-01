@@ -127,8 +127,14 @@
  },
  {
   "file": "contrib/aimost/playbooks.py",
-  "old": "                    if not isinstance(got, str) or not got:\n                        return None  # a granted reserve must name the one-time operation it took",
-  "new": "                    if False:\n                        return None  # a granted reserve must name the one-time operation it took",
-  "why": "a granted reserve without its one-time name is taken as an authorization"
+  "old": "                    if not isinstance(got, str) or not got or got != once:\n                        return None  # a granted reserve must name the same one-time operation as the check",
+  "new": "                    if False:\n                        return None  # a granted reserve must name the same one-time operation as the check",
+  "why": "a granted reserve without a valid once is accepted"
+ },
+ {
+  "file": "contrib/aimost/playbooks.py",
+  "old": "                    if not isinstance(got, str) or not got or got != once:",
+  "new": "                    if not isinstance(got, str) or not got:",
+  "why": "a granted reserve naming another one-time operation than the check is accepted"
  }
 ]
